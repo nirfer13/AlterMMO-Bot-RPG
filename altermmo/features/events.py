@@ -44,7 +44,7 @@ import discord
 
 from ..core import challenge, io, timing, ui
 from ..settings import ASSETS_DIR
-from . import boss, bossvariants, daily, database, dova, items, modifiers, patrons
+from . import boss, bossvariants, daily, database, dova, items, modifiers, obol, patrons, wine
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -651,6 +651,10 @@ async def spawn_party(scene: "Scene") -> None:
         log.info("Party winner %s left the server; no loot.", winner_id)
         return
     await daily.rand_loot(scene, 2, winner, boost_percent)
+    prize = await wine.party_prize(bot, winner)  # (Stasiek's bottle, rolled on its own: features/wine.py)
+    if prize:
+        await scene.send(prize, allowed_mentions=discord.AllowedMentions(everyone=False, roles=False,
+                                                                         users=[winner]))
 
 
 # -- memory --------------------------------------------------------------------------
@@ -826,7 +830,8 @@ async def spawn_hunting(scene: "Scene") -> bool:
 
     rarity = 1 if 0 <= random.randint(0, 100) <= 96 else 2
     is_player_boss, boss_player = await daily.send_mob_image(scene, rarity)
-    await daily.hunt_mobs(scene, rarity, is_player_boss, boss_player, player)
+    with items.loot_source(items.SOURCE_FOREST):  # (the Martwa Gałązka drops only here: features/items.py)
+        await daily.hunt_mobs(scene, rarity, is_player_boss, boss_player, player)
     return True
 
 
@@ -944,8 +949,9 @@ async def assasinate(scene: "Scene") -> bool:
             await scene.send(text)
             await boss.set_dead_assassin(bot, target)
         else:
-            await boss.set_dead_assassin(bot, target)
-            await scene.send(text)
+            dead = await boss.set_dead_assassin(bot, target)
+            if dead or not obol.spared_recently(bot, target.id, within=60):  # (an obol turned the blade away)
+                await scene.send(text)
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001 - paid orders are never refunded by accident

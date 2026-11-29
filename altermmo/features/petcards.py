@@ -7,8 +7,8 @@ cache folder.
 
 What is drawn (the owner's spec, package of 2026-11-21)
 -------------------------------------------------------
-Layers, bottom to top: **illustration -> foil -> ONE frame layer -> seal**.
-The frame and the seal lie above the foil and are not tinted by it.
+Layers, bottom to top: **illustration -> foil -> ONE frame layer -> bond -> seal**.
+The frame, the bond and the seal lie above the foil and are not tinted by it.
 
 * The *frame* is a RESULT of the pet's class pool (:data:`POOLS`, the
   owner's ``assets/petcards/source/pule.json``): Shiny ``S0`` (silver
@@ -20,6 +20,14 @@ The frame and the seal lie above the foil and are not tinted by it.
   drawn with: :func:`frame_of` (a stored id that is unknown or belongs to
   another class falls back to the base of the class).
 * The *seal* (tier 1-3, ``seal-<tier>.png``) sits in the bottom-right corner.
+* The *bond* (owner's package ``discord-rpg-wiez-towarzysza.zip`` of 2026-11-29,
+  ``features/bond.py``): a pink glow on the edges, one overlay per stage
+  (:data:`BOND_FILES`), the same on every class, its middle transparent.  A
+  still PNG (1024) and an animated APNG (512, 128 x 50 ms = 6400 ms); the
+  APNG is used when the card moves anyway (foil, animated frame) and always
+  for the last stage, whose heartbeat is the point of it (:func:`_bond_moves`).
+  Unlike the other ornaments it is shown to everybody - it is earned, not a
+  supporter's cosmetic (``pets._pet_card``).
 * The *foil* is ``holo.apng``: an independent RGBA layer, 64 frames of 50 ms.
   Full Holo (:data:`FOIL_FULL`) is that layer scaled to the card and
   alpha-composited over the WHOLE illustration.  Partial Holo
@@ -256,6 +264,16 @@ TEMP_MAX_AGE_S = 3600.0
 
 SEAL_FILE = "seal-{tier}.png"
 HOLO_FILE = "holo.apng"
+#: The bond's overlays per stage (``features/bond.py``): (still PNG, animated APNG), as in the package.
+BOND_FILES: dict[int, tuple[str, str]] = {
+    1: ("bond/01-zaufanie.png", "bond/01-zaufanie.apng"),
+    2: ("bond/02-przywiazanie.png", "bond/02-przywiazanie.apng"),
+    3: ("bond/03-nierozerwalna-wiez.png", "bond/03-nierozerwalna-wiez.apng"),
+}
+#: The stage whose card always moves (its heartbeat).
+BOND_ALWAYS_MOVES = 3
+#: Duration of one picture of the bond's APNG (the file says it too).
+BOND_FRAME_MS = 50
 #: Duration of a foil frame when the file does not say (the owner's foil: 64 x 50 ms).
 HOLO_FRAME_MS = 50
 #: Duration of an animated frame's picture when the file does not say (84 x 60 ms).
@@ -391,6 +409,7 @@ class Look:
     frame: str = ""      # "" (nothing drawn) or a result id from FRAMES ("M0" is normalised to "")
     seal: int = 0        # 0..3
     foil: int = FOIL_NONE
+    bond: int = 0        # 0 (none) or a stage of BOND_FILES
 
     def __post_init__(self) -> None:
         # A result that draws nothing (M0) is the same look as no frame at all:
@@ -403,7 +422,7 @@ class Look:
     @property
     def plain(self) -> bool:
         """True when nothing is drawn over the source picture."""
-        return not (self.frame or self.seal or self.foil)
+        return not (self.frame or self.seal or self.foil or self.bond)
 
 
 # ------------------------------------------------------------------- the look
@@ -511,6 +530,16 @@ def _frame(look: Look) -> Frame | None:
     return frame
 
 
+def _bond_moves(look: Look) -> bool:
+    """Whether the bond of ``look`` is drawn from its APNG: the card moves anyway, or the last stage."""
+    if not look.bond:
+        return False
+    if look.bond >= BOND_ALWAYS_MOVES or look.foil:
+        return True
+    frame = _frame(look)
+    return frame is not None and frame.animated
+
+
 def _overlays(look: Look) -> list[Path]:
     """The overlay files this look needs, in drawing order (the foil first)."""
     frame = _frame(look)
@@ -518,9 +547,13 @@ def _overlays(look: Look) -> list[Path]:
         raise CardError(f"unknown seal tier {look.seal!r}")
     if look.foil not in (FOIL_NONE, FOIL_PARTIAL, FOIL_FULL):
         raise CardError(f"unknown foil {look.foil!r}")
+    if look.bond and look.bond not in BOND_FILES:
+        raise CardError(f"unknown bond stage {look.bond!r}")
     files = [HOLO_FILE] if look.foil else []
     if frame is not None:
         files.append(frame.file)
+    if look.bond:
+        files.append(BOND_FILES[look.bond][1 if _bond_moves(look) else 0])
     if look.seal:
         files.append(SEAL_FILE.format(tier=look.seal))
     return [ASSETS / name for name in files]
@@ -564,12 +597,14 @@ def _stem(source: Path, look: Look, max_bytes: int) -> str:
 
     stat = source.stat()
     add(RENDER_VERSION, source.resolve(), stat.st_size, stat.st_mtime_ns,
-        look.frame, look.seal, int(look.foil), int(max_bytes))
+        look.frame, look.seal, int(look.foil), int(max_bytes),
+        *((f"bond{look.bond}",) if look.bond else ()))  # (no bond: the digests of before stay)
     for overlay in _overlays(look):
         stat = overlay.stat()
         add(overlay.relative_to(ASSETS).as_posix(), stat.st_size, stat.st_mtime_ns)
     foil = {FOIL_PARTIAL: "holopart", FOIL_FULL: "holo"}.get(look.foil, "")
-    what = [_ascii(look.frame, "") if look.frame else "", f"seal{look.seal}" if look.seal else "", foil]
+    what = [_ascii(look.frame, "") if look.frame else "", f"bond{look.bond}" if look.bond else "",
+            f"seal{look.seal}" if look.seal else "", foil]
     label = "-".join([*_label(source), *filter(None, what)])
     return f"card-{label}-{digest.hexdigest()[:12]}"
 
@@ -674,13 +709,20 @@ def _resized(image: Image.Image, size: tuple[int, int]) -> Image.Image:
     return image.resize(size, Image.Resampling.LANCZOS if shrinking else Image.Resampling.BICUBIC)
 
 
-def _top(look: Look, size: tuple[int, int]) -> Image.Image | None:
-    """The still overlays above the foil - a static frame and the seal - as one RGBA
-    layer of ``size`` (None when there is neither).  An animated frame is not part
-    of it: it is drawn frame by frame below this layer."""
+def _top(look: Look, size: tuple[int, int], part: str = "all") -> Image.Image | None:
+    """The still overlays above the foil - a static frame, a still bond and the seal - as
+    one RGBA layer of ``size`` (None when there is none).  An animated frame or bond is
+    not part of it: it is drawn frame by frame (:func:`_animation`).
+
+    ``part``: ``"all"``; ``"below"`` - everything but the seal (what lies under an
+    animated bond); ``"seal"`` - the seal alone (what lies over it).
+    """
     layer = None
     for path in _overlays(look):
         if path.name == HOLO_FILE or path.suffix == ".apng":
+            continue
+        is_seal = path.name.startswith("seal-")
+        if (part == "below" and is_seal) or (part == "seal" and not is_seal):
             continue
         with Image.open(path) as overlay:
             piece = _resized(overlay.convert("RGBA"), size)
@@ -974,9 +1016,10 @@ class _Moving:
 
     foil: _Layer | None = None
     frame: _Layer | None = None
+    bond: _Layer | None = None
 
     def close(self) -> None:
-        for layer in (self.foil, self.frame):
+        for layer in (self.foil, self.frame, self.bond):
             if layer is not None:
                 layer.close()
 
@@ -990,7 +1033,9 @@ def _animation(source: Image.Image, moving: bool, layers: _Moving, look: Look, s
     shown = [_shown_ms(duration) for duration in durations]
     starts = [start for _, start, _ in _plan(shown, variant.step)]
     length = sum(shown)
-    top = _top(look, size)
+    # An animated bond lies between the still frame and the seal: the still layers are split around it.
+    below = _top(look, size, "below") if layers.bond is not None else None
+    top = _top(look, size, "seal" if layers.bond is not None else "all")
     still = None if moving else _on_black(_resized(source.convert("RGBA"), size))
 
     def composed(wanted: set[int] | None = None) -> Iterator[Image.Image]:
@@ -1009,13 +1054,18 @@ def _animation(source: Image.Image, moving: bool, layers: _Moving, look: Look, s
                 if layer is not None:
                     picture.alpha_composite(
                         layer.frame(layer_index(starts[number], length, layer.loop_ms, layer.count), size))
+            if below is not None:
+                picture.alpha_composite(below)
+            if layers.bond is not None:   # over the frame, under the seal
+                picture.alpha_composite(layers.bond.frame(
+                    layer_index(starts[number], length, layers.bond.loop_ms, layers.bond.count), size))
             if top is not None:
                 picture.alpha_composite(top)
             yield picture.convert("RGB")
 
     picks = {round(pick * len(plan) / PALETTE_SAMPLES) for pick in range(PALETTE_SAMPLES)}
-    if layers.frame is not None:
-        region = (0, 0, *size)   # an animated frame may change any part of the card
+    if layers.frame is not None or layers.bond is not None:
+        region = (0, 0, *size)   # an animated frame (the full bond's glow) may change any part of the card
     else:
         region = top.getchannel("A").getbbox() if top is not None else None
     colours = _palette(list(composed(picks)), variant.colours, own, region)
@@ -1035,13 +1085,15 @@ def _animated(source: Image.Image, look: Look, max_bytes: int) -> tuple[bytes, s
             layers.foil = _Layer(ASSETS / HOLO_FILE, HOLO_FRAME_MS, mask)
         if frame is not None and frame.animated:
             layers.frame = _Layer(ASSETS / frame.file, FRAME_ANIMATION_MS)
+        if _bond_moves(look):
+            layers.bond = _Layer(ASSETS / BOND_FILES[look.bond][1], BOND_FRAME_MS)
         if moving:
             loop = source.info.get("loop")
             durations, own = _survey(source, colours=not look.foil)
         else:
             # A still picture plays the timeline of the animated frame if it
-            # has one, else the foil's.
-            timeline = layers.frame or layers.foil
+            # has one, else the bond's, else the foil's.
+            timeline = layers.frame or layers.bond or layers.foil
             loop, own = 0, None
             durations = [timeline.frame_ms] * timeline.count  # type: ignore[union-attr]
         full = source.size if moving and not look.foil else _fit(source.size, HOLO_SIZE)
@@ -1124,8 +1176,8 @@ _too_big: set[str] = set()
 
 
 def _moves(look: Look) -> bool:
-    """Whether ``look`` alone makes the card an animation (a foil or an animated frame)."""
-    if look.foil:
+    """Whether ``look`` alone makes the card an animation (a foil, an animated frame or bond)."""
+    if look.foil or _bond_moves(look):
         return True
     frame = _frame(look)
     return frame is not None and frame.animated

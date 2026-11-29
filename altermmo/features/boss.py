@@ -52,7 +52,7 @@ import discord
 from ..core import challenge, fightlog, io, timing, ui
 from ..core.challenge import Outcome
 from ..settings import ASSETS_DIR, CONFIG_DIR, says_command
-from . import (achievements, boss_cycle, bossvariants, database, expsum, fight_types, general, items,
+from . import (achievements, bond, boss_cycle, bossvariants, database, expsum, fight_types, general, items,
                modifiers, patrons, shortcuts, xpsteal)
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -627,6 +627,8 @@ async def _grant_loot(scene: "Scene", hunter: Any, loot: dict[str, Any], *,
         return bool(await _pets().assign_rebirth_stone(scene, 1, hunter.id))
     if loot_id == LOOT_MIRROR:
         return bool(await _pets().assign_mirror(scene, 1, hunter.id))
+    if loot_id == bond.LOOT_TREAT:
+        return await bond.treat_drop(scene, hunter)  # (eaten at once; nothing without a hatched pet)
     if loot_id == LOOT_SKILL_GEM:
         return bool(await _skills().assign_skill(scene, hunter))
     if loot_id == xpsteal.LOOT_ID:
@@ -756,6 +758,7 @@ async def rand_loot(scene: "Scene", rarity: int, hunter: Any, boost_percent: flo
     log.info("Loot for %s (rarity %s, boost %s%%%s): %r", hunter, rarity, boost,
              f", special boss: up to {cosmetic_rerolls} cosmetic repeat(s) for an egg" if cosmetic_rerolls else "",
              drop_message)
+    await bond.flush(scene, hunter)  # (a Przysmak's news: after the drop embed)
     return drop_message
 
 
@@ -1139,6 +1142,10 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
     await scene.send(MSG_SINGLE_START.format(user_id=hunter.id))
     mods = await modifiers.load_modifiers(bot)
     pet = await _pet_skills(bot, hunter.id)
+    from . import wine
+
+    pet, drank = wine.pour_one(bot, hunter.id, pet)  # (a 100-letnie wino: more time - features/wine.py)
+    await wine.say_felt(scene, [hunter], [hunter.id] if drank else [])
     dust = await items.reserve_dust(bot, [hunter])  # (read now: nothing waits for the database in a round)
     await timing.pause(6)
     await database.update_history_table(bot, hunter.name)
@@ -1203,6 +1210,7 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
             line = hunter.name + " pomylił się i nie zabił bossa."
         await _report_lost_fight(bot, line, [hunter], rarity, is_player_boss, player_boss)
         log.info("Single boss fight lost by %s (%s) in turn %s.", hunter, "timeout" if timed_out else "mistake", turn)
+        await bond.after_fight(scene, [hunter])  # (a shared day with the pet at one's side: features/bond.py)
         return lost
 
     # -- the boss is dead: from here on nothing may turn the victory into a failure --
@@ -1229,6 +1237,7 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
     if rarity == 4 and patrons.check_if_patron(hunter):
         await _guarded(bot, "rola pogromcy mitycznego bossa", set_mythic_slayer(scene, hunter.id))
     await _guarded(bot, "licznik zabitych bossów", achievements.add_boss_kill(scene, hunter))
+    await bond.after_fight(scene, [hunter])
     return fight_types.FightResult(won=True)
 
 
@@ -1307,6 +1316,7 @@ async def duel_fight(scene: "Scene", participants: Sequence[Any], ban: bool = Tr
             fightlog.draw(channel)
             await scene.send(MSG_DUEL_DRAW)
             log.info("Duel %s vs %s: draw after %d turns.", first, second, DUEL_MAX_TURNS)
+            await bond.after_fight(scene, duelers)  # (played to its end: features/bond.py)
             return False, None
 
         word, prompt = DUEL_ACTIONS[random.randint(0, len(DUEL_ACTIONS) - 1)]
@@ -1386,6 +1396,7 @@ async def duel_fight(scene: "Scene", participants: Sequence[Any], ban: bool = Tr
                        database.update_ranking_table(bot, loser.id, DUEL_RARITY, DUEL_LOSER_POINTS))
         if ban:
             await set_dead_players(bot, loser)
+        await bond.after_fight(scene, duelers)
         return True, fighter
 
 
@@ -1695,6 +1706,9 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
 
     mods = await modifiers.load_modifiers(bot)
     pets = {player.id: await _pet_skills(bot, player.id) for player in players}
+    from . import wine
+
+    await wine.say_felt(scene, players, wine.pour(bot, pets))  # (a 100-letnie wino: features/wine.py)
     dust = await items.reserve_dust(bot, players)  # (read now: nothing waits for the database in a round)
 
     await scene.send(MSG_GROUP_START.format(mentions=mentions))
@@ -1763,6 +1777,7 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
         await _report_lost_fight(bot, party + " pomyliło się i nie zabili bossa.", players, rarity,
                                  is_player_boss, player_boss)
         log.info("Group boss fight lost by %s in turn %s.", party, turn)
+        await bond.after_fight(scene, players)  # (a shared day with the pet at one's side: features/bond.py)
         return lost
 
     # -- the boss is dead: from here on nothing may turn the victory into a failure --
@@ -1787,6 +1802,7 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
             scene, rarity, hunter, mods["drop_boost_perc"] + pets[hunter.id]["DROP_PERC"], **special_loot),
             default="")
         await bot.log_to_owner(str(hunter) + " otrzymał: " + drop, ping=True)
+    await bond.after_fight(scene, players)
     return fight_types.FightResult(won=True)
 
 
@@ -1842,13 +1858,21 @@ async def reset_dead_hunters(bot: "AlterBot") -> None:
 
 
 async def _set_dead(bot: "AlterBot", member_or_id: Any, killer: str) -> bool:
-    """Give the "dead hunter" role and post the notice; never raises."""
+    """Give the "dead hunter" role and post the notice; never raises.
+
+    An Obol ostatniego kursu of the player is spent instead (``features/obol.py``):
+    no role, no notice - False, as for a player who left.
+    """
+    from . import obol
+
     user_id = _id_of(member_or_id)
     if user_id is None:
         return False
     member = await bot.member(user_id)
     if member is None:
         log.info("Dead hunter role not granted: %s left the server.", user_id)
+        return False
+    if await obol.spare(bot, user_id):
         return False
     role = bot.role(bot.ids.dead_hunter_role)
     if not await io.add_role(member, role, reason="AlterMMO RPG: poległy łowca"):

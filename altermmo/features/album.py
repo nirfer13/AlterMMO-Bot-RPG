@@ -18,7 +18,11 @@ Owner's request of 2026-11-21 ("coś w stylu osiągnięć") and his answers:
   collection (it is listed apart).
 * An entry can be **removed** by its owner, after a confirmation, for good
   (:func:`remove`: by ``ENTRY_ID`` *and* ``PLAYER_ID``, so a double click or
-  two panels never delete two entries or somebody else's).
+  two panels never delete two entries or somebody else's).  Since 2026-11-29
+  "Usuń zwykłe duplikaty" removes, after one confirmation, every plain card
+  (no class, frame, seal or foil) whose slot holds a card with an ornament
+  (``albumrank.plain_duplicates``; :func:`remove_many`) - the collection's
+  value and its filled slots stay as they were.
 * A full collection earns the achievement "Pełny album" (``album_full`` in
   :mod:`altermmo.features.achievements`); it is never taken away, also not when
   entries are removed later.
@@ -184,6 +188,8 @@ NEW_COLUMNS: tuple[tuple[str, str, str], ...] = tuple(
 _SQL_ENTRIES = f"SELECT * FROM {TABLE} WHERE PLAYER_ID = $1 ORDER BY ENTRY_ID"
 _SQL_ENTRY = f"SELECT * FROM {TABLE} WHERE ENTRY_ID = $1 AND PLAYER_ID = $2"
 _SQL_REMOVE = f"DELETE FROM {TABLE} WHERE ENTRY_ID = $1 AND PLAYER_ID = $2 RETURNING ENTRY_ID"
+_SQL_REMOVE_MANY = (f"DELETE FROM {TABLE} WHERE PLAYER_ID = $1 AND ENTRY_ID = ANY($2::bigint[]) "
+                    "RETURNING ENTRY_ID")
 #: The columns the album's table really has (:func:`keep`, after a refused later column).
 _SQL_ALBUM_COLUMNS = f"""SELECT attname::text FROM pg_attribute
                          WHERE attrelid = to_regclass('{TABLE.lower()}') AND attnum > 0 AND NOT attisdropped"""
@@ -402,6 +408,22 @@ async def remove(db: Any, player_id: int, entry_id: int) -> bool:
     return removed is not None
 
 
+async def remove_many(db: Any, player_id: int, entry_ids: Sequence[int]) -> int:
+    """Remove these entries of the player's album in ONE statement; how many were there.
+
+    By the player's id too (somebody else's entry is never touched); never sent
+    twice (a transaction is never retried by the database layer).
+    """
+    ids = sorted({int(entry_id) for entry_id in entry_ids})
+    if not ids:
+        return 0
+    async with db.transaction() as con:
+        removed = await con.fetch(_SQL_REMOVE_MANY, int(player_id), ids)
+    log.info("Album of %s: %s plain duplicate(s) removed: %s.", player_id, len(removed),
+             [row["entry_id"] for row in removed])
+    return len(removed)
+
+
 # -- texts -------------------------------------------------------------------------------
 
 STAGE_EGG = "Jajko"
@@ -449,6 +471,19 @@ MSG_REMOVE_WHEN = " (w albumie od {when})"
 MSG_REMOVED = "Wpis **{what}** został usunięty z albumu na zawsze, <@{player_id}>."
 MSG_REMOVE_CANCELLED = "*Wpis zostaje w albumie.*"
 MSG_ALREADY_GONE = "Tego wpisu nie ma już w albumie, <@{player_id}> - został usunięty wcześniej."
+PLAIN_LABEL = "Usuń zwykłe duplikaty"
+MSG_PLAIN_ASK = ("<@{player_id}>, czy na pewno chcesz usunąć z albumu **{count}** bez żadnych ozdób (bez klasy, "
+                 "ramki, pieczęci i foli), które mają w albumie rzadszy odpowiednik - tego samego towarzysza na "
+                 "tym samym etapie?\n{listed}\nWartość kolekcji się nie zmieni. Tego nie da się cofnąć - wpisy "
+                 "przepadną na zawsze. <:MonkaS:882181709100097587> " + pets.CONFIRM_HINT)
+MSG_PLAIN_LINE = "• {what}{times}"
+MSG_PLAIN_MORE = "• …i {more}"
+#: How many different lines the question lists (the rest is counted).
+PLAIN_LISTED = 12
+MSG_PLAIN_NONE = ("Nie masz w albumie zwykłych wpisów, które mają rzadszy odpowiednik, <@{player_id}> - nie ma "
+                  "czego usuwać.")
+MSG_PLAIN_REMOVED = "Usunięto z albumu **{count}** bez ozdób, <@{player_id}>. Rzadsze karty zostały."
+MSG_PLAIN_CANCELLED = "*Wpisy zostają w albumie.*"
 
 #: The sacrifice (``pets.discard_pet``) of a supporter: in the question, before ``pets.CONFIRM_HINT`` ...
 MSG_DISCARD_KEPT = "Jako wspierający zachowasz go w swoim albumie (**!album**). "
@@ -1057,6 +1092,9 @@ class AlbumPanel(ui.PanelView):
         self.next.disabled = not rows or (not overview and position >= last)
         self.overview.disabled = overview
         self.remove.disabled = overview
+        from . import albumrank
+
+        self.plain.disabled = not albumrank.plain_duplicates(rows)
         self.species.options = self._options(rows)
         self.species.disabled = not rows
 
@@ -1221,6 +1259,11 @@ class AlbumPanel(ui.PanelView):
     async def remove(self, interaction: Any, button: discord.ui.Button) -> None:
         await remove_from_panel(self, interaction)
 
+    @discord.ui.button(label=PLAIN_LABEL, emoji="🧹", style=discord.ButtonStyle.secondary, row=2,
+                       custom_id=ui.FLOW_PREFIX + "album:plain")
+    async def plain(self, interaction: Any, button: discord.ui.Button) -> None:
+        await remove_plain_from_panel(self, interaction)
+
     async def refresh_page(self, bot: "AlterBot") -> None:
         """Show the page anew (after a removal): the same entry, or what took its place.
 
@@ -1236,6 +1279,78 @@ def _remove_question(player_id: int, row: Any) -> str:
     added = row["added_at"]
     when = "" if added is None else MSG_REMOVE_WHEN.format(when=ui.when(added, "f"))
     return MSG_REMOVE_ASK.format(player_id=player_id, what=describe(row), when=when)
+
+
+def _plain_question(player_id: int, rows: Sequence[Any]) -> str:
+    """:data:`MSG_PLAIN_ASK` listing the entries (the same ones counted: ``Jajko ×3``)."""
+    counted: dict[str, int] = {}
+    for row in rows:
+        what = describe(row)
+        counted[what] = counted.get(what, 0) + 1
+    lines = [MSG_PLAIN_LINE.format(what=what, times=f" ×{times}" if times > 1 else "")
+             for what, times in list(counted.items())[:PLAIN_LISTED]]
+    rest = sum(list(counted.values())[PLAIN_LISTED:])
+    if rest:
+        lines.append(MSG_PLAIN_MORE.format(more=_entries_word(rest)))
+    return MSG_PLAIN_ASK.format(player_id=player_id, count=_entries_word(len(rows)), listed="\n".join(lines))
+
+
+async def remove_plain_from_panel(panel: AlbumPanel, interaction: Any) -> int:
+    """"Usuń zwykłe duplikaty": after ONE confirmation, remove every plain card that has a rarer one.
+
+    The entries are read at the click and asked about; after "yes" the album
+    is read AGAIN and only those of the asked ones that still are plain
+    duplicates go (:func:`albumrank.plain_duplicates`): when the rarer card was
+    removed meanwhile (another panel), its plain one stays.  One statement, by
+    the player's id (:func:`remove_many`).  The confirmation rules are those of
+    :func:`remove_from_panel`.  Returns how many entries were removed.
+    """
+    from . import albumrank
+
+    if not await panel._may_click(interaction):
+        return 0
+    await ui.ack(interaction)
+    bot = interaction.client
+    scene = ui.scene_of(interaction)
+    player = interaction.user
+    player_id = int(player.id)
+    quiet = discord.AllowedMentions(everyone=False, roles=False, users=[player])
+    removed = 0
+    try:
+        with pets._confirmation_slot(player_id) as free:
+            if not free:
+                await scene.send(pets.MSG_ALREADY_WAITING)
+                return 0
+            asked = albumrank.plain_duplicates(await entries(bot.db, player_id))
+            if not asked:
+                await scene.send(MSG_PLAIN_NONE.format(player_id=player_id), allowed_mentions=quiet)
+                await panel.refresh_page(bot)
+                return 0
+            answer = await pets._confirm(scene, player, _plain_question(player_id, asked), allowed_mentions=quiet)
+            if answer:
+                asked_ids = {int(row["entry_id"]) for row in asked}
+                still = [int(row["entry_id"]) for row in albumrank.plain_duplicates(await entries(bot.db, player_id))
+                         if int(row["entry_id"]) in asked_ids]
+                removed = await remove_many(bot.db, player_id, still)
+                if removed:  # (the leader of the collection ranking may have changed: a flag only)
+                    from . import collector
+
+                    collector.request(bot, "plain album duplicates were removed")
+                await pets._thank(answer, "🧹")
+            if challenge.fight_on(scene.channel):  # a typed fight began during the question
+                log.info("Album of %s: %s plain duplicate(s) removed during a typed fight; nothing posted.",
+                         player_id, removed)
+                return removed
+            if not answer:
+                await scene.send(MSG_PLAIN_CANCELLED)
+                return 0
+            await scene.send(MSG_PLAIN_REMOVED.format(count=_entries_word(removed), player_id=player_id)
+                             if removed else MSG_PLAIN_NONE.format(player_id=player_id), allowed_mentions=quiet)
+        await panel.refresh_page(bot)
+    except DatabaseUnavailable as exc:
+        log.error("Album panel of %s: database unavailable (%s).", player_id, exc)
+        await ui.reply(interaction, hub.MSG_DB_DOWN)
+    return removed
 
 
 async def remove_from_panel(panel: AlbumPanel, interaction: Any) -> bool:

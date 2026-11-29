@@ -1714,9 +1714,12 @@ class BossCycle:
         if pending is None:
             return
         losers = pending.get("losers", []) if isinstance(pending, dict) else []
+        from . import modifiers, obol
+
+        # (A loser an Obol ostatniego kursu spared in that fight keeps his escape - and his other obols.)
+        losers = [loser for loser in losers if not obol.spared_recently(bot, loser)]
         log.warning("The bot stopped before the reset after a decided boss fight; doing it now (bans: %s).",
                     losers)
-        from . import modifiers
         steps = [("modifiers after a restart", lambda: modifiers.init_modifiers(bot)),
                  ("dead hunters after a restart", lambda: self._boss.reset_dead_hunters(bot))]
         steps += [(f"dead hunter role for {loser}", lambda loser=loser: self._boss.set_dead_hunters(bot, loser))

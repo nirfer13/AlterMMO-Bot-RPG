@@ -1,0 +1,357 @@
+{
+  "_opis": "Historia 'Przeprawa za jedno imie' (features/story.py). Kazda historia to jeden plik w config/stories/ i folder obrazkow assets/events/stories/<id>/. Plik jest czytany przy kazdym pojawieniu sie wydarzenia - restart bota nie jest potrzebny. 'entry' to karta ogloszenia (jej jedyny przycisk wpuszcza pierwszego, kto kliknie). 'retreat' to karta konca bez nagrody: przycisk 'Wycofaj sie' na kazdej karcie z 'retreat' i uplyw czasu. 'times' w sekundach: decision (na decyzje, karta moze miec wlasne 'seconds'), limit (twardy limit od wejscia), fight (jak dlugo widac karte walki), wait / wait_debug (czekanie na smialka). Karty: z 'choices' to decyzje; z 'fight': true to automatyczne walki (pokazane na 'fight' sekund, potem 'next'); z 'next' bez walki to przejscia (ich tekst pokazuje sie nad nastepna karta); z 'ending': true to finaly ('reward' to nagroda, brak = bez nagrody). Wybor / 'next': {'go': karta} albo {'test': '70%', 'test_if': {'flaga': '80%'}, 'success': {...}, 'failure': {...}} albo {'if': 'flaga' lub '!flaga', 'then': {...}, 'else': {...}}; 'set' ustawia flagi (true/false) i zmienne (tekst; 'go': '$zmienna' idzie do karty z tej zmiennej); 'when' pokazuje przycisk tylko przy spelnionym warunku. Szansa: d100 jak w pakiecie (np. '62.5%' albo '2/3'). Nagroda: xp, scrolls (zwoje odrodzenia), shards (fragmenty), eggs (zwykle jaja gry), rare_eggs (jaja klasy co najmniej rare_egg_class), pet_level (awans towarzysza przy graczu), items (przedmioty, np. {'obol': 1}); 'compensation' to co gracz dostaje, gdy jaja albo awansu nie da sie dac. 'weight' to waga losowania miedzy historiami, 'enabled': false wylacza historie.",
+  "id": "przeprawa",
+  "title": "⛴️ Przeprawa za jedno imię",
+  "colour": "#2E4A5C",
+  "enabled": true,
+  "weight": 1,
+  "entry": "1",
+  "retreat": {"card": "36", "label": "Wycofaj się"},
+  "flags": {"dowod": "🧾 **Masz dowód.**"},
+  "times": {"decision": 35, "limit": 150, "fight": 4, "wait": 600, "wait_debug": 15},
+  "rare_egg_class": 900,
+  "compensation": {"egg": {"shards": 3}, "rare_egg": {"scrolls": 1}, "pet_level": {"shards": 3}},
+  "cards": {
+    "1": {
+      "title": "Wejście na prom",
+      "picture": "sceny/01-prom",
+      "text": "Z mgły wypływa prom, który zatonął w Czarnym Brodzie dwanaście lat temu. Kiedy dobija do pomostu, przewoźniczka podaje ci bilet. Widnieje na nim twoje imię.\n\n– Marto, czy mój siostrzeniec jeszcze sepleni? – pyta kobieta spod pokładu.\n\nPrzewoźniczka stawia but na klapie włazu.\n\n– On ma już szesnaście lat, Haniu.",
+      "note": "Na prom wchodzi tylko jedna osoba - ta, która pierwsza kliknie „Wejdź na prom”.",
+      "choices": [{"label": "Wejdź na prom", "emoji": "⛴️", "go": "2"}]
+    },
+    "2": {
+      "title": "Prom odbija od brzegu",
+      "picture": "sceny/01-prom",
+      "text": "Wchodzisz na pokład i prom odbija od brzegu. Gdy chowasz bilet do kieszeni, odkleja się od niego drugi i spada na deski. Marta podnosi go, zanim zdążysz odczytać imię, i wsuwa do rękawa. Spod klapy, którą przytrzymuje butem, sączy się woda.",
+      "question": "Co robisz?",
+      "choices": [
+        {"label": "Sięgnij po bilet w rękawie Marty", "hint": "Zostajesz na pokładzie. Możesz zdobyć dowód.",
+         "test": "70%", "success": {"go": "3", "set": {"dowod": true}}, "failure": {"go": "4"}},
+        {"label": "Obejrzyj rygiel włazu", "hint": "Idziesz za głosem Hanki. Możesz zdobyć dowód.",
+         "test": "60%", "success": {"go": "5", "set": {"dowod": true}}, "failure": {"go": "6"}}
+      ],
+      "retreat": "Kończysz przeprawę bez nagrody."
+    },
+    "3": {
+      "title": "Drugi bilet",
+      "picture": "sceny/02-marta",
+      "text": "Marta unosi latarnię, żeby lepiej widzieć brzeg. Z jej rękawa wystaje róg biletu. Ostrożnie wyciągasz go z mankietu. Na papierze widnieje imię Hanki. Wyjmujesz z kieszeni własny bilet i porównujesz numery. Oba są takie same.",
+      "question": "Co robisz?",
+      "choices": [
+        {"label": "Wejdź do kantoru", "hint": "Spróbuj dotrzeć do księgi przewozowej.",
+         "set": {"cel": "20", "cuma": false}, "test": "80%", "success": {"go": "20"}, "failure": {"go": "7"}},
+        {"label": "Podejdź do dzwonu na dziobie", "hint": "Spróbuj przejść po cichu na dziób.",
+         "set": {"cel": "14", "cuma": true}, "test": "60%", "success": {"go": "14"}, "failure": {"go": "7"}}
+      ],
+      "retreat": "Kończysz przeprawę bez nagrody.",
+      "note": "**Po drodze możesz spotkać Poborcę.**"
+    },
+    "4": {
+      "title": "Marta cofa rękę",
+      "picture": "sceny/02-marta",
+      "text": "Sięgasz po bilet, ale Marta zauważa twój ruch i cofa rękę. Sama wyciąga bilet z rękawa. Dostrzegasz tylko pierwszą literę imienia. H.\n\n– Obiecałam, że ją przywiozę – mówi cicho.\n\nSkłada bilet na pół i wsuwa go pod język.",
+      "question": "Co robisz?",
+      "choices": [
+        {"label": "Wejdź do kantoru", "hint": "Spróbuj dotrzeć do księgi przewozowej.",
+         "set": {"cel": "20", "cuma": false}, "test": "80%", "success": {"go": "20"}, "failure": {"go": "7"}},
+        {"label": "Podejdź do dzwonu na dziobie", "hint": "Spróbuj przejść po cichu na dziób.",
+         "set": {"cel": "14", "cuma": true}, "test": "60%", "success": {"go": "14"}, "failure": {"go": "7"}}
+      ],
+      "retreat": "Kończysz przeprawę bez nagrody.",
+      "note": "**Po drodze możesz spotkać Poborcę.**"
+    },
+    "5": {
+      "title": "Pieczęć na ryglu",
+      "picture": "sceny/03-rygiel",
+      "text": "Kucasz przy włazie. Na żelaznym ryglu zachowała się pieczęć z czerwonego laku. Ktoś odcisnął w nim sygnet z wyszczerbionym brzegiem.\n\n– Spójrz na jej rękę – szepcze Hanka spod klapy.\n\nMarta trzyma dłoń na poręczy. W jej sygnecie brakuje kawałka dokładnie w tym miejscu. Podważasz pieczęć paznokciem i chowasz ją do kieszeni.",
+      "question": "Co robisz?",
+      "choices": [
+        {"label": "Przejdź do ładowni", "hint": "Spróbuj dotrzeć do uwięzionych pasażerów.",
+         "set": {"cel": "25", "cuma": true}, "test": "55%", "success": {"go": "25"}, "failure": {"go": "7"}},
+        {"label": "Odszukaj kasetę zwrotów", "hint": "Rozejrzyj się za kasetą pod pokładem.",
+         "set": {"cel": "31", "cuma": false}, "test": "85%", "success": {"go": "31"}, "failure": {"go": "7"}}
+      ],
+      "retreat": "Kończysz przeprawę bez nagrody.",
+      "note": "**Po drodze możesz spotkać Poborcę.**"
+    },
+    "6": {
+      "title": "Pęknięta pieczęć",
+      "picture": "sceny/03-rygiel",
+      "text": "Wsuwasz paznokieć pod brzeg pieczęci. Lak kruszy ci się w palcach. Z odcisku sygnetu zostaje tylko garść czerwonych okruchów.\n\n– Kiedy zasunęła rygiel, obiecała, że po nas wróci – szepcze Hanka spod klapy.",
+      "question": "Co robisz?",
+      "choices": [
+        {"label": "Przejdź do ładowni", "hint": "Spróbuj dotrzeć do uwięzionych pasażerów.",
+         "set": {"cel": "25", "cuma": true}, "test": "55%", "success": {"go": "25"}, "failure": {"go": "7"}},
+        {"label": "Odszukaj kasetę zwrotów", "hint": "Rozejrzyj się za kasetą pod pokładem.",
+         "set": {"cel": "31", "cuma": false}, "test": "85%", "success": {"go": "31"}, "failure": {"go": "7"}}
+      ],
+      "retreat": "Kończysz przeprawę bez nagrody.",
+      "note": "**Po drodze możesz spotkać Poborcę.**"
+    },
+    "7": {
+      "title": "Poborca",
+      "picture": "sceny/04-poborca",
+      "text": "Drogę zastępuje ci mężczyzna w przemokniętej czapce. Wyciąga rękę.\n\n– Bilet.\n\nPodajesz mu swój, a potem zamierasz. Poborca sięga po cień Twojej dłoni, kładzie na niej bilet, a potem wyciąga szczypce. Chce zacisnąć bilet na Twoim cieniu. Kiedy się pochyla, dostrzegasz w kieszeni jego płaszcza kwit z czerwoną pieczęcią.",
+      "question": "Co robisz?",
+      "seconds": 20,
+      "choices": [
+        {"label": "Odepchnij Poborcę", "hint": "Spróbuj go minąć i dotrzeć do wybranego miejsca.",
+         "test": "75%", "success": {"go": "8"}, "failure": {"go": "10"}},
+        {"label": "Wyrwij mu kwit", "hint": "Spróbuj zdobyć dowód i przejść dalej.", "when": "!dowod",
+         "test": "65%", "success": {"go": "9", "set": {"dowod": true}}, "failure": {"go": "10"}}
+      ],
+      "retreat": "Kończysz przeprawę bez nagrody.",
+      "note": "**Jeśli Poborca Cię pokona, przeprawa dobiegnie końca. Otrzymasz nagrodę.**"
+    },
+    "8": {
+      "title": "Odepchnij Poborcę",
+      "text": "Popychasz Poborcę. Upada na deski, a szczypce wypadają mu z ręki i uderzają o burtę. Sięgasz po bilet. W świetle latarni widzisz, że cień znów porusza się razem z Twoją dłonią. Chowasz bilet do kieszeni i prędko mijasz Poborcę, zanim zdąży się podnieść.",
+      "next": {"if": "cuma", "then": {"test": "25%", "success": {"go": "11"}, "failure": {"go": "$cel"}},
+               "else": {"go": "$cel"}}
+    },
+    "9": {
+      "title": "Wyrwij mu kwit",
+      "text": "Wyrywasz kwit z kieszeni Poborcy. Poborca puszcza Twój cień i próbuje odebrać Ci papier. Uchylasz się, zgarniasz z burty swój bilet i przemykasz obok niego. Poborca odprowadza Cię otępiałym wzrokiem.\n\nKładziesz kwit. Nad czerwoną pieczęcią widnieje numer Twojego biletu. Ktoś dopisał przy nim dwa imiona – Twoje i Hanki.",
+      "note": "**Zdobywasz dowód.**",
+      "next": {"if": "cuma", "then": {"test": "25%", "success": {"go": "11"}, "failure": {"go": "$cel"}},
+               "else": {"go": "$cel"}}
+    },
+    "10": {
+      "title": "Kwit po człowieku",
+      "picture": "zakonczenia/17-kwit-po-czlowieku",
+      "text": "Szczypce zatrzaskują się na Twoim bilecie. Poborca unosi go do światła. Razem z papierem od burty odrywa się cień Twojej dłoni.\n\nBudzisz się na pomoście w Czarnym Brodzie. Prom powoli odpływa. Na sznurze nad trapem, między starym płaszczem a dziecięcą kurtką, wisi Twój cień. Na piersi ma przedziurawiony bilet. Z jego palców kapie woda.",
+      "note": "**Koniec przeprawy. Otrzymujesz nagrodę.**",
+      "ending": true,
+      "reward": {"xp": 30, "shards": 3}
+    },
+    "11": {
+      "title": "Żywa Cuma",
+      "picture": "sceny/10-zywa-cuma",
+      "text": "Coś szoruje o burtę. Z wody wynurza się gruba, czarna lina. W jej splotach tkwią przemoczone bilety. Spośród nich wystaje kwit z czerwoną pieczęcią Poborcy.\n\nChwytasz kwit za róg. Lina zaciska się wokół Twojego nadgarstka i szarpie Cię w stronę rzeki. Zapierasz się stopą o burtę. W tej samej chwili luźny koniec liny wsuwa się do kieszeni Twojego płaszcza.",
+      "note": "**Walka rozstrzyga się automatycznie. Od jej wyniku zależy, czy popłyniesz dalej z dowodem.**",
+      "fight": true,
+      "next": {"test": "70%", "success": {"go": "12", "set": {"dowod": true}},
+               "failure": {"go": "13", "set": {"dowod": false}}}
+    },
+    "12": {
+      "title": "Kwit Hanki",
+      "text": "Robisz krok w stronę burty. Lina wiotczeje na tyle, że udaje Ci się wysunąć dłoń z pętli. Luźny koniec cumy wyślizguje się z Twojej kieszeni i znika w rzece. W palcach wciąż trzymasz mokry kwit.\n\nŚcierasz kciukiem muł z papieru. Przy imieniu Hanki ktoś dopisał słowo „powrót”. Pod spodem widnieje numer Twojego biletu.",
+      "note": "**Masz dowód.**",
+      "next": {"go": "$cel"}
+    },
+    "13": {
+      "title": "Kwit za burtą",
+      "text": "Cuma szarpie tak mocno, że tracisz równowagę. Puszczasz kwit i chwytasz się burty. Dopiero wtedy pętla rozluźnia się na Twoim nadgarstku. Drugi koniec liny wysuwa się z kieszeni Twojego płaszcza, wywracając ją na lewą stronę.\n\nNa deskach zostaje tylko bilet z Twoim imieniem. Podnosisz go i spoglądasz za burtę. Przez chwilę widzisz jeszcze czerwoną pieczęć między zwojami cumy. Potem lina wciąga kwit pod wodę.",
+      "note": "**Kontynuujesz przeprawę bez dowodu.**",
+      "next": {"go": "$cel"}
+    },
+    "14": {
+      "title": "Dzwon na dziobie",
+      "picture": "sceny/06-dzwon",
+      "text": "Prom przechyla się na fali i dzwon na dziobie odzywa się raz. W jednym z domów na brzegu ktoś uchyla okiennicę.\n\n– Tamtej nocy też nas słyszeli – mówi Marta. – Widziałam ludzi w oknach. Ani jedna łódź po nas nie wypłynęła.\n\nNa poręczy obok dzwonu wisi wełniany szalik. Kiedy podchodzisz bliżej, Bosman owija linę dzwonu wokół nadgarstka. Zamiast głowy ma żelazną latarnię. Płomień za szybką drży, gdy Bosman odwraca się w Twoją stronę.",
+      "question": "Co robisz?",
+      "choices": [
+        {"label": "Owiń serce dzwonu szalikiem", "hint": "Spróbuj uciszyć dzwon, zanim znów się odezwie.",
+         "test": "80%", "test_if": {"dowod": "90%"}, "success": {"go": "15"}, "failure": {"go": "16"}},
+        {"label": "Uderz na alarm", "hint": "Żeby wezwać mieszkańców na brzeg, musisz odebrać Bosmanowi linę.",
+         "go": "17"}
+      ],
+      "retreat": "Kończysz przeprawę bez nagrody.",
+      "note": "**Po rozstrzygnięciu jednej z dwóch prób otrzymujesz nagrodę.**"
+    },
+    "15": {
+      "title": "Jedna cicha noc",
+      "picture": "zakonczenia/05-jedna-cicha-noc",
+      "text": "Zdejmujesz szalik z poręczy i owijasz nim serce dzwonu. Prom znów przechyla się na fali. Tym razem słychać tylko skrzypienie desek. Bosman odwija linę z nadgarstka. Kiedy dobijacie do brzegu, ustępuje Ci miejsca przy trapie.\n\nW domu naprzeciw przystani piekarz czeka przy otwartym oknie na drugie uderzenie dzwonu. Po powodzi powiedział rodzinom zaginionych, że za długo szukał butów i przybiegł nad rzekę za późno. Od tamtej pory kładł się w nich spać.\n\nTej nocy zamyka okiennicę, siada na brzegu łóżka i po raz pierwszy od dwunastu lat rozwiązuje sznurowadła.",
+      "note": "**Koniec przeprawy. Otrzymujesz nagrodę.**",
+      "ending": true,
+      "reward": {"xp": 120, "scrolls": 2, "eggs": 1}
+    },
+    "16": {
+      "title": "Dzwony w studniach",
+      "picture": "zakonczenia/06-dzwony-w-studniach",
+      "text": "Owijasz serce dzwonu szalikiem i zaciskasz węzeł. Prom znów przechyla się na fali. Na pokładzie zapada cisza.\n\nKiedy schodzisz na pomost, słyszysz drugie uderzenie. Dochodzi ze studni przy najbliższym domu. Kobieta z latarnią pochyla się nad jej krawędzią. Zanim zdążysz do niej podejść, odzywa się kolejna studnia, a potem jeszcze jedna, na drugim końcu wsi.\n\nO świcie dzwony milkną. Kobieta wyciąga wodę i zanosi ją do kuchni. Gdy stawia wiadro na stole, z jego dna dobiega ostatnie, ciche uderzenie.",
+      "note": "**Koniec przeprawy. Otrzymujesz nagrodę.**",
+      "ending": true,
+      "reward": {"xp": 50, "scrolls": 1}
+    },
+    "17": {
+      "title": "Walka o dzwon",
+      "picture": "sceny/09-bosman",
+      "text": "Chwytasz wolny koniec liny i szarpiesz. Bosman zapiera się o maszt. Mokry sznur wpija Ci się w dłonie, ale dzwon milczy.\n\n– Zadzwoń jeszcze raz – prosi Hanka spod pokładu. – Może tym razem ktoś przyjdzie.\n\nPróbujesz odwinąć linę z nadgarstka Bosmana. Udaje Ci się poluzować pierwszą pętlę, zanim chwyta Cię za kołnierz. Przyciąga Cię tak blisko, że czujesz na policzku ciepło jego latarni.",
+      "note": "**Walka z Bosmanem rozstrzyga się automatycznie.**",
+      "fight": true,
+      "next": {"test": "60%", "test_if": {"dowod": "70%"}, "success": {"go": "18"}, "failure": {"go": "19"}}
+    },
+    "18": {
+      "title": "Przy świadkach",
+      "picture": "zakonczenia/07-przy-swiadkach",
+      "text": "Wyrywasz się Bosmanowi. W garści zostaje mu strzęp Twojego kołnierza. Ściągasz mu z nadgarstka ostatnią pętlę i uderzasz w dzwon. Kiedy prom dobija do brzegu, na pomoście czekają już ludzie z lampami.\n\nMarta dostrzega wśród nich swojego syna.\n\n– Przez dwanaście lat mówiłam wam, że klapa się zacięła. To ja zasunęłam rygiel. Słyszałam, jak wołali.\n\nOdsuwa rygiel i podnosi klapę. Jej syn wchodzi na pokład, podaje Hance rękę i pomaga jej wyjść z ładowni. Zdejmuje płaszcz i okrywa ciotce ramiona. Marta wyciąga do niego dłoń. Chłopak mija ją bez słowa i odprowadza Hankę do wsi.",
+      "note": "**Koniec przeprawy. Otrzymujesz nagrodę.**",
+      "ending": true,
+      "reward": {"xp": 200, "scrolls": 2, "eggs": 1, "pet_level": 1}
+    },
+    "19": {
+      "title": "Pierwszy zgasił sołtys",
+      "picture": "zakonczenia/08-pierwszy-zgasil-soltys",
+      "text": "Bosman szarpie Cię za kołnierz i rzuca na deski. Lina wyślizguje Ci się z dłoni. Na pomoście zebrało się już kilka osób z lampami. Hanka woła spod pokładu o pomoc.\n\n– Rozejść się. Wracać do domów – rozlega się głos z latarni Bosmana.\n\nKobieta na brzegu odwraca się do stojącego obok niej sołtysa.\n\n– Przecież to był wasz głos.\n\nSołtys unosi lampę. W jej świetle widzi palce Hanki wsunięte w szparę pod klapą. Przez chwilę patrzy jej na rękę. Potem otwiera drzwiczki latarni i zdmuchuje płomień. Po chwili na pomoście gasną pozostałe lampy.",
+      "note": "**Koniec przeprawy. Otrzymujesz nagrodę.**",
+      "ending": true,
+      "reward": {"xp": 60, "scrolls": 1, "shards": 5}
+    },
+    "20": {
+      "title": "Kantor",
+      "picture": "sceny/05-kantor",
+      "text": "Wchodzisz do kantoru. Na pulpicie leży otwarta księga przewozowa. Odnajdujesz numer swojego biletu. W rubryce „Wsiada” widnieje Twoje imię, a w rubryce „Wysiada” – imię Hanki. Obok kałamarza leżą pióro i mały nożyk do skrobania papieru.\n\n– Tylko nie ruszaj tego wpisu – mówi Marta od progu. – Obiecałam siostrze, że tym razem zabiorę ją do domu.",
+      "question": "Co robisz?",
+      "choices": [
+        {"label": "Wyskrob swoje imię", "hint": "Spróbuj unieważnić bilet, żeby móc zejść na brzeg.",
+         "test": "75%", "test_if": {"dowod": "85%"}, "success": {"go": "21"}, "failure": {"go": "22"}},
+        {"label": "Wpisz imię Marty", "hint": "Zastąp swoje imię imieniem przewoźniczki. Jeśli księga przyjmie zmianę, Hanka wysiądzie, a Marta zostanie na promie.",
+         "test": "55%", "test_if": {"dowod": "65%"}, "success": {"go": "23"}, "failure": {"go": "24"}}
+      ],
+      "retreat": "Kończysz przeprawę bez nagrody.",
+      "note": "**Po rozstrzygnięciu jednej z dwóch prób otrzymujesz nagrodę.**"
+    },
+    "21": {
+      "title": "Wolne miejsce",
+      "picture": "zakonczenia/01-wolne-miejsce",
+      "text": "Kładziesz bilet na pulpicie obok otwartej księgi. Nożykiem zeskrobujesz swoje imię z rubryki „Wsiada”. Gdy usuwasz ostatnią literę, Twoje imię znika również z biletu.\n\n– Marto, mogę już wyjść? – pyta Hanka spod pokładu.\n\n– Jeszcze nie, Haniu.\n\nMarta odsuwa się od drzwi. Schodzisz po trapie na pomost. Po kilku krokach słyszysz za plecami stuk młotka. Przewoźniczka przybija do pala kartkę z napisem „Wolne miejsce na następny kurs”.",
+      "note": "**Koniec przeprawy. Otrzymujesz nagrodę.**",
+      "ending": true,
+      "reward": {"xp": 100, "scrolls": 2}
+    },
+    "22": {
+      "title": "Pasażer w Twoim płaszczu",
+      "picture": "zakonczenia/02-pasazer-w-twoim-plaszczu",
+      "text": "Kładziesz bilet obok księgi i zeskrobujesz pierwszą literę swojego imienia. Zanim zdążysz usunąć następną, pierwsza znów pojawia się na stronie. Odkładasz nożyk. Na mankiecie Twojego płaszcza została smuga atramentu, a na bilecie wciąż widnieje Twoje imię.\n\nGdy schodzisz z promu, widzisz przed sobą kogoś w płaszczu takim jak Twój. Sięga do klamki karczmy. W świetle lampy nad drzwiami dostrzegasz na jego mankiecie tę samą czarną smugę.\n\nWchodzisz za nim. Przy ladzie stoi już tylko karczmarz. Na Twój widok zerka w stronę schodów.\n\n– Przecież przed chwilą dałem Ci klucz.\n\nNa piętrze słyszysz, jak ktoś przekręca klucz w zamku.",
+      "note": "**Koniec przeprawy. Otrzymujesz nagrodę.**",
+      "ending": true,
+      "reward": {"xp": 40, "scrolls": 1}
+    },
+    "23": {
+      "title": "Zmiana warty",
+      "picture": "zakonczenia/03-zmiana-warty",
+      "text": "Kładziesz bilet obok księgi. Zeskrobujesz swoje imię z rubryki „Wsiada” i w jego miejsce wpisujesz „Marta”. Na bilecie pojawia się imię przewoźniczki. Za drzwiami kantoru słyszysz, jak odsuwa się rygiel włazu.\n\nKiedy prom dobija do pomostu, Hanka wychodzi z ładowni. Marta chce odłożyć wiosło i zejść na brzeg razem z siostrą. Próbuje rozprostować palce. Zaciskają się na drzewcu tak mocno, że aż bieleją jej knykcie.\n\nHanka zdejmuje z kołka przy trapie wełnianą rękawiczkę i kładzie ją Marcie na kolanie.\n\n– Na rano – mówi. – Pamiętam, jak Ci marzły ręce.\n\nSchodzisz z Hanką na brzeg. Marta odbija od pomostu.",
+      "note": "**Koniec przeprawy. Otrzymujesz nagrodę.**",
+      "ending": true,
+      "reward": {"xp": 150, "scrolls": 2, "eggs": 1}
+    },
+    "24": {
+      "title": "Popiół z księgi",
+      "picture": "zakonczenia/04-popiol-z-ksiegi",
+      "text": "Kładziesz bilet obok księgi. Zeskrobujesz swoje imię z rubryki „Wsiada” i sięgasz po pióro. Ledwie udaje Ci się napisać „Ma”, gdy Marta wyrywa stronę z księgi. Otwiera drzwiczki latarni i przykłada papier do płomienia.\n\n– Co się pali? – pyta Hanka spod pokładu.\n\nMarta milczy. Dopiero gdy ogień dosięga jej palców, wypuszcza resztkę kartki. Wiatr niesie popiół w stronę wsi.\n\nO świcie na parapetach siedmiu domów leży szary pył. W jednym z nich kobieta zgarnia go na dłoń. Poznaje zapach tytoniu, który jej mąż nosił w kieszeni płaszcza. Przynosi z kuchni jego starą blaszankę i ostrożnie zsypuje popiół do środka.",
+      "note": "**Koniec przeprawy. Otrzymujesz nagrodę.**",
+      "ending": true,
+      "reward": {"xp": 50, "scrolls": 1}
+    },
+    "25": {
+      "title": "Zaryglowana ładownia",
+      "picture": "sceny/07-ladownia",
+      "text": "Zaglądasz przez kratę w klapie ładowni. U stóp drabiny stoi Hanka, a za nią jeszcze sześć osób. Kiedy prom się przechyla, woda sięga im do ust. Sięgasz do rygla. Bosman stawia but na klapie.\n\nHanka wskazuje wąski otwór w burcie, tuż nad wodą.\n\n– Tędy podałam Marcie jej synka – mówi. – Wyciągnęłam rękę jeszcze raz. Myślałam, że teraz złapie mnie.\n\nNa haku przy burcie wisi zwinięta lina. Możesz spuścić jej koniec przez otwór. Hanka już wyciąga po nią dłoń.",
+      "question": "Co robisz?",
+      "choices": [
+        {"label": "Podnieś klapę", "hint": "Walcz z Bosmanem, żeby otworzyć pasażerom drogę na pokład.",
+         "go": "26"},
+        {"label": "Spuść Hance linę", "hint": "Spróbuj wyciągnąć pasażerów przez otwór w burcie.",
+         "test": "70%", "test_if": {"dowod": "80%"}, "success": {"go": "29"}, "failure": {"go": "30"}}
+      ],
+      "retreat": "Kończysz przeprawę bez nagrody.",
+      "note": "**Po rozstrzygnięciu jednej z dwóch prób otrzymujesz nagrodę.**"
+    },
+    "26": {
+      "title": "Walka o właz",
+      "picture": "sceny/09-bosman",
+      "text": "Prom przechyla się na fali. Bosman zdejmuje but z klapy, żeby odzyskać równowagę. Odsuwasz rygiel i ciągniesz za żelazny uchwyt. Klapa unosi się na szerokość dłoni.\n\n– Teraz! – woła Hanka do ludzi za sobą.\n\nKtoś wspina się po drabinie i podpiera klapę ramieniem. Już widzisz w szczelinie mokry rękaw, gdy Bosman chwyta pokrywę i całym ciężarem napiera na nią z góry. Z jego latarni pada na deski smuga światła. Widzisz, jak szczelina powoli się zwęża.",
+      "note": "**Walka z Bosmanem rozstrzyga się automatycznie.**",
+      "fight": true,
+      "next": {"test": "65%", "test_if": {"dowod": "75%"}, "success": {"go": "27"}, "failure": {"go": "28"}}
+    },
+    "27": {
+      "title": "Siedmioro na brzegu",
+      "picture": "zakonczenia/09-siedmioro-na-brzegu",
+      "text": "Ciągniesz za uchwyt, a pasażer na drabinie pcha klapę ramieniem. Bosman traci oparcie na mokrych deskach i osuwa się pod burtę. Odchylasz klapę do końca.\n\nSześcioro pasażerów wychodzi po drabinie. Hanka wspina się ostatnia. Przy włazie zatrzymuje się i przesuwa kciukiem po starej kresce wyciętej w drewnianym słupku.\n\n– Taki był wysoki, kiedy podałam go Marcie. Zawsze stawał na palcach, jak go mierzyłam.\n\nKiedy prom dobija do brzegu, cała szóstka czeka na nią na pomoście. Hanka jeszcze raz dotyka kreski, po czym schodzi do nich po trapie.",
+      "note": "**Koniec przeprawy. Otrzymujesz nagrodę.**",
+      "ending": true,
+      "reward": {"xp": 200, "scrolls": 2, "rare_eggs": 1}
+    },
+    "28": {
+      "title": "Bucik do pary",
+      "picture": "zakonczenia/10-bucik-do-pary",
+      "text": "Żelazny uchwyt wyślizguje Ci się z dłoni. Bosman dociska klapę kolanem. Tuż przed tym, jak szczelina się zamyka, Hanka wypycha przez nią mały, czerwony bucik. Bosman zasuwa rygiel.\n\n– Oddaj go Marcie – słyszysz spod desek. – Został mi w ręce, kiedy podawałam jej małego.\n\nNa pomoście wręczasz bucik Marcie. Poznaje go po krzywym szwie na pięcie. Zanosi go do domu i stawia na półce nad piecem. Drugi stoi tam od dwunastu lat. Skóra na nim wyblakła i popękała. Pod tym, który przynosisz od Hanki, powoli zbiera się woda.",
+      "note": "**Koniec przeprawy. Otrzymujesz nagrodę.**",
+      "ending": true,
+      "reward": {"xp": 60, "scrolls": 1, "shards": 5}
+    },
+    "29": {
+      "title": "Sześć dłoni",
+      "picture": "zakonczenia/11-szesc-dloni",
+      "text": "Spuszczasz linę za burtę. Hanka chwyta jej koniec przez otwór w ładowni i podaje go pierwszej osobie. Wyciągasz na pokład kolejno sześcioro pasażerów. Za siódmym razem Hanka bierze linę do ręki i spogląda na siostrę.\n\n– Teraz Ty, Haniu – mówi Marta.\n\n– Jeśli zejdę na brzeg, ktoś będzie musiał tu za mnie zostać. Oddaj mój bilet Poborcy.\n\nMarta wyjmuje z rękawa wilgotną kartkę. Przez chwilę trzyma ją za róg, nawet gdy Poborca zaciska na niej szczypce. Papier rozdziera się na pół. Dopiero wtedy Hanka puszcza linę.\n\nGdy prom dobija do pomostu, sześcioro pasażerów schodzi na brzeg. Marta siada przy otworze w burcie, tuż obok siostry.",
+      "note": "**Koniec przeprawy. Otrzymujesz nagrodę.**",
+      "ending": true,
+      "reward": {"xp": 150, "scrolls": 2, "eggs": 1}
+    },
+    "30": {
+      "title": "Węzeł sióstr",
+      "picture": "zakonczenia/12-wezel-siostr",
+      "text": "Spuszczasz linę za burtę. Hanka podaje ją pierwszemu z pasażerów. Kiedy zaczynasz go wyciągać, lina przeciera się o krawędź otworu i pęka. Hanka łapie mężczyznę pod ramiona i wciąga go z powrotem do ładowni.\n\nMarta klęka przy burcie. Jej siostra wciąż trzyma urwany kawałek liny.\n\n– Zostaniesz? – pyta Hanka.\n\nMarta podaje Ci latarnię i zsuwa się za burtę. Chwyta wyciągniętą dłoń siostry. Z jej pomocą przeciska się przez otwór do środka.\n\nW świetle latarni widzisz, jak Hanka owija linę wokół ich nadgarstków. Marta przytrzymuje ją kciukiem, żeby siostra mogła zawiązać węzeł.",
+      "note": "**Koniec przeprawy. Otrzymujesz nagrodę.**",
+      "ending": true,
+      "reward": {"xp": 50, "scrolls": 1}
+    },
+    "31": {
+      "title": "Kaseta zwrotów",
+      "picture": "sceny/08-kaseta",
+      "text": "Pod pokładem znajdujesz żelazną kasetę z napisem „Zwroty za przeprawę”. Podnosisz wieko. W środku leży siedem zaklejonych kopert. Na każdej widnieje inne nazwisko i ta sama data – dzień, w którym zatonął prom.\n\nRozpoznajesz imię Hanki. Kiedy podnosisz jej kopertę, w środku przesuwa się moneta. Na dnie kasety dostrzegasz czerwoną nitkę. Jej koniec znika pod stosem drobiazgów. Prom kołysze się na fali i coś mosiężnego stuka o dno.\n\nNa schodach za Tobą skrzypi stopień.",
+      "question": "Co robisz?",
+      "choices": [
+        {"label": "Sięgnij na dno kasety", "hint": "Sprawdź, co przywiązano do czerwonej nitki.",
+         "test": "6%", "test_if": {"dowod": "8%"}, "success": {"go": "32"}, "failure": {"go": "33"}},
+        {"label": "Zwróć pieniądze rodzinom", "hint": "Zabierz siedem kopert i odszukaj na brzegu bliskich pasażerów.",
+         "test": "75%", "test_if": {"dowod": "85%"}, "success": {"go": "34"}, "failure": {"go": "35"}}
+      ],
+      "retreat": "Zamknij kasetę i zakończ przeprawę bez nagrody.",
+      "note": "**Po rozstrzygnięciu jednej z dwóch prób otrzymujesz nagrodę.**"
+    },
+    "32": {
+      "title": "Obol ostatniego kursu",
+      "picture": "zakonczenia/13-obol-ostatniego-kursu",
+      "thumbnail": "przedmiot/obol-ostatniego-kursu",
+      "text": "Odkładasz kopertę Hanki i pociągasz za czerwoną nitkę. Spomiędzy drobiazgów wysuwa się mosiężny krążek z kwadratowym otworem pośrodku. Metal jest ciepły, jakby ktoś przed chwilą trzymał go w dłoni.\n\nNa schodach stoi Poborca. Wyciąga rękę po Twój bilet. Kiedy dostrzega krążek, chowa szczypce do kieszeni i ustępuje Ci z drogi.\n\nPrzy trapie zdejmuje czapkę. Schodzisz na pomost i po kilku krokach oglądasz się za siebie. Prom już odbija, a Poborca wciąż stoi z pochyloną głową, przyciskając mokrą czapkę do piersi.",
+      "note": "**Koniec przeprawy. Otrzymujesz nagrodę.**",
+      "ending": true,
+      "reward": {"xp": 250, "scrolls": 3, "items": {"obol": 1}}
+    },
+    "33": {
+      "title": "Naparstek",
+      "picture": "zakonczenia/14-naparstek",
+      "text": "Pociągasz za czerwoną nitkę. Węzeł puszcza i mosiężny krążek zsuwa się pod koperty. Sięgasz za nim, ale Twoje palce trafiają na srebrny naparstek z wgnieceniem na boku.\n\n– Zanieś go szwaczce – mówi Marta ze schodów. – Pierwszy dom przy przystani.\n\nNa progu zastajesz starą kobietę. Podajesz jej naparstek. Przesuwa kciukiem po wgnieceniu i wsuwa go na palec.\n\n– Córka pożyczyła go, żeby przyszyć guzik do płaszcza. Jeszcze za nią zawołałam, żeby go nie zgubiła.\n\nPrzez chwilę patrzy w stronę przystani. Potem przesuwa się na ławce i robi Ci miejsce.",
+      "note": "**Koniec przeprawy. Otrzymujesz nagrodę.**",
+      "ending": true,
+      "reward": {"xp": 50, "scrolls": 1, "shards": 5}
+    },
+    "34": {
+      "title": "Siedem kopert",
+      "picture": "zakonczenia/15-siedem-kopert",
+      "text": "Zabierasz z kasety wszystkie siedem kopert. Na brzegu pytasz o zapisane na nich nazwiska i roznosisz zwroty od domu do domu. Przed świtem zostaje Ci tylko koperta z imieniem Hanki.\n\nPukasz do drzwi Marty. Otwiera Ci jej szesnastoletni syn. Kiedy podajesz mu kopertę, rozrywa ją i wytrząsa na dłoń miedziak z zagiętym brzegiem.\n\n– Dałem go cioci na szczęście – mówi. – Jeszcze zanim weszliśmy na prom.\n\nChłopak wygląda na pustą drogę.\n\n– A mama?\n\n– Została na pokładzie.\n\nBierze z sieni lampę i siada na progu. Kiedy odchodzisz, wciąż trzyma grosz w dłoni i patrzy w stronę rzeki.",
+      "note": "**Koniec przeprawy. Otrzymujesz nagrodę.**",
+      "ending": true,
+      "reward": {"xp": 100, "scrolls": 2}
+    },
+    "35": {
+      "title": "Domy za rzeką",
+      "picture": "zakonczenia/16-domy-za-rzeka",
+      "text": "Zabierasz siedem kopert i wychodzisz na pokład. Gdy prom uderza o pomost, tracisz równowagę. Koperty rozsypują się po deskach. Schylasz się po tę z imieniem Hanki, ale papier wysuwa Ci się spod palców i znika w szparze przy burcie. Pozostałe wsuwają się za nim, jedna po drugiej.\n\nNa przeciwległym brzegu, gdzie przed chwilą rosły tylko wierzby, zapala się siedem okien. We mgle dostrzegasz dachy niewielkich domów. Z jednego komina unosi się dym.\n\nNa każdym progu bieleje koperta. Kiedy schodzisz na pomost, drzwi jednego z domów uchylają się. Czyjaś ręka sięga po mokrą kopertę i zabiera ją do środka.",
+      "note": "**Koniec przeprawy. Otrzymujesz nagrodę.**",
+      "ending": true,
+      "reward": {"xp": 40, "scrolls": 1}
+    },
+    "36": {
+      "title": "Pusty kurs",
+      "picture": "zakonczenia/18-pusty-kurs",
+      "text": "Z mgły dobiega skrzypienie wiosła. Czujesz, jak zimna woda wlewa Ci się do butów. Jeszcze przed chwilą pod stopami był pokład, a teraz stoisz po kostki w rzece, tuż przy pomoście.\n\nWdrapujesz się na brzeg. Po drugiej stronie rzeki kołysze się latarnia Marty. W jej świetle dostrzegasz kogoś, kto czeka na przeprawę.\n\n– Proszę. To Twój bilet – mówi Marta.\n\n– Skąd wiesz, jak mam na imię? – po wodzie niesie się głos nowego pasażera.",
+      "note": "**Koniec przeprawy. Odchodzisz bez nagrody.**",
+      "ending": true
+    }
+  }
+}

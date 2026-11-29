@@ -36,7 +36,8 @@ PATRON = patrons.PATRON_ROLES[0]
 #: Typed words the help mentions that are not commands (answers inside a flow).
 TYPED_WORDS = {"potwierdzam", "tak"}
 #: Player commands the help leaves out on purpose.
-NOT_IN_HELP = {"ping", "pomoc"}
+#: ``galazka``: the Martwa Gałązka is told about only to its holder (owner, 2026-11-29: !przedmioty).
+NOT_IN_HELP = {"ping", "pomoc", "galazka", "wino"}
 
 
 # -- fixtures and helpers ------------------------------------------------------------------

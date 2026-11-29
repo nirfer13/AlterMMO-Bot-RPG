@@ -431,6 +431,20 @@ class ClickView(GameView):
         self.add_item(button)
         return button
 
+    def replace_choices(self, choices: Sequence[Choice]) -> None:
+        """Put these buttons in place of all the others; call :meth:`refresh` (or edit with ``view=``) to show them.
+
+        For a flow whose buttons change from step to step on ONE message (a
+        story card by card).  discord.py keeps dispatching a key the message
+        had before; such a click reaches the queue with that key - the flow
+        ignores keys it does not offer now.
+        """
+        self.clear_items()
+        self._buttons.clear()
+        self._switched_off.clear()
+        for choice in choices:
+            self.add_choice(choice)
+
     def button(self, key: str) -> discord.ui.Button:
         return self._buttons[key]
 

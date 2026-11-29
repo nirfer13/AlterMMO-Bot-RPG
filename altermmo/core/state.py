@@ -52,6 +52,7 @@ class EventType(enum.Enum):
     TRAINING = 11
     MERCHANT = 12
     DUNGEON = 13
+    STORY = 14
 
 
 class Busy(RuntimeError):

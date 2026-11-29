@@ -51,10 +51,11 @@ TOURNAMENT_AT = (5, 19, 0)
 
 #: Order matters: the weight tuples below are positional (legacy order; the companion
 #: training of 2026-11-22 stands next to the duel, then the wandering merchant of the same
-#: day and the mine of 2026-11-23; the ritual stays last).
+#: day, the mine of 2026-11-23 and the stories of 2026-11-28; the ritual stays last).
 EVENT_ORDER = (EventType.SHRINE, EventType.CHEST, EventType.INVASION, EventType.PARTY,
                EventType.MEMORY, EventType.HUNTING, EventType.HAZARD, EventType.DUEL,
-               EventType.TRAINING, EventType.MERCHANT, EventType.DUNGEON, EventType.RITUAL)
+               EventType.TRAINING, EventType.MERCHANT, EventType.DUNGEON, EventType.STORY,
+               EventType.RITUAL)
 #: Evenings (18-21) and weekends: more multiplayer events.  The ritual (last
 #: place) was switched off in the old bot (weight 0); the owner enabled it in v2.
 #: The companion training has the weights of the duel; it is left out of the draw
@@ -63,10 +64,12 @@ EVENT_ORDER = (EventType.SHRINE, EventType.CHEST, EventType.INVASION, EventType.
 #: (``merchant.came_today``); what he sells and how often each ware comes is in
 #: ``config/merchantConfig.json``.  The mine ("Kopalnia Ostatniej Lampy") has the merchant's
 #: weight - 1 at every hour - and no limit per day; its chambers, chances and loot are in
-#: ``config/dungeonConfig.json``.
-PEAK_WEIGHTS = (1, 1, 2, 1, 1, 1, 1, 2, 2, 1, 1, 1)
-OFF_PEAK_WEIGHTS = (2, 2, 1, 0, 2, 2, 2, 0, 0, 1, 1, 1)
-DEBUG_WEIGHTS = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)
+#: ``config/dungeonConfig.json``.  The stories ("Przeprawa za jedno imię" and the ones to come,
+#: ``features/story.py``) have the mine's weight too - one event type for all of them; which
+#: story comes is drawn by the weights in their files (``config/stories/``).
+PEAK_WEIGHTS = (1, 1, 2, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1)
+OFF_PEAK_WEIGHTS = (2, 2, 1, 0, 2, 2, 2, 0, 0, 1, 1, 1, 1)
+DEBUG_WEIGHTS = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)
 PEAK_HOURS = range(18, 22)
 #: A ritual is not started when the scheduled boss is due sooner than the
 #: ritual lasts plus this margin (seconds): its boss could not be summoned.
@@ -100,6 +103,11 @@ MSG_SHRINE_USED = "🕯️ W kapliczce modli się {mention}."
 MSG_TRAINING_NO_PICTURE = ("Trening towarzyszy nie ma jeszcze obrazka, więc nie da się go uruchomić (i nie jest "
                            "losowany). Wrzuć obrazek do folderu bota jako `assets/events/training/0.png` "
                            "(kolejne: `1.png`, `.jpg`, `.gif`...) - restart bota nie jest potrzebny.")
+#: ``!SpawnEvent story`` without a playable story file (``config/stories/*.json``).
+MSG_NO_STORY = ("Nie ma żadnej historii, którą da się pokazać - sprawdź pliki w `config/stories/` (błędy w plikach "
+                "trafiają do logu dla administracji).")
+#: ``!SpawnEvent story <id>`` with an id no playable story has.
+MSG_UNKNOWN_STORY = "Nie znam historii `{wanted}`. Dostępne: {names}"
 
 PRAYGE = "<:prayge:1063891597760139304>"
 LOOT = "<:Loot:912797849916436570>"
@@ -159,6 +167,8 @@ class EventsCog(commands.Cog, name="Events"):
         #: sleeping).  That slot closes every passive event, so an open mine closes then at the
         #: latest; the mine shows the moment to its players (see :meth:`closing_slot`).
         self.next_event_at: datetime | None = None
+        #: The story ``!SpawnEvent story <id>`` asked for (None: drawn by the stories' weights).
+        self._story_wanted: str | None = None
 
     def register_views(self) -> None:
         """Make the chest / shrine buttons work, also under panels posted before a restart."""
@@ -186,10 +196,11 @@ class EventsCog(commands.Cog, name="Events"):
 
     @commands.Cog.listener()
     async def on_interaction(self, interaction: discord.Interaction) -> None:
-        """A click on a button an expedition of the mine no longer has is acknowledged (never raises)."""
-        from ..features import dungeon
+        """A click on a button an expedition of the mine / a story page no longer has is acknowledged (never raises)."""
+        from ..features import dungeon, story
 
         await dungeon.answer_orphan(interaction)
+        await story.answer_orphan(interaction)
 
     # -- the loop -----------------------------------------------------------------
 
@@ -197,6 +208,9 @@ class EventsCog(commands.Cog, name="Events"):
         bot = self.bot
         await bot.wait_until_ready()
         log.info("Event loop started.")
+        from ..features import story
+
+        await story.after_restart(bot)  # (a story's payment the previous run of the bot left unfinished)
         while True:
             timings = bot.timings
             gap = random.uniform(timings.event_gap_min, timings.event_gap_max)
@@ -279,7 +293,9 @@ class EventsCog(commands.Cog, name="Events"):
             state.close_event()  # an unclaimed shrine/chest expires now, the merchant leaves
         await self.retire_panel()
         await self.close_mine()  # (the mine closes: only who took his loot has it)
+        from ..features import story
 
+        await story.report_broken(bot)  # (a story file that cannot be played is never drawn: say so once)
         left_out = self.not_drawable()
         not_drawn = (*left_out, *self.not_again_today(), *self.closed_at_once())
         event_type = forced or pick_event(clock.now(), debug=bot.debug, exclude=not_drawn)
@@ -316,11 +332,12 @@ class EventsCog(commands.Cog, name="Events"):
         The companion training, until the owner has put its picture into
         ``assets/events/training``.  The folder is looked at every time an
         event is drawn, so the first picture switches the event on without a
-        restart.
+        restart.  The stories, while no story file can be played.
         """
-        from ..features import training
+        from ..features import story, training
 
-        return () if training.has_picture() else (EventType.TRAINING,)
+        left_out = () if training.has_picture() else (EventType.TRAINING,)
+        return left_out if story.available() else (*left_out, EventType.STORY)
 
     def not_again_today(self) -> tuple[EventType, ...]:
         """Events left out of the draw for the rest of the day: the merchant once he has come.
@@ -364,7 +381,7 @@ class EventsCog(commands.Cog, name="Events"):
         return remaining is None or remaining > events.ritual_duration(self.bot) + margin
 
     async def _run(self, event_type: EventType) -> None:
-        from ..features import dungeon, events, merchant, modifiers, training
+        from ..features import dungeon, events, merchant, modifiers, story, training
 
         bot = self.bot
         state = bot.state
@@ -407,6 +424,7 @@ class EventsCog(commands.Cog, name="Events"):
             EventType.HAZARD: events.spawn_hazard,
             EventType.DUEL: events.spawn_duel,
             EventType.TRAINING: training.spawn_training,
+            EventType.STORY: lambda scene: story.spawn_story(scene, self._story_wanted),
         }
         # The duel and the ritual keep the channel free while they wait for
         # volunteers (as the old bot did: hunts, the tower and pet commands work
@@ -623,7 +641,8 @@ class EventsCog(commands.Cog, name="Events"):
 
     @commands.command(name="SpawnEvent", brief="Spawn any event by name.")
     @guards.owner_or_admin()
-    async def spawn_event(self, ctx: commands.Context, name: str) -> None:
+    async def spawn_event(self, ctx: commands.Context, name: str, which: str | None = None) -> None:
+        """``!SpawnEvent <name>``; ``!SpawnEvent story <id>`` calls that story (without an id: one is drawn)."""
         try:
             event_type = EventType[name.upper()]
         except KeyError:
@@ -633,13 +652,30 @@ class EventsCog(commands.Cog, name="Events"):
         if event_type not in EVENT_ORDER:
             await io.send(ctx.channel, "Tego eventu nie da się wywołać ręcznie.")
             return
-        await self._forced(ctx, event_type)
+        await self._forced(ctx, event_type, which)
 
-    async def _forced(self, ctx: commands.Context, event_type: EventType) -> None:
+    async def _forced(self, ctx: commands.Context, event_type: EventType, which: str | None = None) -> None:
         if event_type is EventType.TRAINING and event_type in self.not_drawable():
             await io.send(ctx.channel, MSG_TRAINING_NO_PICTURE)
             return
-        if await self.run_one_event(forced=event_type) is None:
+        if event_type is EventType.STORY:
+            from ..features import story
+
+            stories, broken = story.load_all()
+            await story.report_broken(self.bot, broken)
+            if not stories:
+                await io.send(ctx.channel, MSG_NO_STORY)
+                return
+            if which and story.choose(stories, which) is None:
+                await io.send(ctx.channel, MSG_UNKNOWN_STORY.format(
+                    wanted=which, names=", ".join(f"`{known.id}`" for known in stories)))
+                return
+        self._story_wanted = which if event_type is EventType.STORY else None
+        try:
+            ran = await self.run_one_event(forced=event_type)
+        finally:
+            self._story_wanted = None
+        if ran is None:
             await io.send(ctx.channel, "Nie mogę teraz uruchomić eventu (boss albo inna aktywność w toku, "
                                        "albo event zakończył się błędem - sprawdź logi).")
 

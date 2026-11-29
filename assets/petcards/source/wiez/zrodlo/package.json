@@ -1,0 +1,12 @@
+{
+  "name": "discord-rpg-wiez-towarzysza",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "eksportuj": "node eksportuj.cjs"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "0.1.100",
+    "pngjs": "7.0.0"
+  }
+}

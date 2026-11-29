@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "project": "Discord RPG AlterMMO",
+  "effect": "companion_bond",
+  "render": {
+    "anchor": "image_bounds",
+    "composite": "source-over",
+    "color_mode": "RGBA",
+    "layers": [
+      "pet",
+      "foil",
+      "frame",
+      "bond",
+      "seal"
+    ],
+    "static_size": [
+      1024,
+      1024
+    ],
+    "static_sample_ms": 3800,
+    "animation_size": [
+      512,
+      512
+    ],
+    "frame_count": 128,
+    "frame_duration_ms": 50,
+    "cycle_ms": 6400,
+    "loop_count": 0,
+    "full_bond_beats_ms": [
+      1380,
+      1820
+    ]
+  },
+  "levels": [
+    {
+      "level": 0,
+      "name": "Brak więzi",
+      "static_png": null,
+      "animated_apng": null
+    },
+    {
+      "level": 1,
+      "name": "Zaufanie",
+      "static_png": "nakladki/01-zaufanie.png",
+      "animated_apng": "nakladki/01-zaufanie.apng"
+    },
+    {
+      "level": 2,
+      "name": "Przywiązanie",
+      "static_png": "nakladki/02-przywiazanie.png",
+      "animated_apng": "nakladki/02-przywiazanie.apng"
+    },
+    {
+      "level": 3,
+      "name": "Nierozerwalna więź",
+      "static_png": "nakladki/03-nierozerwalna-wiez.png",
+      "animated_apng": "nakladki/03-nierozerwalna-wiez.apng"
+    }
+  ],
+  "progression_proposal": {
+    "status": "proposal",
+    "progress_unit": "credited_game_day",
+    "scope": [
+      "player",
+      "pet_instance"
+    ],
+    "max_credit_per_pair_per_day": 1,
+    "eligible_completed_activities": [
+      "fight",
+      "expedition",
+      "training"
+    ],
+    "preserve_on_evolution": true,
+    "preserve_during_inactivity": true,
+    "target_days_per_week": [
+      4,
+      5
+    ],
+    "stat_bonus_base": "current_pet_stat_before_bond",
+    "bonus_stacking": "highest_unlocked_rate_only",
+    "thresholds": [
+      {
+        "level": 0,
+        "credited_days": 0,
+        "bonus_rate": 0
+      },
+      {
+        "level": 1,
+        "credited_days": 3,
+        "bonus_rate": 0.03
+      },
+      {
+        "level": 2,
+        "credited_days": 9,
+        "bonus_rate": 0.06
+      },
+      {
+        "level": 3,
+        "credited_days": 18,
+        "bonus_rate": 0.1
+      }
+    ]
+  }
+}
+

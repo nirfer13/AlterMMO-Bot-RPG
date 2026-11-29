@@ -135,6 +135,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import functools
 import json
 import logging
@@ -153,7 +154,7 @@ import discord
 
 from ..core import challenge, clock, io, timing, ui, waiting
 from ..settings import ASSETS_DIR, COMMAND_PREFIX
-from . import achievements, auras, bossdetect, items, modifiers, patrons, petcards
+from . import achievements, auras, bond, bossdetect, items, modifiers, patrons, petcards
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -1580,7 +1581,7 @@ async def _is_supporter(bot: "AlterBot", player: Any) -> bool:
 
 
 async def _pet_card(bot: "AlterBot", guild: Any, pet: Any, source: Path | None, *,
-                    cosmetics: bool = True, wait: waiting.Waiting | None = None) -> Path | None:
+                    cosmetics: bool = True, wait: waiting.Waiting | None = None, bond_level: int = 0) -> Path | None:
     """The file to send for ``pet`` whose plain picture is ``source``.
 
     A pet is shown as its card: illustration, foil, its frame, seal
@@ -1597,11 +1598,15 @@ async def _pet_card(bot: "AlterBot", guild: Any, pet: Any, source: Path | None, 
     player sees "🐾 Nadchodzi towarzysz..." (``wait``: the caller's
     :func:`waiting.notice` around drawing and sending the card; None: no
     notice).  Never raises for a card problem.
+    ``bond_level``: the glow of the owner's bond with the pet (``features/bond.py``) -
+    shown whether he supports or not (it is earned, not a cosmetic).
     """
     if source is None:
         return source
     try:
         look = petcards.look_of(pet) if cosmetics else petcards.base_look(pet)
+        if bond_level:
+            look = dataclasses.replace(look, bond=int(bond_level))
         drawing = petcards.card(source, look, _card_cache(bot), max_bytes=_card_max_bytes(guild))
         card = await (drawing if wait is None else wait.run(drawing))
     except asyncio.CancelledError:
@@ -1638,10 +1643,30 @@ async def _shown(bot: "AlterBot", guild: Any, player: Any, pet: Any, items: Any,
     # Only a pet (or an egg) with something to show needs the answer (a bare id costs a lookup).
     cosmetics = ornaments_of(pet).any and await _is_supporter(bot, player)
     embed, source = _shown_embed(_pid(player), pet, items, cosmetics=cosmetics, away=away)
-    image = await _pet_card(bot, guild, pet, source, cosmetics=cosmetics, wait=wait)
+    image = await _pet_card(bot, guild, pet, source, cosmetics=cosmetics, wait=wait,
+                            bond_level=await _bond_level(bot, player, pet))
     if image is not None and image != source:
         embed.set_image(url=f"attachment://{image.name}")
     return embed, image
+
+
+async def _bond_level(bot: "AlterBot", player: Any, pet: Any) -> int:
+    """The stage of the bond of ``player`` with ``pet`` (``features/bond.py``); 0 for an egg or when unreadable."""
+    if _int(pet["pet_lvl"]) < 1:
+        return 0
+    return await bond.level_of(bot, _pid(player), pet["pet_id"])
+
+
+async def card_of(bot: "AlterBot", guild: Any, player: Any, pet: Any, *, bond_level: int | None = None,
+                  wait: waiting.Waiting | None = None) -> Path | None:
+    """The file to send for ``player``'s ``pet`` as :func:`_shown` draws it (None: no picture).
+
+    ``bond_level``: the bond's stage to draw (None: read it).  Used by the
+    bond's news (``bond.announce``).  Never raises for a card problem.
+    """
+    cosmetics = ornaments_of(pet).any and await _is_supporter(bot, player)
+    level = await _bond_level(bot, player, pet) if bond_level is None else bond_level
+    return await _pet_card(bot, guild, pet, _pet_image(pet), cosmetics=cosmetics, wait=wait, bond_level=level)
 
 
 async def show_pet(scene: "Scene", player: Any, *, buttons: bool = True) -> bool:
@@ -2642,7 +2667,9 @@ async def get_pet_skills(bot: "AlterBot", player_id: Any) -> dict[str, Any]:
     Always returns every key of :data:`NO_PET_SKILLS` with plain ``int`` /
     ``float`` values (``DETECTION`` is a bool).  A pet on a companion mission
     is not at his side: zeros (:func:`_present_pet`) - in every fight, the
-    hunt, the tower and the drop boost alike.
+    hunt, the tower and the drop boost alike.  The bond of the player with
+    the pet at his side (``features/bond.py``, owner 2026-11-29) multiplies
+    that pet's own stats (``bond.boosted``; one more small read).
 
     The auras (owner, 2026-11-26) are added on top, whatever is at his side -
     also nothing, an egg or a pet on a mission (:func:`aura_bonus`): own stat
@@ -2655,6 +2682,10 @@ async def get_pet_skills(bot: "AlterBot", player_id: Any) -> dict[str, Any]:
     if pet is not None:
         for name in skills:
             skills[name] = bool(pet["detection"]) if name == "DETECTION" else _num(pet[name.lower()])
+        # The bond with this pet (features/bond.py) makes its OWN stats better - not the auras.
+        level = await _bond_level(bot, player_id, pet)
+        if level:
+            skills = bond.boosted(skills, level)
     for stat, value in (await aura_bonus(bot, player_id)).items():
         if stat in skills:
             skills[stat] += value

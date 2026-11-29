@@ -338,6 +338,9 @@ class Stores:
         #: The open "Kopalnia Ostatniej Lampy" event and its expeditions (features/dungeon.py): what was
         #: paid, which eggs wait for a decision - so that a restart pays nothing twice.
         self.dungeon = JsonFile(data_dir / "dungeon.json", dict)
+        #: The payments of the story events (features/story.py): a restart in the middle of one is
+        #: reported to the owner at the next start.
+        self.story = JsonFile(data_dir / "story.json", dict)
         #: Players who switched the "a boss is coming" warnings off (features/bossdetect.py).
         self.detect_off = IdListFile(data_dir / "boss_detection_off.txt")
 

@@ -26,3 +26,9 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+# the owner's package with the story "Przeprawa za jedno imię" (its texts live in config/stories/,
+# JPEG copies of its pictures in assets/events/stories/przeprawa/)
+/przeprawa-za-jedno-imie.zip
+# the owner's package with the companion-bond overlays (copied to assets/petcards/bond/, its notes
+# to assets/petcards/source/wiez/)
+/discord-rpg-wiez-towarzysza.zip

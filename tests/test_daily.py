@@ -19,7 +19,7 @@ from altermmo.core import challenge, fightlog, guards
 from altermmo.core.challenge import Outcome, RoundResult
 from altermmo.core.db import DatabaseUnavailable
 from altermmo.core.state import BossPhase
-from altermmo.features import achievements, daily, database, items, modifiers, patrons, pets
+from altermmo.features import achievements, bond, daily, database, items, modifiers, patrons, pets
 
 from fakes import FakeChannel, FakeMember, FakeMessage, requested_word
 
@@ -184,7 +184,7 @@ def test_words_and_real_loot_config(monkeypatch):
     monkeypatch.undo()                            # the real config/mobLootConfig.json
     # The older items, then the new ones of features/items.py - turned on, every row above 0 (a weight-0
     # tier has no row); tests/test_items.py checks their place, their keys and the owner's weights.
-    known = {1, 9, 10, 11, 12, 13, 14, *items.BY_LOOT_ID}
+    known = {1, 9, 10, 11, 12, 13, 14, *items.BY_LOOT_ID, bond.LOOT_TREAT}  # (the Przysmak: features/bond.py)
     for rarity in (0, 1, 2, 3):
         table = daily._loot_table(rarity)
         assert table and all(item["id"] in known and item["weight"] > 0 and item["descr"] for item in table)

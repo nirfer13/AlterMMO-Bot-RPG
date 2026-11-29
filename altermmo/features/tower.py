@@ -47,7 +47,7 @@ from ..core import challenge, fightlog, guards, io, timing, ui
 from ..core.challenge import Outcome
 from ..core.state import BossPhase
 from ..settings import ASSETS_DIR
-from . import boss, daily, database, items
+from . import bond, boss, daily, database, items
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -277,6 +277,10 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
 
     await scene.send(MSG_FIGHT_START.format(user_id=hunter.id))
     pet = await daily.pet_skills(bot, hunter.id)
+    from . import wine
+
+    pet, drank = wine.pour_one(bot, hunter.id, pet)  # (a 100-letnie wino: this floor - features/wine.py)
+    await wine.say_felt(scene, [hunter], [hunter.id] if drank else [])
     await timing.pause(8)
     await challenge.countdown(channel)
 
@@ -336,6 +340,7 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
         await daily.say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST)
         log.info("Tower: %s lost on floor %s (%s) in turn %s.", hunter, tower_level,
                  "timeout" if timed_out else "mistake", turn)
+        await bond.after_fight(scene, [hunter])  # (a shared day with the pet at one's side: features/bond.py)
         return False
 
     # -- the floor is cleared: from here on nothing may turn it into a failure --
@@ -354,6 +359,7 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
                             context=context)
     await daily.guarded(bot, f"rekord wieży <@{hunter.id}> (piętro {tower_level})",
                         _store_record(bot, hunter.id, tower_level, fight_time), context=context)
+    await bond.after_fight(scene, [hunter])
     return True
 
 

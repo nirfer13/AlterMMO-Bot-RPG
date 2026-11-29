@@ -39,6 +39,7 @@ SCHEMA_MODULES: tuple[str, ...] = (
     "altermmo.features.twitch",
     "altermmo.features.missions",
     "altermmo.features.items",
+    "altermmo.features.bond",
 )
 
 

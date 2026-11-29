@@ -170,6 +170,72 @@ def _no_dust_without_a_database(monkeypatch):
     monkeypatch.setattr(items, "reserve_dust", reserve_dust)
 
 
+@pytest.fixture(autouse=True)
+def _no_obol_without_a_database(monkeypatch):
+    """A bot without a database (the ``game`` fixture) holds no Obol ostatniego kursu.
+
+    Every death asks the obol first (``obol.spare``, from ``boss._set_dead``);
+    against the ``game`` fixture's database that question would sit out the
+    database layer's retries.  With a real database (``game_db``) it is asked for real.
+    """
+    from altermmo.features import obol
+
+    real = obol.spare
+
+    async def spare(bot, user_id):
+        if not getattr(getattr(bot, "db", None), "_dsn", ""):
+            return False
+        return await real(bot, user_id)
+
+    monkeypatch.setattr(obol, "spare", spare)
+
+
+@pytest.fixture(autouse=True)
+def _no_wine_without_a_database(monkeypatch):
+    """A bot without a database (the ``game`` fixture): the party's winner gets no 100-letnie wino.
+
+    The bottle's store would sit out the database layer's retries; with a real
+    database (``game_db``) it is rolled and stored for real.
+    """
+    from altermmo.features import wine
+
+    real = wine.party_prize
+
+    async def party_prize(bot, winner):
+        if not getattr(getattr(bot, "db", None), "_dsn", ""):
+            return ""
+        return await real(bot, winner)
+
+    monkeypatch.setattr(wine, "party_prize", party_prize)
+
+
+@pytest.fixture(autouse=True)
+def _no_bond_without_a_database(monkeypatch):
+    """A bot without a database (the ``game`` fixture): no bond grows after a fight, none is read.
+
+    Every typed fight credits its fighters' bond once it is decided
+    (``bond.after_fight``, features/bond.py) and every pet's fight stats and card
+    ask for it (``bond.level_of``); against the ``game`` fixture's database that
+    would sit out the database layer's retries.  With a real database
+    (``game_db``) it is all done for real.
+    """
+    from altermmo.features import bond
+
+    real_credit, real_level = bond.credit, bond.level_of
+
+    def offline(bot):
+        return not getattr(getattr(bot, "db", None), "_dsn", "")
+
+    async def credit(bot, player_id, **kwargs):
+        return None if offline(bot) else await real_credit(bot, player_id, **kwargs)
+
+    async def level_of(bot, player_id, pet_id):
+        return 0 if offline(bot) else await real_level(bot, player_id, pet_id)
+
+    monkeypatch.setattr(bond, "credit", credit)
+    monkeypatch.setattr(bond, "level_of", level_of)
+
+
 #: The ``bossVariants.json`` of ``special_bosses``: every boss is special, one variant ("mgla"),
 #: the first picture of every rarity has it, repeats 1..5 for rarity 0..4.
 SPECIAL_BOSSES = {

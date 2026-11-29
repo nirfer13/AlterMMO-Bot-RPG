@@ -47,7 +47,13 @@
 		"id": 25,
 		"descr": "✨ **Nieuchwytny pył**! Szczypta czegoś, co nie chce dać się złapać. Nosisz go przy sobie - sam wie, kiedy się przydać.",
 		"weight": 0.05
-	}
+	},
+		{
+			"id": 40,
+			"descr": "🦴 **Przysmak**! Twój towarzysz pochłonął go, zanim zdążyłeś się obejrzeć - i patrzy na Ciebie zupełnie inaczej niż przed chwilą...",
+			"weight": 1,
+			"boost": false
+		}
 	],"loot_details_Rare": [
 	{
 		"id": 0,
@@ -116,7 +122,13 @@
 		"id": 25,
 		"descr": "✨ **Nieuchwytny pył**! Szczypta czegoś, co nie chce dać się złapać. Nosisz go przy sobie - sam wie, kiedy się przydać.",
 		"weight": 0.1
-	}
+	},
+		{
+			"id": 40,
+			"descr": "🦴 **Przysmak**! Twój towarzysz pochłonął go, zanim zdążyłeś się obejrzeć - i patrzy na Ciebie zupełnie inaczej niż przed chwilą...",
+			"weight": 1.5,
+			"boost": false
+		}
 	],"loot_details_Epic": [
 	{
 		"id": 0,
@@ -181,7 +193,13 @@
 		"id": 25,
 		"descr": "✨ **Nieuchwytny pył**! Szczypta czegoś, co nie chce dać się złapać. Nosisz go przy sobie - sam wie, kiedy się przydać.",
 		"weight": 0.2
-	}
+	},
+		{
+			"id": 40,
+			"descr": "🦴 **Przysmak**! Twój towarzysz pochłonął go, zanim zdążyłeś się obejrzeć - i patrzy na Ciebie zupełnie inaczej niż przed chwilą...",
+			"weight": 2,
+			"boost": false
+		}
 	],"loot_details_Legend": [
 	{
 		"id": 0,
@@ -246,7 +264,13 @@
 		"id": 25,
 		"descr": "✨ **Nieuchwytny pył**! Szczypta czegoś, co nie chce dać się złapać. Nosisz go przy sobie - sam wie, kiedy się przydać.",
 		"weight": 0.3
-	}
+	},
+		{
+			"id": 40,
+			"descr": "🦴 **Przysmak**! Twój towarzysz pochłonął go, zanim zdążyłeś się obejrzeć - i patrzy na Ciebie zupełnie inaczej niż przed chwilą...",
+			"weight": 2.5,
+			"boost": false
+		}
 	],"loot_details_Mythic": [
 		{
 			"id": 0,
@@ -316,5 +340,11 @@
 			"id": 25,
 			"descr": "✨ **Nieuchwytny pył**! Szczypta czegoś, co nie chce dać się złapać. Nosisz go przy sobie - sam wie, kiedy się przydać.",
 			"weight": 0.5
+		},
+		{
+			"id": 40,
+			"descr": "🦴 **Przysmak**! Twój towarzysz pochłonął go, zanim zdążyłeś się obejrzeć - i patrzy na Ciebie zupełnie inaczej niż przed chwilą...",
+			"weight": 3,
+			"boost": false
 		}]
 }

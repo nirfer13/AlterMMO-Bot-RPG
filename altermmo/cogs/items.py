@@ -30,7 +30,7 @@ from discord.ext import commands
 
 from ..core import guards, io
 from ..core.scene import Scene
-from ..features import dova, items
+from ..features import branch, dova, items, wine
 
 log = logging.getLogger(__name__)
 
@@ -99,6 +99,28 @@ class ItemsCog(commands.Cog, name="Przedmioty"):
         The same gate as ``!kosc``; ``features/dova.py`` does the rest.
         """
         await dova.shuffle_card(Scene.from_ctx(ctx))
+
+    @commands.command(name="galazka", aliases=["gałązka", "galązka", "gałazka"],
+                      brief="Break a Martwa Gałązka: a random monster or boss comes.")
+    @guards.in_order(guards.boss_channel_only(), guards.not_during_fight(), guards.unless_busy())
+    async def galazka(self, ctx: commands.Context) -> None:
+        """``!galazka``: one Martwa Gałązka calls a random monster (a hunt) or, rarely, a boss.
+
+        Not in ``!pomoc`` on purpose (owner, 2026-11-29): only its holder learns
+        about it, in ``!przedmioty``.  ``features/branch.py`` does the rest.
+        """
+        await branch.use_branch(Scene.from_ctx(ctx))
+
+    @commands.command(name="wino", aliases=["wypij"], brief="Drink a 100-letnie wino: the next opponent is slower.")
+    @guards.in_order(guards.boss_channel_only(), guards.not_during_fight())
+    async def wino(self, ctx: commands.Context) -> None:
+        """``!wino``: a glass of the 100-letnie wino for the drinker's next opponent (``features/wine.py``).
+
+        Not in ``!pomoc`` on purpose (owner, 2026-11-29): only its holder learns
+        about it, in ``!przedmioty``.  It works while the channel is busy too: the
+        glass waits for the next fight.
+        """
+        await wine.drink(Scene.from_ctx(ctx))
 
     @commands.command(name="DajPrzedmiot", brief="Give (or take back) a player's item (support).")
     @guards.owner_or_admin()

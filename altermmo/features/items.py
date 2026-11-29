@@ -18,7 +18,12 @@ Owner's decisions (2026-11-26, ``items_decisions.md``):
   are reserved and not built).  :func:`grant_drop` is the one dispatcher both
   loot functions use (``boss._grant_loot`` and ``daily._grant_loot``).
   Ids 26 and 27 are Dova's prizes (:data:`DOVA_PRIZES`): they never drop
-  from a loot table - only a won game of Dova's cups gives them;
+  from a loot table - only a won game of Dova's cups gives them; id 28, the
+  Obol ostatniego kursu (:data:`STORY_PRIZES`), only an ending of a story
+  (``features/story.py``); id 29, the Martwa Gałązka, only the monsters of
+  the Mroczny las event (its rows say ``"sources": ["forest"]``); id 30, the
+  100-letnie wino (:data:`PARTY_PRIZES`), only the winner of the party at
+  Stasiek's;
 * **where a loot row drops**: two optional keys of a row in
   ``config/lootConfig.json`` / ``config/mobLootConfig.json`` -
   ``"sources": [...]`` (:data:`SOURCES`; a row without it drops everywhere,
@@ -41,7 +46,14 @@ and the Zwój wskrzeszenia here (:func:`revive`, ``!wskrzes @gracz``); Dova's
 Kość and Karta in ``features/dova.py`` (``!kosc``, ``!karta``).  The
 Nieuchwytny pył is the one item nobody uses by hand: it undoes its holder's
 mistake in a typed fight by itself (:class:`DustGuard`, used by the single
-and the legendary boss fight, the hunt and the tower).
+and the legendary boss fight, the hunt and the tower).  The Obol ostatniego
+kursu works by itself too: it turns away one death of its holder
+(``features/obol.py``, asked by ``boss._set_dead``).  The Martwa Gałązka is
+broken with ``!galazka`` (``features/branch.py``): a random monster or boss of
+the whole game comes.  What it does is told only to whoever holds one (its
+line in ``!przedmioty``, the question before it breaks) - owner, 2026-11-29.
+The 100-letnie wino (``!wino``, ``features/wine.py``) slows its drinker's next
+opponent; the same secrecy.
 """
 
 from __future__ import annotations
@@ -128,10 +140,19 @@ ROPE = "rope"
 DUST = "dust"
 DOVA_DIE = "dova_die"
 DOVA_CARD = "dova_card"
+OBOL = "obol"
+BRANCH = "dead_branch"
+WINE = "old_wine"
 #: Dova's prizes (owner, 2026-11-26, ``items_decisions.md`` §12): only a won game of Dova's cups gives
 #: them (``features/dova.py``) - no loot table has a row of them and the merchant never sells them.
 #: Used with ``!kosc`` / ``!karta``.
 DOVA_PRIZES: tuple[str, ...] = (DOVA_DIE, DOVA_CARD)
+#: Prizes of the stories (owner, 2026-11-28): only an ending of a story gives them
+#: (``config/stories/*.json``, ``features/story.py``) - no loot row, never sold.
+STORY_PRIZES: tuple[str, ...] = (OBOL,)
+#: Prizes of the party at Stasiek's (owner, 2026-11-29): only its winner gets them (``features/wine.py``) -
+#: no loot row, never sold.
+PARTY_PRIZES: tuple[str, ...] = (WINE,)
 
 #: Every item, in the order ``!przedmioty`` lists them.  Loot ids 21, 23 and 24 are reserved
 #: (:data:`RESERVED_LOOT_IDS`): such a row stays a text-only drop, as an unknown id always was.
@@ -155,6 +176,16 @@ ITEMS: tuple[Item, ...] = (
          "Kanciasta i podejrzanie lekka - Dova przysięga na brodę swojej babki, że niczym jej nie obciążał."),
     Item(DOVA_CARD, 27, "Karta Dovy", "Karty Dovy", "🃏", "**!karta**",
          "Wytarta od tasowania; obrazek na niej zmienia się, gdy nikt nie patrzy."),
+    Item(OBOL, 28, "Obol ostatniego kursu", "Obole ostatniego kursu", "🪙",
+         "nosisz go przy sobie - raz odwróci od Ciebie śmierć",
+         "Mosiężny krążek z kwadratowym otworem, na czerwonej nitce. Wciąż ciepły."),
+    Item(BRANCH, 29, "Martwa Gałązka", "Martwe Gałązki", "🪵",
+         "**!galazka** - złam ją, a z ciemności przyjdzie losowy potwór, czasem nawet boss",
+         "Czarna i zimna, choć w lesie było ciepło. Coś po drugiej stronie wciąż jej szuka."),
+    Item(WINE, 30, "100-letnie wino", "100-letnie wina", "🍷",
+         "**!wino** - po wypiciu Twój następny przeciwnik (polowanie, boss, piętro wieży) jest wolniejszy: "
+         "masz o 25% więcej czasu na każde słowo",
+         "Zakurzona butelka z piwnicy Staśka. Na etykiecie ktoś dopisał: „nie dla miernot”."),
 )
 BY_KEY: Mapping[str, Item] = {item.key: item for item in ITEMS}
 BY_LOOT_ID: Mapping[int, Item] = {item.loot_id: item for item in ITEMS}
@@ -198,7 +229,11 @@ SOURCE_DUEL = "duel"            # the duel event, the tournament, the walkover, 
 SOURCE_TOWER = "tower"          # a floor of the Death Tower
 SOURCE_WORLD = "world"          # hunts, Mroczny las, the chest, the invasion, the party, memory, hazard,
 #                                 the training's winner, Twitch
-SOURCES: tuple[str, ...] = (SOURCE_BOSS, SOURCE_SUMMONED, SOURCE_DUEL, SOURCE_TOWER, SOURCE_WORLD)
+SOURCE_FOREST = "forest"        # the monsters of the Mroczny las event (2026-11-29) - a part of "world":
+#                                 a "world" row drops there too, a "forest" row nowhere else
+SOURCES: tuple[str, ...] = (SOURCE_BOSS, SOURCE_SUMMONED, SOURCE_DUEL, SOURCE_TOWER, SOURCE_WORLD, SOURCE_FOREST)
+#: Sources that are a part of another one (the rows of that one drop there too).
+_PART_OF: Mapping[str, str] = {SOURCE_FOREST: SOURCE_WORLD}
 
 #: Where the loot being drawn now comes from; None: the loot function's own default
 #: (``boss.rand_loot``: :data:`SOURCE_BOSS`, ``daily.rand_loot``: :data:`SOURCE_WORLD`).
@@ -229,7 +264,7 @@ def drops_here(loot: Mapping[str, Any], source: str) -> bool:
         return True
     if isinstance(sources, str):
         sources = (sources,)
-    return source in sources
+    return source in sources or _PART_OF.get(source) in sources
 
 
 def loot_weight(loot: Mapping[str, Any], boost: int, source: str) -> float:

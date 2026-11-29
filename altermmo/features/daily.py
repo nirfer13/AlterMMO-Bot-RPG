@@ -63,7 +63,7 @@ from ..core import challenge, clock, fightlog, guards, io, timing, ui
 from ..core.challenge import Outcome
 from ..core.state import BossPhase
 from ..settings import ASSETS_DIR, CONFIG_DIR, says_command
-from . import achievements, boss, database, items, modifiers, shortcuts
+from . import achievements, bond, boss, database, items, modifiers, shortcuts
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -347,6 +347,8 @@ async def _grant_loot(scene: "Scene", hunter: Any, loot: dict[str, Any], *,
         return bool(await _pets().assign_rebirth_stone(scene, 1, hunter.id))
     if loot_id == LOOT_MIRROR:
         return bool(await _pets().assign_mirror(scene, 1, hunter.id))
+    if loot_id == bond.LOOT_TREAT:
+        return await bond.treat_drop(scene, hunter)  # (eaten at once; nothing without a hatched pet)
     if items.by_loot_id(loot_id) is not None:
         return await items.grant_drop(scene.bot, hunter, loot_id)
     return True
@@ -451,6 +453,7 @@ async def rand_loot(scene: "Scene", rarity: int, hunter: Any, boost_percent: flo
         await bot.log_to_owner(f"Nie udało się pokazać łupu gracza {hunter} na kanale "
                                f"(`{type(exc).__name__}`); łup został przyznany: \n{drop_message}")
     log.info("Monster loot for %s (rarity %s, boost %s%%): %r", hunter, rarity, boost, drop_message)
+    await bond.flush(scene, hunter)  # (a Przysmak's news: after the drop embed)
     return drop_message
 
 
@@ -864,6 +867,9 @@ async def hunt_mobs(scene: "Scene", rarity: int, is_player_boss: bool, player_bo
 
     mods = await modifiers.load_modifiers(bot)
     pets = {hunter.id: await pet_skills(bot, hunter.id) for hunter in hunters}
+    from . import wine
+
+    await wine.say_felt(scene, hunters, wine.pour(bot, pets))  # (a 100-letnie wino: features/wine.py)
     dust = await items.reserve_dust(bot, hunters)  # (read now: nothing waits for the database in a round)
     await timing.pause(9)
     await challenge.countdown(channel)
@@ -925,6 +931,7 @@ async def hunt_mobs(scene: "Scene", rarity: int, is_player_boss: bool, player_bo
         await say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST)
         log.info("Hunt lost by %s (%s) in turn %s.", hunter, "timeout" if timed_out else "mistake", turn)
         await _settle_lost_hunt(scene, hunters, rarity, mods["ban_loser"] > 0, is_player_boss, player_boss)
+        await bond.after_fight(scene, hunters)  # (a shared day with the pet at one's side: features/bond.py)
         return False
 
     # -- the monster is dead: from here on nothing may turn the victory into a failure --
@@ -944,6 +951,7 @@ async def hunt_mobs(scene: "Scene", rarity: int, is_player_boss: bool, player_bo
         await guarded(bot, f"licznik polowań <@{hunter.id}>", achievements.add_hunts(scene, hunter))
         drop_boost = mods["drop_boost_perc"] + pets[hunter.id]["DROP_PERC"] + party_boost
         await guarded(bot, f"łup <@{hunter.id}>", rand_loot(scene, rarity, hunter, drop_boost))
+    await bond.after_fight(scene, hunters)
     return True
 
 

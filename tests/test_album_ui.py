@@ -164,7 +164,8 @@ async def test_the_overview_names_only_what_the_player_has(cogs):
     assert [option.label for option in message.view.species.options] == ["Niedźwiedź", "Kot", "Jajka"]
     assert [option.description for option in message.view.species.options] == ["1 wpis", "1 wpis", "3 wpisy"]
     assert [option.value for option in message.view.species.options] == ["Bear", "Cat", album.EGGS_OPTION]
-    assert message.button_labels == ["Następny"]                              # on the overview: forward only
+    # On the overview: forward only - and the plain cat egg has a rarer one (the shiny egg of the same slot).
+    assert message.button_labels == ["Następny", album.PLAIN_LABEL]
 
 
 async def test_a_full_collection_says_so(cogs):
@@ -648,7 +649,7 @@ async def test_the_panel_times_out_like_the_pets_panels():
     try:
         assert view.timeout == pets.PANEL_TIMEOUT
         assert all(item.custom_id.startswith(ui.FLOW_PREFIX + "album:") for item in view.children)
-        assert len({item.custom_id for item in view.children}) == len(view.children) == 5
+        assert len({item.custom_id for item in view.children}) == len(view.children) == 6
     finally:
         view.stop()
 
@@ -1101,3 +1102,93 @@ async def test_a_supporters_sacrifice_through_the_pet_panel(cogs, monkeypatch):
     announced = f"<@{ala.id}> zdobywa osiągnięcie: Pełny album!"
     assert holds_album_role(game.bot, ala) and texts.count(announced) == 1
     assert texts.index(saved) < texts.index(announced)
+
+
+# -- "Usuń zwykłe duplikaty" (2026-11-29) ------------------------------------------------------
+
+async def mixed(game, name: str = "Ala"):
+    """A supporter's album: plain cards with and without a rarer card of their slot.
+
+    Returns ``(player, {label: entry id})``.
+    """
+    player = game.add_member(name, roles=[PATRON])
+    db = game.bot.db
+    ids = {
+        "egg plain 1": await put(db, player.id, "Cat", 0),
+        "egg plain 2": await put(db, player.id, "Cat", 0),
+        "egg shiny": await put(db, player.id, "Cat", 0, shiny=True),
+        "cat 1 plain": await put(db, player.id, "Cat", 1),
+        "cat 1 seal": await put(db, player.id, "Cat", 1, seal=1),
+        "cat 2 plain": await put(db, player.id, "Cat", 2),          # (its rarer card is of another stage)
+        "bear 1 plain": await put(db, player.id, "Bear", 1),        # (no rarer card at all)
+    }
+    return player, ids
+
+
+def test_plain_duplicates_are_plain_cards_whose_slot_has_an_ornament():
+    from test_album import specimen
+    from altermmo.features import albumrank
+
+    def row(entry_id, species, level, **columns):
+        return {"entry_id": entry_id, **specimen(species, level, **columns)}
+
+    rows = [row(1, "Cat", 0), row(2, "Cat", 0, shiny=True), row(3, "Cat", 1), row(4, "Cat", 1, holo=True),
+            row(5, "Cat", 2), row(6, "Bear", 0, seal=2), row(7, "Bear", 1), row(8, "Cat", 0, variant="2")]
+    assert [found["entry_id"] for found in albumrank.plain_duplicates(rows)] == [1, 3, 8]  # (a variant is no ornament)
+    assert albumrank.plain(rows[0]) and not albumrank.plain(rows[1]) and albumrank.plain(rows[4])
+    # Removing them never changes the value of the collection.
+    kept = [r for r in rows if r["entry_id"] not in (1, 3, 8)]
+    assert albumrank.collection(kept).points == albumrank.collection(rows).points
+
+
+async def test_the_button_removes_every_plain_duplicate_after_one_yes(cogs):
+    from altermmo.features import albumrank
+
+    game = cogs
+    db = game.bot.db
+    ala, ids = await mixed(game)
+    before = albumrank.collection(await album_rows(db, ala.id)).points
+    panel = await show(game, ala)
+    assert album.PLAIN_LABEL in panel.button_labels
+    confirms(game, ala)
+    await game.click(panel, ala, album.PLAIN_LABEL)
+    question = next(m for m in game.channel.messages if "rzadszy odpowiednik" in m.content)
+    assert "**3 wpisy**" in question.content and "• Jajko ×2" in question.content
+    left = {row["entry_id"] for row in await album_rows(db, ala.id)}
+    assert left == {ids["egg shiny"], ids["cat 1 seal"], ids["cat 2 plain"], ids["bear 1 plain"]}
+    assert game.channel.contains(album.MSG_PLAIN_REMOVED.format(count="3 wpisy", player_id=ala.id))
+    assert albumrank.collection(await album_rows(db, ala.id)).points == before
+    # Nothing is left to remove: the button is off now.
+    assert album.PLAIN_LABEL not in panel.button_labels
+
+
+async def test_no_is_no_and_a_rarer_card_gone_meanwhile_keeps_its_plain_one(cogs, monkeypatch):
+    game = cogs
+    db = game.bot.db
+    ala, ids = await mixed(game)
+    panel = await show(game, ala)
+    confirms(game, ala, "!anuluj")
+    await game.click(panel, ala, album.PLAIN_LABEL)
+    assert len(await album_rows(db, ala.id)) == 7
+    assert game.channel.messages[-1].content == album.MSG_PLAIN_CANCELLED
+    game.channel.send_hooks.clear()
+    real_confirm = pets._confirm
+
+    async def confirm_after_the_shiny_egg_went(scene, player, text, **kwargs):
+        await album.remove(db, ala.id, ids["egg shiny"])          # (another panel, during the question)
+        return await real_confirm(scene, player, text, **kwargs)
+
+    monkeypatch.setattr(pets, "_confirm", confirm_after_the_shiny_egg_went)
+    confirms(game, ala)
+    await game.click(panel, ala, album.PLAIN_LABEL)
+    left = {row["entry_id"] for row in await album_rows(db, ala.id)}
+    assert left == {ids["egg plain 1"], ids["egg plain 2"], ids["cat 1 seal"], ids["cat 2 plain"],
+                    ids["bear 1 plain"]}
+
+
+async def test_without_plain_duplicates_the_button_is_off(cogs):
+    game = cogs
+    ala = await three(game)
+    panel = await show(game, ala)
+    assert album.PLAIN_LABEL not in panel.button_labels
+    assert await album.remove_many(game.bot.db, ala.id, []) == 0

@@ -45,7 +45,13 @@
 		"id": 25,
 		"descr": "✨ **Nieuchwytny pył**! Szczypta czegoś, co nie chce dać się złapać. Nosisz go przy sobie - sam wie, kiedy się przydać.",
 		"weight": 0.02
-	}
+	},
+		{
+			"id": 40,
+			"descr": "🦴 **Przysmak**! Twój towarzysz pochłonął go, zanim zdążyłeś się obejrzeć - i patrzy na Ciebie zupełnie inaczej niż przed chwilą...",
+			"weight": 0.5,
+			"boost": false
+		}
 	],"loot_details_Rare": [
 	{
 		"id": 9,
@@ -66,6 +72,12 @@
 		"id": 12,
 		"descr": "Twój towarzysz awansował na wyższy poziom! Sprawdź wpisując **!towarzysz**.",
 		"weight": 5
+	},
+	{
+		"id": 29,
+		"descr": "🪵 **Martwa Gałązka**! Czarna i zimna, choć w lesie było ciepło. Lepiej nie łamać jej bez powodu...",
+		"weight": 8,
+		"sources": ["forest"]
 	},
 	{
 		"id": 17,
@@ -98,7 +110,13 @@
 		"id": 25,
 		"descr": "✨ **Nieuchwytny pył**! Szczypta czegoś, co nie chce dać się złapać. Nosisz go przy sobie - sam wie, kiedy się przydać.",
 		"weight": 0.05
-	}
+	},
+		{
+			"id": 40,
+			"descr": "🦴 **Przysmak**! Twój towarzysz pochłonął go, zanim zdążyłeś się obejrzeć - i patrzy na Ciebie zupełnie inaczej niż przed chwilą...",
+			"weight": 1,
+			"boost": false
+		}
 	],"loot_details_Epic": [
 	{
 		"id": 1,
@@ -129,6 +147,12 @@
 		"id": 14,
 		"descr": "Otrzymałeś lustro wizualiów. Możesz zmienić wygląd swojego towarzysza wpisując **!transformacja**.",
 		"weight": 15
+	},
+	{
+		"id": 29,
+		"descr": "🪵 **Martwa Gałązka**! Czarna i zimna, choć w lesie było ciepło. Lepiej nie łamać jej bez powodu...",
+		"weight": 15,
+		"sources": ["forest"]
 	},
 	{
 		"id": 16,
@@ -167,6 +191,12 @@
 		"id": 25,
 		"descr": "✨ **Nieuchwytny pył**! Szczypta czegoś, co nie chce dać się złapać. Nosisz go przy sobie - sam wie, kiedy się przydać.",
 		"weight": 0.3
-	}
+	},
+		{
+			"id": 40,
+			"descr": "🦴 **Przysmak**! Twój towarzysz pochłonął go, zanim zdążyłeś się obejrzeć - i patrzy na Ciebie zupełnie inaczej niż przed chwilą...",
+			"weight": 2,
+			"boost": false
+		}
 	]
 }

@@ -210,5 +210,20 @@
             "Bestia przywołana zwojem odchodzi, jeśli przez pół godziny nikt jej nie zaatakuje.",
             "Dova od kubków przywiózł z dalekich stron coś wyjątkowego - kto go ogra, ten może się zdziwić."
         ]
+    },
+    {
+        "id": 21,
+        "date": "2026-11-28",
+        "title": "Przeprawa za jedno imię",
+        "changes": [
+            "⛴️ Nowe wydarzenie na kanale bossa: **Przeprawa za jedno imię**. Z mgły wypływa prom, który zatonął przed laty - na pokład wchodzi tylko ten, kto pierwszy kliknie **Wejdź na prom**.",
+            "To historia, którą piszesz swoimi decyzjami. Na każdy wybór masz kilkadziesiąt sekund, po drodze czekają spotkania, których lepiej nie lekceważyć, a każde zakończenie - poza ucieczką - przynosi nagrodę. Im śmielsza droga, tym hojniejsza.",
+            "Niektórzy szepczą, że na dnie promu leży coś, czego boi się nawet Poborca.",
+            "To pierwsza z historii - kolejne przypłyną z czasem.",
+            "🌲 W Mrocznym lesie coraz częściej trzeszczą suche gałęzie. Nie wszystko, co tam leży, jest martwe na dobre.",
+            "🍷 Stasiek podobno odkopał w piwnicy coś bardzo starego. Najlepsi przy jego stole mogą się mile zdziwić.",
+            "💞 Towarzysze pamiętają, kto walczy u ich boku. Kto nie zostawia swojego pupila w stajni, może pewnego dnia zobaczyć na jego karcie coś nowego.",
+            "🧹 W albumie (**!album**) jest nowy przycisk **Usuń zwykłe duplikaty**: jednym kliknięciem usuwa zwykłe karty, które masz już w rzadszej wersji. Wartość kolekcji się nie zmienia."
+        ]
     }
 ]

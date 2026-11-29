@@ -249,6 +249,39 @@ def card_points(row: Any, slots: frozenset[tuple[str, int]] | None = None) -> in
         return staged(CARD_POINTS, slot[1])
 
 
+def plain(row: Any) -> bool:
+    """True for a card with no ornament at all: no class, frame, seal or foil (the variant is none)."""
+    try:
+        return base_points(row) == CARD_POINTS
+    except Exception:  # noqa: BLE001 - a row the game cannot read is never called plain
+        return False
+
+
+def plain_duplicates(rows: Iterable[Any]) -> list[Any]:
+    """The plain cards (:func:`plain`) whose slot holds a card WITH an ornament - in ``rows``' order.
+
+    Owner, 2026-11-29: "usuwa wszystkie wpisy w albumie, które [...] mają rzadszy
+    odpowiednik" - "nie tylko za 10 punktów, ale po prostu wpis bez ramek, pieczęci
+    etc. i posiada rzadszy odpowiednik".  The counterpart is a card of the same
+    species at the same stage (the slot of the collection: only the best card of
+    a slot counts, so removing these never changes the collection's value nor
+    a filled slot).  Rows outside every slot are left alone.  Never raises.
+    """
+    rows = list(rows)
+    rarer: set[tuple[str, int]] = set()
+    for row in rows:
+        slot = _slot(row)
+        if slot is not None and not plain(row):
+            rarer.add(slot)
+    found = []
+    slots = score_slots()
+    for row in rows:
+        slot = _slot(row)
+        if slot is not None and slot in rarer and slot in slots and plain(row):
+            found.append(row)
+    return found
+
+
 #: Every column :func:`card_points` reads: the memo key of :class:`_Scorer` (``pet_lvl`` is in
 #: it: since the stage multiplier the same ornaments are worth more at a higher stage).
 _SCORED_COLUMNS = ("type", "pet_lvl", "mythic", "ultra_shiny", "shiny", "frame", "seal", "holo", "holo_partial")

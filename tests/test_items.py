@@ -15,7 +15,7 @@ from discord.ext import commands
 from altermmo import schema
 from altermmo.core import challenge, clock
 from altermmo.core.db import DatabaseUnavailable
-from altermmo.features import boss, daily, items, xpsteal
+from altermmo.features import bond, boss, daily, items, xpsteal
 from altermmo.settings import CONFIG_DIR
 
 from fakes import FakeMessage
@@ -61,13 +61,17 @@ def test_the_registry_holds_the_owners_ids_and_names():
         (18, "feather", "Pióro Żar-ptaka", "🪶"), (19, "bait", "Przynęta", "🪤"),
         (20, "revive_scroll", "Zwój wskrzeszenia", "🕊️"), (22, "rope", "Lina sztygara", "🪢"),
         (25, "dust", "Nieuchwytny pył", "✨"), (26, "dova_die", "Kość Dovy", "🎲"),
-        (27, "dova_card", "Karta Dovy", "🃏")]
+        (27, "dova_card", "Karta Dovy", "🃏"), (28, "obol", "Obol ostatniego kursu", "🪙"),
+        (29, "dead_branch", "Martwa Gałązka", "🪵"), (30, "old_wine", "100-letnie wino", "🍷")]
     assert items.RESERVED_LOOT_IDS == (21, 23, 24) and not set(items.RESERVED_LOOT_IDS) & set(items.BY_LOOT_ID)
     # Only the Zwój przywołania lives in PETOWNER.
     assert [item.key for item in items.ITEMS if item.in_petowner] == ["summon_scroll"]
     assert all(len(item.key) <= 32 and item.hint and item.description and item.label for item in items.ITEMS)
-    # No id of an older loot row (0-15) is taken; 26 and 27 are Dova's prizes (§12).
-    assert min(items.BY_LOOT_ID) == 16 and max(items.BY_LOOT_ID) == 27
+    # No id of an older loot row (0-15) is taken; 26 and 27 are Dova's prizes (§12), 28 the stories' obol,
+    # 29 the Martwa Gałązka of the Mroczny las, 30 Stasiek's wine.
+    assert min(items.BY_LOOT_ID) == 16 and max(items.BY_LOOT_ID) == 30
+    assert items.PARTY_PRIZES == ("old_wine",)
+    assert items.STORY_PRIZES == ("obol",)
     assert items.DOVA_PRIZES == ("dova_die", "dova_card")
     assert [items.BY_KEY[key].hint for key in items.DOVA_PRIZES] == ["**!kosc**", "**!karta**"]
     assert items.by_loot_id(17) is items.BY_KEY["tower_key"] and items.by_loot_id("19").key == "bait"
@@ -79,6 +83,9 @@ def test_the_registry_holds_the_owners_ids_and_names():
     ("KLUCZE DO WIEŻY", "tower_key"), ("zwój przywołania", "summon_scroll"), ("pioro zar-ptaka", "feather"),
     ("Pióro Żar ptaka", "feather"), ("przyneta", "bait"), ("lina", None), ("", None), ("nieuchwytny pył", "dust"),
     ("kość dovy", "dova_die"), ("Kosc Dovy", "dova_die"), ("karta dovy", "dova_card"), ("KARTY DOVY", "dova_card"),
+    ("obol", "obol"), ("Obol ostatniego kursu", "obol"), ("obole ostatniego kursu", "obol"),
+    ("martwa gałązka", "dead_branch"), ("Martwa galazka", "dead_branch"), ("MARTWE GAŁĄZKI", "dead_branch"),
+    ("100-letnie wino", "old_wine"), ("100 letnie wina", "old_wine"),
 ])
 def test_the_owner_may_name_an_item_by_its_key_or_its_name(text, key):
     found = items.find(text)
@@ -89,7 +96,8 @@ def test_a_row_drops_only_from_its_sources_and_boost_false_keeps_its_weight():
     everywhere = {"id": 1, "descr": "x", "weight": 10}
     boss_only = {**everywhere, "sources": ["boss"]}
     assert all(items.drops_here(everywhere, source) for source in items.SOURCES)
-    assert [items.drops_here(boss_only, source) for source in items.SOURCES] == [True, False, False, False, False]
+    assert [items.drops_here(boss_only, source) for source in items.SOURCES] == [True, False, False, False, False,
+                                                                             False]
     assert items.drops_here({**everywhere, "sources": "tower"}, "tower")       # (a lone word is read as a list)
     assert items.loot_weight(everywhere, 50, "boss") == 15.0
     assert items.loot_weight(boss_only, 50, "summoned") == 0.0
@@ -135,7 +143,7 @@ def test_the_shipped_tables_append_the_new_items_after_every_older_row(name, tab
     """Deploy safety: the running bot re-reads both files, so the new rows come last (every older draw keeps
     its place) and know only the sources and keys of features/items.py."""
     config = json.loads((CONFIG_DIR / name).read_text(encoding="utf-8"))
-    new_ids = set(items.BY_LOOT_ID)
+    new_ids = set(items.BY_LOOT_ID) | {bond.LOOT_TREAT}   # (the Przysmak, features/bond.py: last of all)
     assert set(config) == {f"loot_details_{table}" for table in tables}
     for key, table in config.items():
         ids = [row["id"] for row in table]
@@ -146,7 +154,9 @@ def test_the_shipped_tables_append_the_new_items_after_every_older_row(name, tab
             assert set(row) <= {"id", "descr", "weight", "sources", "boost"}, row
             assert isinstance(row["weight"], (int, float)) and row["weight"] >= 0 and row["descr"], row
             assert set(row.get("sources", ())) <= set(items.SOURCES) and row.get("boost", True) in (True, False)
-            if row["id"] in new_ids:
+            if row["id"] == bond.LOOT_TREAT:
+                assert "**Przysmak**" in row["descr"], row
+            elif row["id"] in new_ids:
                 assert items.by_loot_id(row["id"]).name in row["descr"], row
             assert "kamień przebudzenia" not in row["descr"]                   # the UI's name: Kamień olśnienia
         # A Zwój przywołania never brings the next summoned boss: only a scheduled boss and the world drop it.
@@ -165,6 +175,7 @@ FINAL_WEIGHTS = {
         20: ((0.5, 0.5, 1, 1, 2), None, True),
         22: ((1, 2, 3, 3, 5), None, True),
         25: ((0.05, 0.1, 0.2, 0.3, 0.5), None, True),
+        29: ((0, 0, 0, 0, 0), None, True),  # (the Martwa Gałązka: no boss drops it)
     },
     "mobLootConfig.json": {
         16: ((0, 0, 1), ["world"], True),
@@ -174,6 +185,7 @@ FINAL_WEIGHTS = {
         20: ((0.2, 1, 3), None, True),
         22: ((1, 3, 6), None, True),
         25: ((0.02, 0.05, 0.3), None, True),
+        29: ((0, 8, 15), ["forest"], True),  # (only the Mroczny las: its monsters are rare or unique)
     },
 }
 
@@ -186,7 +198,7 @@ def test_the_new_items_drop_at_the_owners_weights(name, tables):
     """§9, the last commit of the items: the new rows turned on at the owner's weights (they came with
     weight 0 first - the running bot re-reads both files).  A tier whose weight is 0 has no row at all."""
     config = json.loads((CONFIG_DIR / name).read_text(encoding="utf-8"))
-    assert set(FINAL_WEIGHTS[name]) == set(items.BY_LOOT_ID) - DOVA_IDS
+    assert set(FINAL_WEIGHTS[name]) == set(items.BY_LOOT_ID) - DOVA_IDS - STORY_IDS - PARTY_IDS
     for loot_id, (weights, sources, boost) in FINAL_WEIGHTS[name].items():
         for table, weight in zip(tables, weights, strict=True):
             rows = [row for row in config[f"loot_details_{table}"] if row["id"] == loot_id]
@@ -200,6 +212,10 @@ def test_the_new_items_drop_at_the_owners_weights(name, tables):
 
 #: Loot ids of Dova's prizes (§12): no loot table has a row of them.
 DOVA_IDS = {items.BY_KEY[key].loot_id for key in items.DOVA_PRIZES}
+#: Loot ids of the stories' prizes (2026-11-28): no loot table has a row of them either.
+STORY_IDS = {items.BY_KEY[key].loot_id for key in items.STORY_PRIZES}
+#: ... and of the party's (2026-11-29).
+PARTY_IDS = {items.BY_KEY[key].loot_id for key in items.PARTY_PRIZES}
 
 
 def test_only_dova_gives_his_prizes():
@@ -213,6 +229,17 @@ def test_only_dova_gives_his_prizes():
     assert not [ware for ware in merchant.WARES.values() if ware.item in items.DOVA_PRIZES]
     shipped = merchant.load_config(CONFIG_DIR / "merchantConfig.json")
     assert not [ware for ware, *_ in shipped.items if merchant.WARES[ware].item in items.DOVA_PRIZES]
+
+
+def test_only_a_story_gives_the_obol():
+    """The Obol ostatniego kursu comes from a story's ending alone - no loot table, no merchant."""
+    from altermmo.features import merchant
+
+    assert STORY_IDS == {28}
+    for name in ("lootConfig.json", "mobLootConfig.json"):
+        config = json.loads((CONFIG_DIR / name).read_text(encoding="utf-8"))
+        assert not [row for table in config.values() for row in table if row["id"] in STORY_IDS], name
+    assert not [ware for ware in merchant.WARES.values() if ware.item in items.STORY_PRIZES]
 
 
 # -- the table ---------------------------------------------------------------------------

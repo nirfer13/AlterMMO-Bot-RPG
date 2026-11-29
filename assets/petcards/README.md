@@ -56,6 +56,23 @@ Ta ramka to wariant złotej ramki `U0` i miała te same elementy, które właśc
 `source/build_u1.py` z oryginałów z paczki: `source/U1-rubinowa-korona.png` (statyczna) i
 `source/A12-puls-rubinow.apng` (animacja A12 „Koronacja”).
 
+## Paczka z 2026-11-29 (`discord-rpg-wiez-towarzysza.zip`) - więź towarzysza
+
+Różowa poświata więzi gracza z danym towarzyszem (`altermmo/features/bond.py`), jedna nakładka na
+etap, ta sama dla każdej klasy. Kolejność warstw: ilustracja -> holo -> ramka -> **więź** -> pieczęć
+(`petcards.BOND_FILES`). Pliki w `bond/` są kopiami plików z `nakladki/` paczki bez zmian.
+
+| Etap | Nazwa w paczce | Statyczna (PNG 1024) | Animowana (APNG 512, 128 x 50 ms) |
+|---|---|---|---|
+| 1 | Zaufanie | `bond/01-zaufanie.png` | `bond/01-zaufanie.apng` |
+| 2 | Przywiązanie | `bond/02-przywiazanie.png` | `bond/02-przywiazanie.apng` |
+| 3 | Nierozerwalna więź | `bond/03-nierozerwalna-wiez.png` | `bond/03-nierozerwalna-wiez.apng` |
+
+Animowana nakładka jest używana, gdy karta i tak się rusza (holo, animowana ramka), a dla etapu 3
+zawsze (bicie serca). Etapy 1-2 na nieruchomej karcie dają nieruchome PNG. Więź widać u każdego
+gracza, także bez wsparcia. Opis z paczki (`START_TUTAJ.md`, `wiez.json`), przykład składania,
+źródło efektu i dwa obrazki podglądu leżą w `source/wiez/`; filmy z podglądem zostały w ZIP-ie.
+
 ## Zmiany w złotej ramce (na prośbę właściciela, 2026-11-20)
 
 `frame-ultra.png` różni się od `ultra-shiny.png` z paczki:
