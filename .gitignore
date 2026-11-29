@@ -32,3 +32,6 @@ venv/
 # the owner's package with the companion-bond overlays (copied to assets/petcards/bond/, its notes
 # to assets/petcards/source/wiez/)
 /discord-rpg-wiez-towarzysza.zip
+# the owner's package with the event "Kopalnia Ostatniej Lampy" (its extracted files are in
+# alterage-kopalnia-ostatniej-lampy/ and the loose pictures next to it)
+/alterage-kopalnia-ostatniej-lampy.zip

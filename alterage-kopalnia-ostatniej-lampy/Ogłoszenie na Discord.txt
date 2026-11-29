@@ -1,0 +1,121 @@
+**Kopalnia Ostatniej Lampy**
+
+Od trzydziestu lat nad szybem wisiała zgaszona lampa. Dziś znów płonie. Po trzecim uderzeniu kilofa płomień kurczy się do błękitnej kropki. Nikt nie wie, czy wytrzyma do czwartego. Wracasz z łupem czy schodzisz, póki widać tory?
+
+Wejdź solo lub z petem. Po każdym udanym zejściu możesz zabrać łup albo zaryzykować go w kolejnej komorze. Na decyzję masz tyle czasu, ile potrzebujesz. Rzut wykonujesz dopiero przyciskiem „Schodzę niżej”.
+
+**Jawne nagrody** · Każdy wiersz podaje szansę pojedynczego zejścia i pełną nagrodę za powrót z danej komory. Odbierasz jeden wiersz. XP trafia do gracza.
+**1. Lampownia** · 100% · 20 XP
+**2. Rozjazd wagoników** · 90% · 40 XP + 1 zwój
+**3. Most nad Czarną Wodą** · 80% · 70 XP + 1 zwój
+**4. Zatopiona pompownia** · 2 na 3 · 110 XP + 2 zwoje + 1 jajo
+**5. Błękitna żyła** · 62,5% · 180 XP + 2 zwoje + 1 jajo
+**6. Szyb wiszących klatek** · 50% · 300 XP + 3 zwoje + 1 jajo
+**7. Wrota sztygara** · 40% · 550 XP + 4 zwoje + 1 jajo
+**8. Skarbiec Ostatniej Lampy** · 25% · 1000 XP + 16 zwojów + 1 jajo + 1 poziom aktywnego peta
+
+Każde jajo w tabeli jest standardowe. Odbierzesz je, gdy masz wolne miejsce aktywnego peta lub wolną przegródkę w sakwie na jaja. Między zejściami możesz schować peta do stajni. W skarbcu aktywny pet poniżej limitu otrzymuje pełny poziom. Z wolną przegródką w sakwie możesz dostać oba bonusy.
+
+**Od wejścia do skarbca · 1,5%.** Porażka oznacza utratę łupu z tej wyprawy. Pet wraca bezpiecznie.
+# Kopalnia Ostatniej Lampy
+
+Samodzielne wydarzenie do Alterage dla wszystkich graczy. Osiem komór, jedna wyprawa na gracza podczas danego pojawienia się kopalni. Można wejść solo lub z towarzyszem. Sakwa jest opcjonalna. Łączna szansa przejścia całej drogi do skarbca wynosi **1,5%**.
+
+## Otwarcie
+
+> Od trzydziestu lat nad szybem wisiała zgaszona lampa. Dziś znów płonie. Po trzecim uderzeniu kilofa płomień kurczy się do błękitnej kropki. Nikt nie wie, czy wytrzyma do czwartego. Wracasz z łupem czy schodzisz, póki widać tory?
+
+Plik **Ogłoszenie na Discord.txt** zawiera gotowy post z opisem i jawnymi nagrodami. Pełna tabela pojawia się w ogłoszeniu jeszcze przed przyciskiem `Wejdź do kopalni`. Podczas wyprawy otwiera ją również przycisk `Tabela nagród`.
+
+## Jak działa zejście
+
+1. Kliknięcie `Wejdź do kopalni` bezpiecznie prowadzi do Lampowni. Stajnia, sakwa i aktywny towarzysz są opcjonalne. Każdy gracz rozgrywa swoją wyprawę i korzysta z tych samych szans.
+2. Po poziomach 1–7 ekran pokazuje **pełną nagrodę za powrót teraz**, **pełną nagrodę w następnej komorze**, **szansę tego jednego zejścia** oraz stan miejsca na jajo. Przed skarbcem pokazuje też, który aktywny pet może awansować.
+3. `Wracam z łupem` zapewnia bezpieczny powrót i wypłaca ostatni zaliczony wiersz tabeli. `Schodzę niżej` wykonuje jeden rzut. Sukces zastępuje ofertę wyższą nagrodą. Przy porażce gracz wraca i traci jedynie nieodebrany łup z tej próby. Posiadany wcześniej pet, przedmioty i XP są bezpieczne.
+4. `Stajnia` umożliwia schowanie aktywnego peta do wolnego miejsca w stajni pomiędzy zejściami. Po przeniesieniu od razu odświeża się informacja o jaju i o ewentualnym awansie. Powrót ze stajni prowadzi do tej samej komory. Samo otwarcie stajni lub tabeli nie wykonuje rzutu.
+5. Na poziomie 8 wyprawa jest wygrana. Przycisk `Odbierz łup` wypłaca nagrodę finałową. Przed odbiorem można jeszcze skorzystać ze stajni i zobaczyć wynik zmiany. Powtórne kliknięcie pokazuje ten sam wynik wyprawy.
+6. Płomień przygasa wyłącznie w narracji komór. Czas namysłu jest dowolny. Szanse i nagrody zależą od poziomu i widocznych warunków odbioru. Zakończenie naboru do wydarzenia zamyka nowe wejścia, a rozpoczęta wyprawa czeka na decyzję.
+
+## Jawna tabela
+
+Kolumna „Z poprzedniej komory” obowiązuje przy kliknięciu. Kolumna „Od wejścia” zakłada, że gracz po każdym sukcesie schodzi dalej. Przy szansie „2 na 3” dwa z trzech jednakowo prawdopodobnych wyników rzutu pozwalają wejść do komory. Ilości XP i zwojów są propozycją balansu do testów.
+
+| Poziom | Komora | Z poprzedniej komory | Od wejścia | Łup za powrót z tego poziomu |
+| ---: | --- | ---: | ---: | --- |
+| 1 | Lampownia | 100% | 100% | 20 XP |
+| 2 | Rozjazd wagoników | 90% | 90% | 40 XP + 1 zwój |
+| 3 | Most nad Czarną Wodą | 80% | 72% | 70 XP + 1 zwój |
+| 4 | Zatopiona pompownia | 2 na 3 | 48% | 110 XP + 2 zwoje + 1 standardowe jajo |
+| 5 | Błękitna żyła | 62,5% | 30% | 180 XP + 2 zwoje + 1 standardowe jajo |
+| 6 | Szyb wiszących klatek | 50% | 15% | 300 XP + 3 zwoje + 1 standardowe jajo |
+| 7 | Wrota sztygara | 40% | 6% | 550 XP + 4 zwoje + 1 standardowe jajo |
+| 8 | Skarbiec Ostatniej Lampy | 25% | 1,5% | 1000 XP + 16 zwojów + 1 standardowe jajo + 1 poziom aktywnego peta |
+
+XP przypada graczowi. Zwoje mają stałą liczbę określoną w tabeli. Po bezpiecznym powrocie obie pozycje przysługują niezależnie od wyposażenia. Jajo oraz awans mają jawne warunki odbioru i są przyznawane po ich spełnieniu, bez dodatkowego losowania.
+
+## Jajo i aktywny towarzysz
+
+Od poziomu 4 każdy wymieniony wiersz oferuje **jedno standardowe jajo**. Nagrody z komór zastępują się, więc gracz ma do odebrania najwyżej jedno jajo z wyprawy. Przy odbiorze wystarcza wolne miejsce aktywnego peta **lub** wolna przegródka w sakwie na jaja. Gracz z zajętym miejscem i bez przestrzeni w sakwie może wyjść po XP i zwoje albo najpierw schować peta do stajni i zwolnić miejsce. Jeśli wszystkie miejsca w stajni są zajęte, panel pokazuje ten stan i pozwala wrócić do decyzji.
+
+Wyłącznie w skarbcu aktualnie aktywny towarzysz, który ma jeszcze dostępny kolejny poziom, otrzymuje **awans o jeden pełny poziom**. Ekran pokazuje jego imię i przewidywaną zmianę, np. „Iskra · poziom 12 → 13”. Pet w stajni nie otrzymuje tego bonusu. Stan sprawdzany jest tuż przed zatwierdzeniem odbioru.
+
+| Stan przy odbiorze ze skarbca | Jajo | Awans | Gwarantowana podstawa |
+| --- | --- | --- | --- |
+| Wolne miejsce aktywnego peta, także bez sakwy | 1 standardowe | — | 1000 XP gracza + 16 zwojów |
+| Aktywny pet i wolne miejsce w sakwie | 1 standardowe | +1 poziom aktywnego peta* | 1000 XP gracza + 16 zwojów |
+| Aktywny pet i brak wolnego miejsca w sakwie lub brak sakwy | — | +1 poziom aktywnego peta* | 1000 XP gracza + 16 zwojów |
+
+*Jeżeli pet osiągnął już maksymalny poziom, panel podaje ten stan przed zejściem lub odbiorem.
+
+## Teksty ośmiu komór
+
+**1. Lampownia**  
+Większość haków jest pusta. Zdejmujesz jedyną zapaloną lampę. Pod nią w węglowym pyle widać świeże ślady butów. Prowadzą w stronę torów.
+
+**2. Rozjazd wagoników**  
+Wykolejony wózek tarasuje lewy tunel. Wybierasz prawy. Gdy mijasz zwrotnicę, jej dźwignia sama przeskakuje za twoimi plecami.
+
+**3. Most nad Czarną Wodą**  
+Z pomostu odpada drzazga. Czekasz na plusk. Jedynym dźwiękiem jest syk knota. Przez chwilę nie widzisz drugiego brzegu.
+
+**4. Zatopiona pompownia**  
+Spomiędzy żeber starej pompy sączy się woda. Wkładasz rękę do suchej wnęki i trafiasz na skorupkę. Ktoś ułożył tu jajo na posłaniu ze szmat.
+
+**5. Błękitna żyła**  
+W błękitnym krysztale widzisz odbicie lampy, a w nim płomień wysoki na palec. Spoglądasz na własną dłoń. Twój knot ledwie się żarzy.
+
+**6. Szyb wiszących klatek**  
+Klatka zatrzymuje się tuż poniżej pomostu. Na deskach leży zwój z pękniętą pieczęcią. Kiedy się po niego schylasz, z dna szybu odpowiada chrzęst łańcucha.
+
+**7. Wrota sztygara**  
+Dwaj kamienni górnicy opierają kilofy o wrota. Przykładasz ucho do zamka. Trzy stuknięcia. Potem cisza. Płomień kładzie się prawie poziomo. Teraz zawrócić czy nacisnąć klamkę?
+
+**8. Skarbiec Ostatniej Lampy**  
+Za wrotami czeka kufer pełen zwojów. W słomie obok pergaminów spoczywa nakrapiane jajo. Na spodzie wieka sztygar wyrył rząd kresek. W świetle dogasającej lampy rozpoznajesz w nich drogę powrotną.
+
+## Przykład ostatniej decyzji
+
+Przykładowy stan gracza to aktywna Iskra na poziomie 12, brak sakwy i jedno wolne miejsce w stajni. Pełna tabela pozostaje dostępna.
+
+> **7/8 · Wrota sztygara**  
+> Wracasz teraz z **550 XP i 4 zwojami**.  
+> Za wrotami czeka **1000 XP, 16 zwojów i awans Iskry z 12. na 13. poziom**. Szansa otwarcia wrót wynosi **25%**.  
+> Obecnie nie masz miejsca na standardowe jajo. Jeśli schowasz Iskrę do stajni, zwolnisz miejsce na jajo. Awans przysługuje petowi aktywnemu przy odbiorze.  
+> Płomień właśnie skurczył się do błękitnej kropki.  
+> `Wracam z łupem` · `Schodzę niżej` · `Stajnia` · `Tabela nagród`
+
+**Bezpieczny powrót**  
+„Dopiero w świetle dnia sprawdzasz zawartość torby. Poniżej znajdziesz wszystko, co udało ci się wynieść z poziomu {poziom}.” Następnie pokaż faktycznie przyznane ilości.
+
+**Nieudane zejście**  
+„Pod stopą osuwa się podkład. Rzucasz zdobycz i obiema dłońmi chwytasz łańcuch. Na powierzchnię wychodzisz z pustymi rękami.”
+
+**Po schowaniu peta**  
+„{imię} odpoczywa w stajni. Masz teraz miejsce na standardowe jajo.” Od razu pokaż przeliczoną ofertę obecnej i następnej komory.
+
+**Skarbiec**  
+„Masz już drogę powrotną. Zanim zamkniesz kufer, sprawdź swoją zdobycz.” Poniżej wyświetl imienną zapowiedź awansu, jeżeli przysługuje, status jaja oraz gwarantowane XP i zwoje.
+
+## Ilustracje
+
+Folder **Ilustracje** zawiera wejście i poziomy 1–8, każdy jako osobny PNG 1024 × 1024. Podstawowe sceny pasują do samotnej wyprawy. W folderze **Warianty** są także wejście i most w wersji z towarzyszem. Ilustracja skarbca przedstawia zwyczajne nakrapiane jajo, kufer ze zwojami i ostatnią lampę.
