@@ -22,7 +22,7 @@ from .core.scene import Scene
 from .core.state import GameState
 from .core.storage import IdListFile, JsonFile, migrate_legacy_file
 from .core.supervisor import Supervisor
-from .features import boss_cycle, petcards
+from .features import boss_cycle, feedback, petcards
 from .features.boss_cycle import BossCycle
 from .settings import COMMAND_PREFIX, COMMAND_PREFIXES, PROJECT_ROOT, Ids, Settings, Timings
 
@@ -399,6 +399,8 @@ class AlterBot(commands.Bot):
         self.net.attach(self)
         # Every fight round by round, with the times of the answers, for the owner's analyses.
         fightlog.configure_archive(self.settings.log_dir / "fights")
+        # The players' own words on the boss channel, for the owner's feedback.
+        feedback.configure(self.settings.log_dir / "feedback")
         self.supervisor.on_crash = self._report_loop_crash
         scheduler.failure_hook = self._report_job_failure
         legacy_dirs = [PROJECT_ROOT]
@@ -553,6 +555,7 @@ class AlterBot(commands.Bot):
         running round and every other listener get the message as before.
         """
         fightlog.heard(message)
+        feedback.heard(self, message)  # (a line in logs/feedback; never raises)
         await self.process_commands(message)
 
     async def close(self) -> None:
