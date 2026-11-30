@@ -314,9 +314,6 @@ MSG_COLOUR_FAILED = "Nie udało się zmienić koloru roli <:Sadge:93690765914211
 MSG_COLOUR_CHANGED = "Ranga <@&{role_id}> ma teraz kolor **{name}** ({hex})."
 MSG_COLOUR_CHANGED_HEX = "Ranga <@&{role_id}> ma teraz kolor **{hex}**."
 MSG_COLOUR_DRAWN = "🎲 Los wybrał kolor **{name}** ({hex}) - ranga <@&{role_id}> już go nosi."
-#: Discord takes #000000 for "no colour of its own" - the role shows as an ordinary one.
-MSG_COLOUR_NONE = ("Ranga <@&{role_id}> nie ma teraz własnego koloru - dla Discorda #000000 to brak koloru. "
-                   "Czerń to **!kolor czarny**.")
 MSG_ICON_CHANGED = "Ikona została zmieniona Wielki Wojowniku. <:peepoglad:895774173887094874>"
 MSG_ICON_BAD_FORMAT = "<@{user_id}>, zły format ikony. Poprawny format to .png. <:madge:882184635474386974>"
 MSG_ICON_MISSING = "Dodaj ikonę w wiadomości z komendą - format .png <:madge:882184635474386974>"
@@ -394,8 +391,10 @@ ENGLISH_COLOUR_NAMES: dict[str, str] = {
 #: dull ones (my default).
 RANDOM_COLOUR_WORDS: tuple[str, ...] = ("losowy", "losowa", "losowe", "random")
 NOT_DRAWN_COLOURS: tuple[str, ...] = ("czarny", "szary", "beżowy")
-MSG_BAD_COLOUR = ("Podaj kolor po polsku albo w formacie HEX, np. **!kolor czerwony** albo **!kolor ff0000**. "
-                  f"Znam kolory: {', '.join(COLOUR_NAMES)} - albo **!kolor losowy**. "
+#: Only the first word after ``!kolor`` is read (``!kolor jasny zielony`` gives "jasny"): the hint says
+#: "jednym słowem" (owner's screenshots, 2026-11-30).
+MSG_BAD_COLOUR = ("Podaj kolor jednym słowem po polsku albo w zapisie hex, np. **!kolor czerwony** albo "
+                  f"**!kolor ff0000**. Znam kolory: {', '.join(COLOUR_NAMES)} - albo **!kolor losowy**. "
                   "<:madge:882184635474386974>")
 
 
@@ -429,7 +428,11 @@ class ChosenColour(NamedTuple):
 
 def choose_colour(text: str | None) -> ChosenColour | None:
     """The colour ``!kolor`` was given: a name (:data:`COLOUR_NAMES`, its forms, :data:`ENGLISH_COLOUR_NAMES`),
-    :data:`RANDOM_COLOUR_WORDS` or a hex (``ff0000``, ``#ff0000``, ``0xff0000``); None when it is none of them."""
+    :data:`RANDOM_COLOUR_WORDS` or a hex (``ff0000``, ``#ff0000``, ``0xff0000``); None when it is none of them.
+
+    A hex of 0 (``000000``, ``0``, ``#000``, ``0x0``) is black - czarny (review 2026-11-30): Discord takes
+    #000000 for "no colour of its own", and whoever types it means black.
+    """
     given = str(text or "").strip()
     word = _colour_word(given)
     if word in {_colour_word(random_word) for random_word in RANDOM_COLOUR_WORDS}:
@@ -441,7 +444,10 @@ def choose_colour(text: str | None) -> ChosenColour | None:
     match = _HEX_COLOUR.match(given)
     if match is None:
         return None
-    return ChosenColour(int(match.group(1), 16))
+    value = int(match.group(1), 16)
+    if value == 0:
+        return ChosenColour(COLOUR_NAMES["czarny"], "czarny")
+    return ChosenColour(value)
 
 
 def colour_text(role_id: int, chosen: ChosenColour) -> str:
@@ -451,8 +457,6 @@ def colour_text(role_id: int, chosen: ChosenColour) -> str:
         return MSG_COLOUR_DRAWN.format(role_id=role_id, name=chosen.name, hex=hex_value)
     if chosen.name:
         return MSG_COLOUR_CHANGED.format(role_id=role_id, name=chosen.name, hex=hex_value)
-    if chosen.value == 0:
-        return MSG_COLOUR_NONE.format(role_id=role_id)
     return MSG_COLOUR_CHANGED_HEX.format(role_id=role_id, hex=hex_value)
 
 
@@ -2086,7 +2090,9 @@ async def change_color(scene: "Scene", hex_color: str | None) -> bool:
     (``czerwony`` / ``czerwona`` / ``czerwone``, ``red``) or ``losowy``
     (:func:`choose_colour`).  Anything else gets the hint with the names.  A
     change is confirmed with an embed in the new colour (before 2026-11-30 the
-    bot said nothing).
+    bot said nothing) - except while a fight is on on the channel
+    (``challenge.fight_on``: nothing may be posted between its prompts; the
+    colour still changes).
     """
     bot = scene.bot
     chosen = choose_colour(hex_color)
@@ -2107,6 +2113,9 @@ async def change_color(scene: "Scene", hex_color: str | None) -> bool:
         await scene.send(MSG_COLOUR_FAILED)
         return False
     log.info("Boss slayer colour changed to #%06x (%s) by %s.", colour.value, chosen.name or "hex", scene.author)
+    if challenge.fight_on(scene.channel):
+        log.debug("The new boss slayer colour is not confirmed: a fight is on on the channel.")
+        return True
     try:
         await scene.send(embed=discord.Embed(description=colour_text(role.id, chosen), colour=colour),
                          allowed_mentions=discord.AllowedMentions.none())

@@ -31,11 +31,13 @@ architect's choice, 2026-11-30):
 **The draw** (:func:`draw_perks`): exactly :data:`PERKS` NEW outcomes ADDED to
 the modifiers already on, each from the prayer's pool with the prayer's
 values (``modifiers.draw_modifier``), five DIFFERENT outcomes (each one drawn
-leaves the pool), never the hunters' rest (``modifiers.RESET_CD`` - a rest is
-no perk of the boss); on the boss on the channel also neither the rarity boost
-nor the player-boss (``dova.LEFT_OUT_ON_VISIBLE``: they could not change it any
-more).  A one-off already on (the ban, the changed commands, a player-boss) is
-not drawn again; an additive perk already on adds up (the boss embed shows the
+leaves the pool, and so does its opposite - more life / less life, more time /
+less time - while anything else is left: :data:`OPPOSITES`), never the
+hunters' rest (``modifiers.RESET_CD`` - a rest is no perk of the boss); on
+the boss on the channel also neither the rarity boost nor the player-boss
+(``dova.LEFT_OUT_ON_VISIBLE``: they could not change it any more).  A
+one-off already on (the ban, the changed commands, a player-boss) is not
+drawn again; an additive perk already on adds up (the boss embed shows the
 sum).  A drawn player-boss makes the user of the ash the next boss and the
 monsters - as a prayer would.  The pool never runs dry (tests/test_ash.py).
 
@@ -72,6 +74,13 @@ PERKS = 5
 BUSY_OWNER = dova.BUSY_OWNER
 #: Never drawn by the ash: the hunters' rest is no perk of the boss.
 LEFT_OUT: tuple[str, ...] = (modifiers.RESET_CD,)
+#: Perks that undo each other: one use never draws both of a pair while the pool has anything else
+#: (the owner's screenshots, 2026-11-30: "+14 % life" and "-9 % life" in one use made five perks feel
+#: like three).  Should only such perks be left, the opposite is drawn rather than fewer than five.
+OPPOSITES: dict[str, str] = {
+    "hp_reduced_perc": "hp_boost_perc", "hp_boost_perc": "hp_reduced_perc",
+    "time_reduced_perc": "time_increased_perc", "time_increased_perc": "time_reduced_perc",
+}
 #: The colour of the ash's embed - the Żniwiarz's dark red (default, 2026-11-30).
 ASH_COLOUR = 0x8B1A1A
 
@@ -81,12 +90,12 @@ MSG_NO_ASH = ("Nie masz **Prochu poświęcenia**, <@{player_id}>. Podobno zostaj
               "dusze.")
 TITLE = "⚱️ Proch poświęcenia!"
 #: The embed's first line (``{player_id}``), then one line per drawn perk with its drawn value.
-HEAD_VISIBLE = ("<@{player_id}> rozsypuje **Proch poświęcenia**... Szary pył osiada na bossie na kanale, a ten "
-                "zyskuje pięć nowych perków:")
+HEAD_VISIBLE = ("<@{player_id}> rozsypuje **Proch poświęcenia**... Szary pył osiada na bossie, który zyskuje "
+                "pięć nowych perków:")
 HEAD_NEXT = ("<@{player_id}> rozsypuje **Proch poświęcenia**... Szary pył rozwiewa wiatr - następny boss i "
              "potwory, które pojawią się przed nim, zyskują pięć nowych perków:")
 #: Appended when a drawn perk adds to one that was already on.
-STACKED_LINE = "\n\n*To, co było już wcześniej, sumuje się z nowymi perkami.*"
+STACKED_LINE = "\n\n*Perki, które już były, sumują się z nowymi.*"
 #: To the owner (with a ping) - the item is masculine, Dova's words are not.
 LOG_TAKE_UNSURE = ("Nie wiadomo, czy {name} gracza <@{player_id}> został zabrany - baza danych nie odpowiedziała "
                    "(`{error}`), nic się nie zmieniło. Sprawdź PLAYER_ITEMS i w razie potrzeby oddaj go: "
@@ -158,7 +167,9 @@ def draw_perks(scene: "Scene", *, visible: bool) -> tuple[list[tuple[str, int]],
     outcomes, each added to the current set (``modifiers.add_modifier``: an
     additive perk adds up, the player-boss is set) and the whole set written in
     one go.  ``visible``: the boss is already on the channel - the rarity boost
-    and the player-boss are left out of the pool as well.
+    and the player-boss are left out of the pool as well.  The opposite of a
+    perk drawn in this use (:data:`OPPOSITES`) is left out too, unless nothing
+    else could be drawn.
     """
     bot = scene.bot
     current = modifiers.current_modifiers(bot)
@@ -166,8 +177,11 @@ def draw_perks(scene: "Scene", *, visible: bool) -> tuple[list[tuple[str, int]],
     drawn: list[tuple[str, int]] = []
     stacked = False
     for _ in range(PERKS):
+        avoided = [*left_out, *(OPPOSITES[name] for name, _value in drawn if name in OPPOSITES)]
+        if not modifiers._eligible(scene, current, avoided):
+            avoided = left_out  # (only opposites are left: one of them rather than fewer than five perks)
         try:
-            name, value = modifiers.draw_modifier(scene, current, leave_out=left_out)
+            name, value = modifiers.draw_modifier(scene, current, leave_out=avoided)
         except IndexError:  # (cannot happen - tests/test_ash.py proves the pool never runs dry)
             log.error("Ash: the pool ran dry after %s perks (%s).", len(drawn), current)
             break

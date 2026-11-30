@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import random
+from types import SimpleNamespace
 
 import discord
 import pytest
@@ -140,8 +141,8 @@ async def test_five_different_perks_are_added_to_what_is_on_and_add_up(game_db, 
         f"<@{ala.id}> rozsypuje **Proch poświęcenia**... Szary pył rozwiewa wiatr - następny boss i potwory, które "
         "pojawią się przed nim, zyskują pięć nowych perków:\n🔻 Życie jest zwiększone o 5 %\n🔺 Punkty za wygraną "
         "zwiększone o 1 (nie dotyczy potworów)\n🔺 Czas na reakcję zwiększony o 5 %\n🔺 Rzadkość zwiększona o 1 "
-        "poziom (nie dotyczy potworów)\n🔺 Drop zwiększony o 5 %\n\n*To, co było już wcześniej, sumuje się z "
-        "nowymi perkami.*")
+        "poziom (nie dotyczy potworów)\n🔺 Drop zwiększony o 5 %\n\n*Perki, które już były, sumują się z "
+        "nowymi.*")
 
 
 async def test_a_drawn_player_boss_is_the_one_who_scattered_the_ash(game_db, monkeypatch):
@@ -149,11 +150,11 @@ async def test_a_drawn_player_boss_is_the_one_who_scattered_the_ash(game_db, mon
     bot = game_db.bot
     ala = game_db.add_member("Ala")
     await give(game_db, ala, ASH)
-    rig(monkeypatch, *five("player_id", "hp_reduced_perc", "hp_boost_perc", "time_reduced_perc",
-                           "time_increased_perc"))
+    rig(monkeypatch, *five("player_id", "hp_reduced_perc", "drop_boost_perc", "time_reduced_perc",
+                           "points_boost"))
     assert await ash.use_ash(game_db.scene(ala)) is True
     mods = modifiers.current_modifiers(bot)
-    assert mods["player_id"] == ala.id and mods["hp_reduced_perc"] == mods["hp_boost_perc"] == 5
+    assert mods["player_id"] == ala.id and mods["hp_reduced_perc"] == mods["drop_boost_perc"] == 5
     assert f"\n🔺 Bossem będzie gracz <@{ala.id}>\n" in last(game_db).embeds[0].description
     assert "sumuje się" not in last(game_db).embeds[0].description             # (nothing was on before)
 
@@ -180,6 +181,81 @@ def test_the_pool_never_runs_dry_and_the_five_are_always_different(game, monkeyp
     # The smallest pool there can be: on the boss on the channel with both one-offs on - still more than five.
     smallest = modifiers._eligible(scene, worst, (*ash.LEFT_OUT, *dova.LEFT_OUT_ON_VISIBLE))
     assert len(smallest) == 6 > ash.PERKS
+
+
+def every_choice(run):
+    """Call ``run(choice)`` once for every sequence of picks ``choice(pool)`` could make in it (a depth-first
+    walk: the first run picks the first of every pool, the next one changes the last pick that can change)."""
+    path: list[int] = []
+    while True:
+        sizes: list[int] = []
+
+        def choice(pool, sizes=sizes, path=path):
+            step = len(sizes)
+            sizes.append(len(pool))
+            return pool[path[step] if step < len(path) else 0]
+
+        run(choice)
+        path = [path[step] if step < len(path) else 0 for step in range(len(sizes))]
+        while path and path[-1] + 1 >= sizes[len(path) - 1]:
+            path.pop()
+        if not path:
+            return
+        path[-1] += 1
+
+
+def test_every_draw_gives_five_perks_and_opposites_only_when_nothing_else_is_left(game, monkeypatch):
+    """Owner's screenshots (2026-11-30): "+14 % life" and "-9 % life" in one use made five perks feel like three.
+    Proven for EVERY way the draws can go, from every set of one-offs already on, on the boss on the channel and
+    for the next one: always five different perks, and both of an opposite pair only when the pool held nothing
+    else at that draw."""
+    ala = game.add_member("Ala")
+    scene = game.scene(ala)
+    monkeypatch.setattr(modifiers, "replace_modifiers", lambda bot, mods: None)   # (the logic alone, fast)
+    picker: list = [None]
+    monkeypatch.setattr(modifiers, "random", SimpleNamespace(choice=lambda pool: picker[0](pool),
+                                                             randint=lambda low, high: low))
+    one_offs = {"ban_loser": 1, "commands_changed": 1, "player_id": 123456789012345678}
+    runs = 0
+    for visible in (False, True):
+        allowed = set(modifiers.RANDOM_POOL) - {"reset_cd"} - (set(dova.LEFT_OUT_ON_VISIBLE) if visible else set())
+        for mask in range(8):
+            start = {**modifiers.INIT_MODIFIERS, **{name: value for bit, (name, value) in enumerate(one_offs.items())
+                                                      if mask >> bit & 1}}
+            monkeypatch.setattr(modifiers, "current_modifiers", lambda bot, start=start: dict(start))
+
+            def run(choice, start=start, allowed=allowed, visible=visible):
+                nonlocal runs
+                offered: list[list[str]] = []
+
+                def pick(pool):
+                    offered.append(list(pool))
+                    return choice(pool)
+
+                picker[0] = pick
+                drawn, _stacked = ash.draw_perks(scene, visible=visible)
+                names = [name for name, _value in drawn]
+                assert len(names) == len(set(names)) == ash.PERKS, (start, visible, names)
+                assert set(names) <= allowed and not {name for name in one_offs if start[name]} & set(names)
+                for step, name in enumerate(names):
+                    if ash.OPPOSITES.get(name) in names[:step]:                  # a pair: nothing else was left
+                        assert set(offered[step]) <= {ash.OPPOSITES.get(earlier) for earlier in names[:step]}, (
+                            start, visible, names, offered[step])
+                runs += 1
+
+            every_choice(run)
+    assert runs > 1000                                                           # (every branch was walked)
+
+
+def test_the_opposite_of_a_drawn_perk_leaves_the_pool(game, monkeypatch):
+    ala = game.add_member("Ala")
+    pools = rig(monkeypatch, *five("hp_boost_perc", "time_reduced_perc", "drop_boost_perc", "ban_loser",
+                                   "points_boost"))
+    drawn, _stacked = ash.draw_perks(game.scene(ala), visible=False)
+    assert [name for name, _value in drawn] == ["hp_boost_perc", "time_reduced_perc", "drop_boost_perc",
+                                                "ban_loser", "points_boost"]
+    assert "hp_reduced_perc" in pools[0] and "hp_reduced_perc" not in pools[1]
+    assert all("time_increased_perc" not in pool for pool in pools[2:]) and "time_increased_perc" in pools[1]
 
 
 def test_the_draw_and_the_write_are_one_synchronous_step(game, monkeypatch):
@@ -211,9 +287,9 @@ async def test_the_boss_on_the_channel_is_shown_again_with_the_sums(game_db, mon
     assert all(not {"rarity_boost", "player_id", "reset_cd"} & set(pool) for pool in pools) and len(pools) == 5
     line, picture, embed = game_db.channel.messages[-3:]
     assert line.embeds[0].description.startswith(
-        f"<@{ala.id}> rozsypuje **Proch poświęcenia**... Szary pył osiada na bossie na kanale, a ten zyskuje pięć "
-        "nowych perków:\n🔺 Życie jest zmniejszone o 5 %")
-    assert line.embeds[0].description.endswith("\n\n*To, co było już wcześniej, sumuje się z nowymi perkami.*")
+        f"<@{ala.id}> rozsypuje **Proch poświęcenia**... Szary pył osiada na bossie, który zyskuje pięć nowych "
+        "perków:\n🔺 Życie jest zmniejszone o 5 %")
+    assert line.embeds[0].description.endswith("\n\n*Perki, które już były, sumują się z nowymi.*")
     # The very same monster, shown anew; its "Dodatkowe statystyki" are the sums the fight will read.
     assert old_picture.deleted and old_embed.deleted and picture.files == old_picture.files
     assert embed.embeds[0].description.endswith(

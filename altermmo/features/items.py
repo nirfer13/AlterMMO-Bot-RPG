@@ -194,8 +194,8 @@ ITEMS: tuple[Item, ...] = (
          "masz o 25% więcej czasu na każde słowo",
          "Zakurzona butelka z piwnicy Staśka. Na etykiecie ktoś dopisał: „nie dla miernot”."),
     Item(ASH, 31, "Proch poświęcenia", "Proch poświęcenia", "⚱️",
-         "**!proch** - rozsypany na kanale bossa daje bossowi na kanale (a gdy go nie ma: następnemu bossowi "
-         "i potworom) pięć nowych perków",
+         "**!proch** - pięć nowych perków dla bossa na kanale, a gdy kanał jest pusty: dla następnego bossa "
+         "i potworów",
          "Garść szarego prochu z ołtarza poświęceń. Zimna, choć nic tu się nie paliło."),
 )
 BY_KEY: Mapping[str, Item] = {item.key: item for item in ITEMS}

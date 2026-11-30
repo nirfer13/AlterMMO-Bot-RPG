@@ -69,7 +69,7 @@ HELP_FIELDS: tuple[tuple[str, str], ...] = (
 - !kosc, !karta - Kość albo Karta Dovy: nowa rzadkość albo nowe perki bossa."""),
     ("👑 Rzeźnik Potworów", """Komendy dla <@&983798433590673448>:
 - !flex - Pokaż innym jakim jesteś koxem.
-- !kolor kolor - Zmienia kolor rangi <@&983798433590673448>, np. !kolor czerwony albo 00FFFF.
+- !kolor nazwa/hex - Zmienia kolor rangi <@&983798433590673448>, np. !kolor czerwony albo 00FFFF.
 - !ikona - Zmienia ikonę rangi: wyślij komendę z dołączonym obrazkiem .png."""),
     ("🧭 Zlecenia", """- **!zlecenia - Raz dziennie wysyłasz towarzysza (tego przy Tobie albo ze stajni) na zlecenie z tablicy; szansę widzisz przed wysłaniem**. Pokazuje też postęp i łup. Skrót !zl."""),
     # Before 2026-11-20: "🙏 Patroni" (crafters and patrons only).

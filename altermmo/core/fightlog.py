@@ -65,6 +65,7 @@ import json
 import logging
 import queue
 import re
+import statistics
 import threading
 import time
 import unicodedata
@@ -263,6 +264,9 @@ class ClickTimes:
     next_by: str = ""
     #: Clicks acknowledged without counting: other players', on the layout before, too fast to be real.
     ignored: int = 0
+    #: The click in :attr:`Round.late` was made in time (Discord's clock) but reached the bot only after
+    #: the round had ended (``ClickRound.after_deadline``): trouble on the way to the bot.
+    delivered_late: bool = False
 
 
 @dataclass
@@ -770,6 +774,10 @@ class _NoClick:
              received_at: datetime | None = None) -> None:
         pass
 
+    def after_deadline(self, player: Any, emoji: str, *, clicked_at: datetime | None, reaction: float,
+                       in_time: bool, received_at: datetime | None = None) -> None:
+        pass
+
     def timed_out(self, *, stall: float = 0.0) -> None:
         pass
 
@@ -792,9 +800,13 @@ class ClickRound(_NoClick):
     layout), ``typed`` the emoji clicked, ``prompt_at`` the layout's stamp.
     A wrong emoji is :attr:`Outcome.WRONG_WORD`; another player's click
     never decides a round (it is acknowledged and counted in
-    :attr:`ClickTimes.ignored`).  No late-answer watch: a click after the
-    time is known only when it came while the round still listened
-    (:meth:`late`).
+    :attr:`ClickTimes.ignored`).  No late-answer watch (a click has no
+    history to look in): a click after the time is known when it came while
+    the round still listened (:meth:`late`, ``Late.in_grace``), or - the
+    first one only - when it came after the round had ended without a click
+    (:meth:`after_deadline`, ``Late.in_grace`` False; review 2026-11-30: made
+    in time by Discord's clock, it is trouble on the way to the bot, and the
+    lag answer says so).
     """
 
     def __init__(self, fight: Fight, entry: Round) -> None:
@@ -856,7 +868,26 @@ class ClickRound(_NoClick):
         log.info("%s", late_line(self.fight, entry))
 
     @_never_raises()
+    def after_deadline(self, player: Any, emoji: str, *, clicked_at: datetime | None, reaction: float,
+                       in_time: bool, received_at: datetime | None = None) -> None:
+        """The first click on the layout after the round ended without one (the bot no longer listened).
+
+        ``in_time``: Discord took it within the limit (plus the tolerance) - it
+        only reached the bot too late.  Kept in :attr:`Round.late` (``in_grace``
+        False); the round stays a timeout (it may already be).
+        """
+        entry = self.entry
+        if entry.late is not None:
+            return
+        self._click(player, emoji, clicked_at, received_at)
+        entry.late = Late(after=float(reaction), text=clip(emoji), in_grace=False)
+        entry.late_state = LateState.FOUND
+        self.times.delivered_late = bool(in_time)
+        log.info("%s", late_line(self.fight, entry))
+
+    @_never_raises()
     def timed_out(self, *, stall: float = 0.0) -> None:
+        """Nothing in time decided the round (a click that comes after its end is :meth:`after_deadline`)."""
         entry = self.entry
         entry.outcome = Outcome.TIMEOUT
         entry.elapsed = None
@@ -1047,8 +1078,11 @@ def _round_text(fight: Fight, entry: Round) -> str:
 def _late_text(entry: Round) -> str:
     late = entry.late
     if late is not None and entry.click is not None:
+        when = "" if late.in_grace else (" - made IN TIME, it reached the bot only after the round had ended"
+                                         if entry.click.delivered_late
+                                         else " - it reached the bot after the round had ended")
         return (f"click {late.after:.2f} s after the layout, {late.after - entry.limit:.2f} s "
-                f"over the limit: {late.text!r}")
+                f"over the limit: {late.text!r}{when}")
     if late is not None:
         return (f"first message {late.after:.2f} s after the prompt, {late.after - entry.limit:.2f} s "
                 f"over the limit: {late.text!r}")
@@ -1177,7 +1211,7 @@ def summary_line(fight: Fight) -> str:
     turnarounds = sorted(entry.click.next_after for entry in fight.rounds
                          if entry.click is not None and entry.click.next_after is not None)
     if turnarounds:
-        text += (f", click->next layout (Discord's clock) median {turnarounds[len(turnarounds) // 2]:.2f} s, "
+        text += (f", click->next layout (Discord's clock) median {statistics.median(turnarounds):.2f} s, "
                  f"at most {turnarounds[-1]:.2f} s")
     return text
 
@@ -1249,7 +1283,7 @@ def click_record(times: ClickTimes | None) -> dict[str, Any] | None:
     return {"target": times.target, "buttons": times.buttons, "shown_at": _iso(times.shown_at),
             "shown_by": times.shown_by, "clicked_at": _iso(times.clicked_at), "received_at": _iso(times.received_at),
             "clicked": times.clicked, "next_after": _seconds(times.next_after), "next_by": times.next_by,
-            "ignored": times.ignored}
+            "ignored": times.ignored, "delivered_late": times.delivered_late}
 
 
 def round_record(entry: Round) -> dict[str, Any]:

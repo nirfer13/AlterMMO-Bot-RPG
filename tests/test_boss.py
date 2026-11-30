@@ -1854,6 +1854,8 @@ def test_every_colour_name_and_form_is_its_own_and_readable_on_the_dark_theme():
         assert name in boss.MSG_BAD_COLOUR
     assert "**!kolor ff0000**" in boss.MSG_BAD_COLOUR and "**!kolor losowy**" in boss.MSG_BAD_COLOUR
     assert len(boss.MSG_BAD_COLOUR) <= 2000
+    # Only the first word is read (!kolor jasny zielony -> "jasny"): the hint says one word (owner, 2026-11-30).
+    assert boss.MSG_BAD_COLOUR.startswith("Podaj kolor jednym słowem po polsku albo w zapisie hex, np. ")
 
 
 
@@ -1861,7 +1863,7 @@ def test_the_help_shows_kolor_with_a_name_and_a_hex():
     from altermmo.cogs import help as help_cog
 
     [line] = [line for line in help_cog.HELP_TEXT.splitlines() if "!kolor" in line]
-    assert line == ("- !kolor kolor - Zmienia kolor rangi <@&983798433590673448>, np. !kolor czerwony albo "
+    assert line == ("- !kolor nazwa/hex - Zmienia kolor rangi <@&983798433590673448>, np. !kolor czerwony albo "
                     "00FFFF.")
     assert boss.choose_colour("czerwony").name == "czerwony" and boss.choose_colour("00FFFF").value == 0x00FFFF
 
@@ -1884,15 +1886,32 @@ async def test_kolor_losowy_draws_a_pleasant_colour(game, monkeypatch):
     assert offered[0] == [name for name in boss.COLOUR_NAMES if name not in ("czarny", "szary", "beżowy")]
 
 
-async def test_kolor_000000_says_the_role_has_no_colour_now(game):
+@pytest.mark.parametrize("given", ["000000", "#000000", "0", "#000", "0x0", "0x000000"])
+async def test_kolor_000000_is_black(game, given):
+    """Review 2026-11-30: Discord takes #000000 for "no colour"; whoever types it means black - the answer used
+    to send him to !kolor czarny while the 30 minutes' cooldown was already spent."""
     bot = game.bot
     slayer_member = game.add_member("Ala", roles=[bot.ids.boss_slayer_role])
     role = bot.role(bot.ids.boss_slayer_role)
-    assert await boss.change_color(game.scene(slayer_member), "000000")
-    assert role.edits[-1]["colour"].value == 0
+    assert boss.choose_colour(given) == boss.ChosenColour(0x010101, "czarny")
+    assert await boss.change_color(game.scene(slayer_member), given)
+    assert role.edits[-1]["colour"].value == 0x010101
     assert game.channel.messages[-1].embeds[0].description == (
-        f"Ranga <@&{role.id}> nie ma teraz własnego koloru - dla Discorda #000000 to brak koloru. Czerń to "
-        "**!kolor czarny**.")
+        f"Ranga <@&{role.id}> ma teraz kolor **czarny** (#010101).")
+    assert not hasattr(boss, "MSG_COLOUR_NONE")
+
+
+async def test_kolor_during_a_fight_changes_the_colour_without_a_word(game):
+    """Review 2026-11-30: nothing may be posted between a fight's prompts (``challenge.fight_on``) - the colour
+    changes, the confirmation is left out (and the cooldown is kept: it worked)."""
+    bot = game.bot
+    slayer_member = game.add_member("Ala", roles=[bot.ids.boss_slayer_role])
+    role = bot.role(bot.ids.boss_slayer_role)
+    with challenge.round_running(game.channel):
+        assert await boss.change_color(game.scene(slayer_member), "czerwony") is True
+    assert role.edits[-1]["colour"].value == 0xE74C3C and game.channel.sent == []
+    assert await boss.change_color(game.scene(slayer_member), "zielony") is True   # after it: told as ever
+    assert game.channel.sent[-1].embeds[0].description == f"Ranga <@&{role.id}> ma teraz kolor **zielony** (#2ECC71)."
 
 
 async def test_a_confirmation_that_cannot_be_sent_keeps_the_change(game, monkeypatch):

@@ -34,7 +34,15 @@ and are tunable in ``config/reaperConfig.json``, read live, :func:`load_config`)
   him: he waits until it is over.  Not free: he WAITS (in memory; a restart
   forgets him - the first log line of the wait says so), looking every
   :data:`WAIT_POLL` s, at most ``max_wait_seconds`` (default 900); then he
-  simply never comes (a log line; nothing is taken from anybody);
+  simply never comes (a log line; nothing is taken from anybody).  The time
+  while the open mine is the ONLY thing in his way does not count (review
+  2026-11-30: a mine nobody enters lives until the next event slot, longer
+  than his wait; its life is bounded by that slot, the boss and the
+  tournament).  The event loop's slot yields to a waiting Reaper who could
+  take the channel at once (``EventsCog.run_one_event``) - a passive event is
+  never opened only for him to close it a few seconds later.  A player who
+  became a fallen hunter meanwhile (cannot write on the channel) is not
+  visited: he leaves without a word and closes nothing;
 * **the appearance** - one message: the player's mention, the picture
   (``assets/events/reaper/0.*``, looked up every time: a new picture works
   without a restart), the challenge and the "Stań do walki" button only he may
@@ -58,12 +66,16 @@ and are tunable in ``config/reaperConfig.json``, read live, :func:`load_config`)
   before it; nothing else is posted between the rounds.  Clicks are judged by
   Discord's clock only: the reaction is Discord's stamp of the click minus
   Discord's stamp of the layout (the edit's ``edited_at``), allowed up to the
-  limit plus ``challenge.TOLERANCE``; the bot listens a little longer
-  (``challenge`` grace) so that a click merely delivered late still counts.  A
-  click made faster than :data:`STALE_REACTION` was aimed at the layout before
-  (or is a blind double click) and does not count.  A round the bot could not
-  show, or whose timeout fell into a dropped connection or a stalled event
-  loop, is repeated; :data:`challenge.MAX_CONSECUTIVE_DISRUPTIONS` in a row end
+  limit plus ``challenge.TOLERANCE``; the bot listens :data:`LISTEN_GRACE` s
+  longer (``challenge.MAX_GRACE``: a click cannot be found later in the
+  channel's history like a typed answer) so that a click merely delivered late
+  still counts - one that comes even later is written into the journal as such
+  (the lag answer says so).  A click made faster than :data:`STALE_REACTION`
+  was aimed at the layout before (or is a blind double click) and does not
+  count - measured from the earliest moment the layout could have appeared
+  when its stamp may be late (:attr:`Layout.earliest`; review 2026-11-30).  A
+  round the bot could not show, or whose timeout fell into a dropped
+  connection or a stalled event loop, is repeated; :data:`challenge.MAX_CONSECUTIVE_DISRUPTIONS` in a row end
   the fight without a loser;
 * **the prize** - stored first (``items.grant``, never retried; a failure
   pings the owner with the ``!DajPrzedmiot`` line), told afterwards, once per
@@ -117,7 +129,10 @@ PICTURES_DIR = ASSETS_DIR / "events" / "reaper"
 PICTURE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".gif")
 
 COLOUR = 0x8B1A1A
+#: The appearance's title; the fight's message has its own (no 💀 right above "kliknij trupią główkę ☠️" -
+#: owner's screenshots, 2026-11-30).
 TITLE = "💀 Żniwiarz"
+FIGHT_TITLE = "⚔️ Walka ze Żniwiarzem"
 #: Button keys: ``reaper:accept`` under the appearance, ``reaper:<layout>:<button>`` in the fight
 #: (``<layout>`` counts every layout shown in the fight - a repeated round gets a new one).
 KEY_PREFIX = "reaper:"
@@ -134,6 +149,10 @@ WAIT_POLL = 3.0
 #: A click this soon (Discord's clock) after its layout was shown was aimed at the layout before
 #: - or is a blind double click: no human finds a skull among 15 buttons in 0.2 s.  Acknowledged only.
 STALE_REACTION = 0.2
+#: How long a round listens after its limit (seconds): the most ``challenge`` ever gives a typed
+#: round - a click cannot be recovered from the channel's history like a late typed answer (review
+#: 2026-11-30).  Whether a click was in time is still decided by Discord's clock alone.
+LISTEN_GRACE = challenge.MAX_GRACE
 #: An orphan click (a key discord.py does not dispatch) is looked at this long after it came: the
 #: view's own handling of a click it does know is scheduled first and must have marked it by then.
 ORPHAN_SETTLE = 0.05
@@ -164,12 +183,15 @@ MSG_SOUL: Mapping[str, str] = {
     "U": "*Dusza jasna jak gwiazda - takie zdarzają się rzadko.*",
     "M": "*Mityczna dusza. Nawet Żniwiarz rzadko takie widuje.*",
 }
+#: The challenge and the rules (shown until the fight is over; gone when nobody accepted).
 MSG_CHALLENGE = ("*Dusze należą do mnie. Chcesz coś ode mnie dostać? Pokaż, że w ciemności widzisz lepiej niż ja.*"
-                 "\n\nW każdej rundzie znajdź i kliknij to, co wskażę - czaszkę albo kość - zanim minie czas. "
-                 "Jedna pomyłka i Żniwiarz odchodzi z niczym dla Ciebie.")
+                 "\n\nW każdej rundzie Żniwiarz wskaże czaszkę 💀, trupią główkę ☠️ albo kość 🦴 - znajdź ją wśród "
+                 "przycisków i kliknij, zanim minie czas. Jedna pomyłka albo spóźnienie i Żniwiarz odchodzi z duszą, "
+                 "a Ty z niczym.")
 #: Only while the button is there (Discord's live "za minutę").
 MSG_ACCEPT_UNTIL = "Kliknij **Stań do walki** - czas mija {when}."
 MSG_ACCEPTED = "⚔️ <@{player_id}> staje do walki!"
+#: Nobody accepted: the opening stays, the challenge and the rules go.
 MSG_NOT_ACCEPTED = "*Żniwiarz czekał na próżno. Zabiera duszę i rozpływa się w mroku.*"
 #: The countdown in one line (owner's rule); the same message becomes the fight.
 COUNTDOWN: tuple[tuple[str, float], ...] = (("Walka za 3...", 1.0), ("2...", 1.0), ("1...", 1.0))
@@ -180,9 +202,12 @@ LINE_SAVED = ("✨ Runda {number}: pomyłka, ale **Nieuchwytny pył** rozwiewa s
               "Jeszcze raz.")
 LINE_SAVED_SLOW = ("✨ Runda {number}: za wolno, ale **Nieuchwytny pył** rozwiewa się w powietrzu - nic się nie "
                    "stało! Jeszcze raz.")
-LINE_DISRUPTED = "⚡ Runda {number}: Discord się zaciął - ta próba się nie liczy. Jeszcze raz."
+#: (Also when the bot itself stalled: "połączenie" covers both sides.)
+LINE_DISRUPTED = "⚡ Runda {number}: połączenie się zacięło - ta próba się nie liczy. Jeszcze raz."
 LINE_WRONG = "❌ Runda {number}: {clicked} zamiast {emoji}"
+#: A click after the limit: on the right button (``{emoji}`` the target) / on a wrong one.
 LINE_LATE = "⌛ Runda {number}: {emoji} dopiero po {time} s"
+LINE_LATE_WRONG = "⌛ Runda {number}: {clicked} zamiast {emoji}, do tego dopiero po {time} s"
 LINE_TIMEOUT = "⌛ Runda {number}: zabrakło czasu"
 MSG_LOST_WRONG = "❌ **To nie to!** Żniwiarz zabiera duszę i rozpływa się w mroku."
 MSG_LOST_SLOW = "⌛ **Za wolno!** Żniwiarz zabiera duszę i rozpływa się w mroku."
@@ -396,15 +421,19 @@ class Target:
     lookalikes: tuple[str, ...]
 
 
+#: Review of the screenshots (2026-11-30): ✴️, 🕷️, 👾 and 🕸️ nearly vanished on the grey buttons and were
+#: replaced by ❇️, 🌙, 😵 and 🧪; the ☠️ rounds got pale faces among the decoys (👻 🗿 🤖 👽 - shared with the
+#: 💀's on purpose: the trupia główka is a pale face too) so that they are no easier than the others.
 SKULL = Target("💀", "czaszkę", "czaszka",
-               ("👻", "👽", "🤖", "🙀", "😱", "🥶", "🗿", "🧟", "🤡", "👺", "🎃", "🌚", "😶", "👾", "🧛"))
+               ("👻", "👽", "🤖", "🙀", "😱", "🥶", "🗿", "🧟", "🤡", "👺", "🎃", "🌚", "😶", "😵", "🧛"))
 CROSSBONES = Target("☠️", "trupią główkę", "trupia główka",
-                    ("☢️", "☣️", "⚛️", "✴️", "⚜️", "⚠️", "🔱", "⚔️", "⚕️", "♨️", "✳️", "💠", "🛡️", "⚙️"))
+                    ("☢️", "☣️", "⚛️", "❇️", "⚜️", "⚠️", "🔱", "⚔️", "⚕️", "♨️", "✳️", "💠", "🛡️", "⚙️",
+                     "👻", "🗿", "🤖", "👽"))
 BONE = Target("🦴", "kość", "kość",
               ("🥖", "🦷", "🪵", "🧻", "🥢", "🦯", "🥜", "🌭", "🍌", "🧄", "🥄", "🪥", "🪄", "🦐", "🪶"))
 TARGETS: tuple[Target, ...] = (SKULL, CROSSBONES, BONE)
 #: The dark decoys every layout draws from as well.
-DARK_POOL: tuple[str, ...] = ("🦇", "🕷️", "🕸️", "🐀", "🦉", "🌑", "🕯️", "⚰️", "🪦", "🔮", "🧿", "🍄", "🥀", "🗝️",
+DARK_POOL: tuple[str, ...] = ("🦇", "🌙", "🧪", "🐀", "🦉", "🌑", "🕯️", "⚰️", "🪦", "🔮", "🧿", "🍄", "🥀", "🗝️",
                               "⛓️", "🪓", "🗡️", "🩸", "🦂", "🐍", "👁️", "🥚", "🐚", "🌕")
 
 
@@ -423,6 +452,10 @@ class Layout:
     #: Discord's stamp of the layout (or the estimate, see ``_Fight._estimate``) and the bot's monotonic then.
     shown_at: datetime | None = None
     shown_mono: float = 0.0
+    #: Set when :attr:`shown_at` may be later than the moment the player saw the layout (the click's
+    #: answer raised after Discord had applied it, or an edit had to be sent again): the earliest
+    #: moment it could have appeared by Discord's clock (``_Fight._estimate`` before the first send).
+    earliest: datetime | None = None
     #: The bot's monotonic just before the layout was sent (a dropped connection after it disturbs the round).
     started: float = 0.0
     record: Any = fightlog.NO_CLICK
@@ -515,13 +548,14 @@ def picture() -> Path | None:
     return None
 
 
-def why_not_free(bot: "AlterBot", channel: Any) -> str | None:
+def why_not_free(bot: "AlterBot", channel: Any, *, except_mine: bool = False) -> str | None:
     """Why the Reaper cannot show himself on ``channel`` now (for the log), or None: he can.
 
     Synchronous: the caller takes the channel with no ``await`` in between.  An
     open chest / shrine / merchant does not stop him (he closes it, see
     :data:`CLOSES`); one being claimed right now does (its type stays set until
-    the claim is over).
+    the claim is over).  ``except_mine``: as if the mine were not open (None
+    then means the mine is the only thing in his way).
     """
     state = bot.state
     if state.busy:
@@ -531,7 +565,8 @@ def why_not_free(bot: "AlterBot", channel: Any) -> str | None:
     if state.boss_phase not in FREE_PHASES:
         return f"boss {state.boss_phase.name}"
     if state.event_type is not EventType.NONE or state.event_alive:
-        if not (state.event_alive and state.event_type in CLOSES):
+        passive = state.event_alive and state.event_type in CLOSES
+        if not passive and not (except_mine and state.event_type is EventType.DUNGEON):
             return f"event {state.event_type.name}"
     if daily.is_gathering(channel):
         return "a hunt gathers"
@@ -682,14 +717,25 @@ class Reaper:
             await self.fight.linger()
 
     async def _take_channel(self, held: contextlib.ExitStack) -> bool:
-        """Wait (at most ``max_wait_seconds``) until the channel is free and take it; False: he never came."""
+        """Wait (at most ``max_wait_seconds``) until the channel is free and take it; False: he never came.
+
+        The time while the open mine is the only thing in his way does not
+        count against the wait (he waits for the mine as long as it lives).
+        A player who cannot play on the channel now (a fallen hunter) is not
+        visited: nothing is closed for him.
+        """
         state = self.bot.state
         deadline = time.monotonic() + timing.timeout(self.config.max_wait_seconds)
         waiting_since: float | None = None
+        looked = time.monotonic()
         while True:
             reason = why_not_free(self.bot, self.channel)
             if reason is None:
                 # (No await from the look until the channel is held.)
+                if not self.may_play_now():
+                    log.info("Reaper for %s does not come: the player cannot play on the channel now (a fallen "
+                             "hunter); nothing is closed for him.", self.player_id)
+                    return False
                 if state.event_alive and state.event_type in CLOSES:
                     self.closed = state.event_type
                     state.close_event()  # as the next event does: the chest / shrine expires, the merchant leaves
@@ -698,29 +744,48 @@ class Reaper:
                     log.info("Reaper for %s takes the channel after %.0f s.", self.player_id,
                              time.monotonic() - waiting_since)
                 return True
+            now = time.monotonic()
+            only_mine = why_not_free(self.bot, self.channel, except_mine=True) is None
+            if only_mine:
+                deadline += now - looked  # (the time since the last look does not count)
+            looked = now
             if waiting_since is None:
-                waiting_since = time.monotonic()
+                waiting_since = now
                 self.came_late = True
-                log.info("Reaper for %s (class %s) waits for the channel (%s), at most %.0f s - a restart forgets "
-                         "him.", self.player_id, self.tier or "ordinary", reason, self.config.max_wait_seconds)
-            if time.monotonic() >= deadline:
+                log.info("Reaper for %s (class %s) waits for the channel (%s), at most %.0f s (the time while only "
+                         "the mine is open does not count) - a restart forgets him.", self.player_id,
+                         self.tier or "ordinary", reason, self.config.max_wait_seconds)
+            if not only_mine and now >= deadline:
                 log.info("Reaper for %s never came: the channel stayed taken (%s) for %.0f s.", self.player_id,
-                         reason, time.monotonic() - waiting_since)
+                         reason, now - waiting_since)
                 return False
-            await asyncio.sleep(max(0.0, min(WAIT_POLL, deadline - time.monotonic())))
+            await asyncio.sleep(WAIT_POLL if only_mine else max(0.0, min(WAIT_POLL, deadline - now)))
+
+    def may_play_now(self) -> bool:
+        """False when the player (as the server's cache knows him) may not write on the channel: a fallen
+        hunter.  Unknown to the cache: True (``_visit`` looks again with the member fetched)."""
+        guild = getattr(self.channel, "guild", None)
+        member = guild.get_member(self.player_id) if guild is not None and hasattr(guild, "get_member") else None
+        return member is None or ui.may_play(self.channel, member)
 
     async def _visit(self) -> None:
         """He shows himself; accepted, the fight; won, the prize.  The channel is held by the caller."""
         bot = self.bot
+        if self.closed in (EventType.CHEST, EventType.SHRINE):
+            cog = bot.get_cog("Events")
+            if cog is not None:
+                await cog.retire_panel()  # (never raises; the merchant takes his own panel away)
         member = await bot.member(self.player_id)
         if member is None:
             log.info("Reaper: %s left the server meanwhile; he does not come.", self.player_id)
             return
         self.player = member
-        if self.closed in (EventType.CHEST, EventType.SHRINE):
-            cog = bot.get_cog("Events")
-            if cog is not None:
-                await cog.retire_panel()  # (never raises; the merchant takes his own panel away)
+        if not ui.may_play(self.channel, member):
+            # (A fallen hunter sits out until the next boss is killed: no ping, no challenge he cannot take.
+            # Usually seen already before the channel was taken - this is for a member the cache did not know.)
+            log.info("Reaper: %s is a fallen hunter now (cannot write on the channel); he does not come.",
+                     self.player_id)
+            return
         log.info("Reaper shows himself to %s (%s, class %s%s%s).", member, self.player_id, self.tier or "ordinary",
                  ", after waiting" if self.came_late else "", ", forced" if self.forced else "")
         if not await self._appear():
@@ -747,12 +812,16 @@ class Reaper:
         if result == _Fight.WON:
             await self._prize()
 
-    def _appearance(self, *, picture_name: str | None, when: str | None = None, line: str | None = None
-                    ) -> discord.Embed:
-        """The appearance's embed: with the deadline while the button is there, with ``line`` afterwards."""
+    def _appearance(self, *, picture_name: str | None, when: str | None = None, line: str | None = None,
+                    challenge_shown: bool = True) -> discord.Embed:
+        """The appearance's embed: with the deadline while the button is there, with ``line`` afterwards.
+
+        ``challenge_shown=False``: the challenge and the rules are left out (nobody accepted - he is gone).
+        """
         head = (MSG_APPEAR_LATE if self.came_late else MSG_APPEAR).format(player_id=self.player_id)
         tail = MSG_ACCEPT_UNTIL.format(when=when) if when is not None else line
-        text = "\n\n".join(part for part in (head, MSG_SOUL.get(self.tier, ""), MSG_CHALLENGE, tail) if part)
+        rules = MSG_CHALLENGE if challenge_shown else ""
+        text = "\n\n".join(part for part in (head, MSG_SOUL.get(self.tier, ""), rules, tail) if part)
         embed = discord.Embed(title=TITLE, description=text, color=COLOUR)
         if picture_name is not None:
             embed.set_image(url=f"attachment://{picture_name}")
@@ -780,7 +849,8 @@ class Reaper:
             click = await view.next(seconds)
             if click is None:
                 log.info("Reaper: %s did not accept in time.", self.player_id)
-                await view.close(embed=self._appearance(picture_name=name, line=MSG_NOT_ACCEPTED))
+                await view.close(embed=self._appearance(picture_name=name, line=MSG_NOT_ACCEPTED,
+                                                        challenge_shown=False))
                 return False
             accepted = self._appearance(picture_name=name, line=MSG_ACCEPTED.format(player_id=self.player_id))
             answered = await ui.update(click.interaction, embed=accepted, view=None)
@@ -862,12 +932,19 @@ class _Grid(ui.ClickView):
     async def _allow_click(self, interaction: Any, key: str) -> str | None:
         if self.fight.offers(key):
             return None
-        self.fight.note_ignored()
+        self.fight.not_counted(interaction, key)
         return ui.DROP  # (acknowledged: a layout before, or the fight is over)
 
     async def _clicked(self, key: str, interaction: Any) -> None:  # type: ignore[override]
         self._note(interaction)
+        if key in self._switched_off and not self.closed and self._fighters(interaction):
+            # (A button of the end's layout, all disabled: the click was on its way - only acknowledged,
+            # but the journal hears of it.)
+            self.fight.not_counted(interaction, key)
         await super()._clicked(key, interaction)
+
+    def _fighters(self, interaction: Any) -> bool:
+        return getattr(getattr(interaction, "user", None), "id", None) == self.fight.player_id
 
     async def forward(self, key: str, interaction: Any) -> None:
         """A click discord.py did not dispatch (the layout's keys were not registered yet): handle it as ours."""
@@ -876,7 +953,7 @@ class _Grid(ui.ClickView):
 
     def _note(self, interaction: Any) -> None:
         self._seen.add(getattr(interaction, "id", None))
-        if getattr(getattr(interaction, "user", None), "id", None) != self.fight.player_id:
+        if not self._fighters(interaction):
             self.fight.note_ignored()  # (somebody else: answered silently by the ClickView, never counts)
 
 
@@ -912,6 +989,9 @@ class _Fight:
         #: The keys of the layout shown now (key -> button); empty once the fight is decided.
         self.offered: dict[str, int] = {}
         self.layout: Layout | None = None
+        #: The layout whose round ended without a click in time, until the first click on it comes
+        #: (:meth:`not_counted` writes that one into the journal).
+        self.missed: Layout | None = None
         self.lines: list[str] = []
         self.step = 0
         self.ended = False
@@ -930,6 +1010,29 @@ class _Fight:
     def note_ignored(self) -> None:
         if self.layout is not None:
             self.layout.record.ignored()
+
+    def not_counted(self, interaction: Any, key: str) -> None:
+        """A click that does not count (it is acknowledged elsewhere); the journal hears of it.
+
+        The fighter's first click on the layout whose round has just ended
+        without a click in time came after the bot stopped listening: it is
+        written into that round (``ClickRound.after_deadline`` - made in time
+        by Discord's clock or not), so that the lag answer never says that
+        nothing came.  Every other one is counted as ignored.
+        """
+        missed = self.missed
+        user = getattr(interaction, "user", None)
+        if missed is None or key not in missed.keys or getattr(user, "id", None) != self.player_id:
+            self.note_ignored()
+            return
+        self.missed = None  # (the first click after the time is the one the journal keeps)
+        reaction, _since = self._reaction(interaction, missed)
+        in_time = reaction <= missed.limit + challenge.TOLERANCE
+        missed.record.after_deadline(user, missed.grid[missed.keys.index(key)], clicked_at=_created(interaction),
+                                     reaction=reaction, in_time=in_time)
+        log.info("Reaper: a click of %s on round %s came after the bot stopped listening (%.2f s after the layout, "
+                 "%s).", self.player_id, missed.number, reaction,
+                 "made in time" if in_time else "made after the limit too")
 
     # -- the rounds ----------------------------------------------------------------------------------
 
@@ -1003,10 +1106,13 @@ class _Fight:
         return layout.keys.index(key)
 
     async def _decide(self, layout: Layout) -> _Decision:
-        """The click that decides ``layout`` (or the time running out)."""
-        latency = _latency(self.bot)
-        grace = min(challenge.MAX_GRACE, max(challenge.MIN_GRACE, 3 * latency))
-        deadline = layout.shown_mono + layout.limit + grace
+        """The click that decides ``layout`` (or the time running out).
+
+        The bot listens :data:`LISTEN_GRACE` s after the limit (a click cannot
+        be recovered from the history like a typed answer); in time or not is
+        Discord's clock alone.
+        """
+        deadline = layout.shown_mono + layout.limit + LISTEN_GRACE
         keys = layout.keys
         while True:
             click = await self.view.next(max(0.0, deadline - time.monotonic()))
@@ -1016,10 +1122,10 @@ class _Fight:
                 self._ack(click)
                 layout.record.ignored()
                 continue
-            reaction = self._reaction(click, layout)
-            if reaction < STALE_REACTION:
+            reaction, since = self._reaction(click.interaction, layout)
+            if since < STALE_REACTION:
                 log.info("Reaper: a click of %s %.2f s after the layout ignored (meant for the one before).",
-                         self.player_id, reaction)
+                         self.player_id, since)
                 self._ack(click)
                 layout.record.ignored()
                 continue
@@ -1030,15 +1136,18 @@ class _Fight:
             return _Decision(self.CORRECT if index == layout.answer else self.WRONG, click, reaction)
         overshoot = time.monotonic() - deadline
         self.offered = {}  # (the layout stops counting: a click still on its way is only acknowledged)
-        self._drain()
         net = getattr(self.bot, "net", None)
         if net is not None and net.disrupted_since(layout.started):
             log.warning("Reaper: round %s disrupted - the gateway connection dropped.", layout.number)
-            return _Decision(self.DISRUPTED, gateway=True, stall=overshoot)
-        if overshoot > challenge.STALL_LIMIT:
+            decision = _Decision(self.DISRUPTED, gateway=True, stall=overshoot)
+        elif overshoot > challenge.STALL_LIMIT:
             log.warning("Reaper: round %s disrupted - the event loop stalled for %.2f s.", layout.number, overshoot)
-            return _Decision(self.DISRUPTED, stall=overshoot)
-        return _Decision(self.TIMEOUT, stall=overshoot)
+            decision = _Decision(self.DISRUPTED, stall=overshoot)
+        else:
+            decision = _Decision(self.TIMEOUT, stall=overshoot)
+            self.missed = layout  # (a click on it from now on came after the bot stopped listening)
+        self._drain()
+        return decision
 
     def _took(self, click: ui.Click) -> None:
         """``click`` decides the round: the layout stops counting at once, the other queued clicks are answered."""
@@ -1050,8 +1159,7 @@ class _Fight:
 
     def _drain(self) -> None:
         for extra in self.view.pending():
-            if self.layout is not None:
-                self.layout.record.ignored()
+            self.not_counted(extra.interaction, extra.key)
             self._ack(extra)
 
     def _ack(self, click: ui.Click) -> None:
@@ -1061,19 +1169,33 @@ class _Fight:
             self._acks.add(task)
             task.add_done_callback(self._acks.discard)
 
-    def _reaction(self, click: ui.Click, layout: Layout) -> float:
-        """Discord's stamp of the click minus Discord's stamp of the layout (seconds)."""
-        created = _created(click.interaction)
-        if created is not None and layout.shown_at is not None:
-            return (created - layout.shown_at).total_seconds()
-        return time.monotonic() - layout.shown_mono  # (no stamp at all: the bot's own clock)
+    def _reaction(self, interaction: Any, layout: Layout) -> tuple[float, float]:
+        """``(reaction, since)`` of a click on ``layout`` in seconds, by Discord's clock.
+
+        ``reaction``: Discord's stamp of the click minus Discord's stamp of the
+        layout.  ``since``: the same from the earliest moment the layout could
+        have appeared - what tells a click on it from one aimed at the layout
+        before.  The two differ only when the layout's stamp may be late
+        (:attr:`Layout.earliest`): a click made before that stamp then counts
+        from the earliest moment instead (never negative) - a click carrying
+        this layout's keys was made on it (review 2026-11-30).
+        """
+        created = _created(interaction)
+        if created is None or layout.shown_at is None:
+            elapsed = time.monotonic() - layout.shown_mono  # (no stamp at all: the bot's own clock)
+            return elapsed, elapsed
+        reaction = (created - layout.shown_at).total_seconds()
+        if layout.earliest is None:
+            return reaction, reaction
+        since = (created - layout.earliest).total_seconds()
+        return (reaction if reaction > 0 else max(since, 0.0)), since
 
     # -- showing ----------------------------------------------------------------------------------
 
     def _embed(self, *, current: str | None = None, end: str | None = None) -> discord.Embed:
         parts = ["\n".join(self.lines)] if self.lines else []
         parts += [part for part in (current, end) if part]
-        return discord.Embed(title=TITLE, description="\n\n".join(parts) or EMPTY, color=COLOUR)
+        return discord.Embed(title=FIGHT_TITLE, description="\n\n".join(parts) or EMPTY, color=COLOUR)
 
     def _round_text(self, layout: Layout) -> str:
         return MSG_ROUND.format(number=layout.number, total=len(self.rules), what=layout.target.accusative,
@@ -1091,26 +1213,35 @@ class _Fight:
         if self.first:
             fields["content"] = ""  # (the countdown's line goes)
         layout.started = time.monotonic()
-        stamp, how = await self._put(via[0] if via is not None else None, fields)
+        stamp, how, earliest = await self._put(via[0] if via is not None else None, fields)
         if stamp is None:
             self.offered = {}
             return False
         self.first = False
         layout.shown_at, layout.shown_mono = stamp, time.monotonic()
-        latency = _latency(self.bot)
-        layout.record.shown(self.message.id, stamp, how=how, latency=latency,
-                            grace=min(challenge.MAX_GRACE, max(challenge.MIN_GRACE, 3 * latency)),
+        if earliest is not None and earliest < stamp:
+            layout.earliest = earliest
+            log.info("Reaper: round %s's layout may have appeared up to %.2f s before its stamp (shown again).",
+                     layout.number, (stamp - earliest).total_seconds())
+        layout.record.shown(self.message.id, stamp, how=how, latency=_latency(self.bot), grace=LISTEN_GRACE,
                             send_time=layout.shown_mono - layout.started)
         if via is not None:
             via[1].next_shown(stamp, how=how)
         return True
 
-    async def _put(self, click: ui.Click | None, fields: dict[str, Any]) -> tuple[datetime | None, str]:
+    async def _put(self, click: ui.Click | None, fields: dict[str, Any]
+                   ) -> tuple[datetime | None, str, datetime | None]:
         """Show ``fields``: as the click's answer (one call), else by editing the message.
 
-        Returns Discord's stamp of the change and how it was learnt
-        ("response" / "edit" / "estimate"), or ``(None, "")`` when nothing could be shown.
+        Returns Discord's stamp of the change, how it was learnt ("response" /
+        "edit" / "estimate") and - only when that stamp may be later than the
+        moment the player saw the change - the earliest moment it could have
+        appeared: the click's answer raised (Discord may have applied it before
+        the error) and the message was edited instead, or the edit was sent
+        more than once.  ``(None, "", None)`` when nothing could be shown.
         """
+        earliest = self._estimate()  # (Discord's clock before the first send: nothing appears before it)
+        answer_failed = False
         if click is not None and not click.interaction.response.is_done():
             interaction = click.interaction
             try:
@@ -1118,22 +1249,31 @@ class _Fight:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001 - the message is edited instead
+                answer_failed = True
                 log.info("Reaper: the click's answer failed (%s: %s); editing the message instead.",
                          type(exc).__name__, exc)
             else:
                 stamp = _later(getattr(getattr(response, "resource", None), "edited_at", None),
                                _created(interaction))
-                return self._learnt(stamp, "response")
+                return (*self._learnt(stamp, "response"), None)
+        sent = 0
+
+        def edit() -> Any:
+            nonlocal sent
+            sent += 1
+            return self.message.edit(**fields)
+
         try:
-            edited = await io.retry(lambda: self.message.edit(**fields), attempts=EDIT_ATTEMPTS,
-                                    attempt_timeout=EDIT_TIMEOUT, what="edit of the Reaper's fight")
+            edited = await io.retry(edit, attempts=EDIT_ATTEMPTS, attempt_timeout=EDIT_TIMEOUT,
+                                    what="edit of the Reaper's fight")
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - the round is disrupted (repeated)
             log.warning("Reaper: the fight's message could not be edited (%s: %s).", type(exc).__name__, exc)
-            return None, ""
-        return self._learnt(_later(getattr(edited, "edited_at", None), self.anchor[0] if self.anchor else None),
-                            "edit")
+            return None, "", None
+        stamp, how = self._learnt(_later(getattr(edited, "edited_at", None), self.anchor[0] if self.anchor else None),
+                                  "edit")
+        return stamp, how, (earliest if answer_failed or sent > 1 else None)
 
     def _learnt(self, stamp: datetime | None, how: str) -> tuple[datetime, str]:
         if stamp is None:
@@ -1171,10 +1311,13 @@ class _Fight:
                                                 emoji=layout.target.emoji))
             end = MSG_LOST_WRONG
         else:
-            line = (LINE_LATE.format(number=layout.number, emoji=layout.grid[clicked],
-                                     time=_comma(decision.reaction or 0.0))
-                    if decision.kind == self.LATE and clicked is not None
-                    else LINE_TIMEOUT.format(number=layout.number))
+            if decision.kind == self.LATE and clicked is not None:
+                values = {"number": layout.number, "emoji": layout.target.emoji,
+                          "time": _comma(decision.reaction or 0.0)}
+                line = (LINE_LATE.format(**values) if clicked == layout.answer
+                        else LINE_LATE_WRONG.format(clicked=layout.grid[clicked], **values))
+            else:
+                line = LINE_TIMEOUT.format(number=layout.number)
             self.lines.append(line)
             end = MSG_LOST_SLOW
         await self._end(click, layout, {"embed": self._embed(end=end), "view": self.view}, end)
@@ -1203,7 +1346,7 @@ class _Fight:
                    record: Any = None) -> None:
         """Show the last state (the deciding click's answer when there is one); the words alone if that fails."""
         self._drain()
-        stamp, how = await self._put(click, fields)
+        stamp, how, _earliest = await self._put(click, fields)
         if stamp is None:
             with contextlib.suppress(Exception):
                 await io.send_patient(self.channel, words, give_up_after=120)
@@ -1278,7 +1421,7 @@ async def answer_orphan(interaction: Any) -> None:
         if fight.offers(key) and not fight.view.closed:
             await fight.view.forward(key, interaction)
             return
-        fight.note_ignored()
+        fight.not_counted(interaction, key)
         await ui.ack(interaction)
     except asyncio.CancelledError:
         raise

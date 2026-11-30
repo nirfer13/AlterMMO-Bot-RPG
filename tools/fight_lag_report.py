@@ -13,8 +13,9 @@ delay on the way up.  The baseline is a low percentile of the player's sends
 of the same day (the offset may change from day to day, e.g. a clock sync).
 
 The Żniwiarz's fights (archive version 2, kind ``reaper``) are fought with
-buttons: they have no nonce, so they are left out of the numbers above and
-get their own lines at the end - the reaction and the time from a click to
+buttons: they have no nonce, so they are left out of the numbers above (the
+fights, the results, the rounds without an answer) and get their own lines at
+the end - their fights and results, the reaction and the time from a click to
 the next layout, both by Discord's clock (the owner asked on 2026-11-30 how
 fast a click comes back).
 
@@ -148,12 +149,25 @@ def click_rounds(fights: Iterable[dict[str, Any]]) -> list[tuple[dict[str, Any],
     return [(fight, entry) for fight in fights for entry in fight.get("rounds", []) if entry.get("click")]
 
 
+def is_clicks(fight: dict[str, Any]) -> bool:
+    """A fight of buttons (the Żniwiarz): kept out of the typed numbers."""
+    return fight.get("kind") == "reaper"
+
+
 def clicks_report(fights: list[dict[str, Any]]) -> list[str]:
-    """The Żniwiarz's rounds: the reaction and the time from a click to the next layout (Discord's clock)."""
-    rounds = click_rounds(fights)
-    if not rounds:
+    """The Żniwiarz's fights and rounds: the reaction and the time from a click to the next layout (Discord's
+    clock)."""
+    fights = [fight for fight in fights if is_clicks(fight)]
+    if not fights:
         return []
-    out = ["", f"Żniwiarz (przyciski): rund {len(rounds)}"]
+    rounds = click_rounds(fights)
+    ends: dict[str, int] = defaultdict(int)
+    for fight in fights:
+        ends[fight.get("end") or "bez końca"] += 1
+    out = ["", f"Żniwiarz (przyciski): walk {len(fights)}, rund {len(rounds)}",
+           "  Wyniki walk: " + ", ".join(f"{key} {value}" for key, value in sorted(ends.items()))]
+    if not rounds:
+        return out
     reactions = [entry["elapsed"] for _, entry in rounds
                  if entry.get("outcome") == "correct" and entry.get("elapsed") is not None]
     out.append("  Czas reakcji (dobre kliknięcia): " + stats(reactions))
@@ -168,6 +182,9 @@ def clicks_report(fights: list[dict[str, Any]]) -> list[str]:
     for _, entry in rounds:
         outcomes[entry.get("outcome") or "?"] += 1
     out.append("  Wyniki rund: " + ", ".join(f"{key} {value}" for key, value in sorted(outcomes.items())))
+    delivered = sum(1 for _, entry in rounds if entry["click"].get("delivered_late"))
+    if delivered:
+        out.append(f"  Kliknięcia na czas, które dotarły do bota po końcu rundy: {delivered}")
     return out
 
 
@@ -198,10 +215,15 @@ def report(fights: list[dict[str, Any]], player: str | None) -> str:
         samples = [s for s in samples if s.player.casefold() == wanted or str(s.player_id) == wanted]
         fights = [f for f in fights if any(n.casefold() == wanted or str(i) == wanted
                                            for i, n in names(f).items())]
+    # The Żniwiarz's fights of buttons get their own lines at the end; every number before them is
+    # of the typed fights only (a round of his with no click is no "answer missing for 20 s").
+    clicks = [f for f in fights if is_clicks(f)]
+    fights = [f for f in fights if not is_clicks(f)]
     out: list[str] = []
     days = sorted({str(f.get("started_at") or "")[:10] for f in fights})
     out.append(f"Walki: {len(fights)} ({days[0]} - {days[-1]})" if days else "Walki: 0")
     if not fights:
+        out.extend(clicks_report(clicks))
         return "\n".join(out)
     ends = defaultdict(int)
     for fight in fights:
@@ -257,7 +279,7 @@ def report(fights: list[dict[str, Any]], player: str | None) -> str:
     out.append(f"  {len(spared)}" + (": " + ", ".join(
         f"{s.player} {s.excess:+.2f} s ({kind_text(s.fight)}, r. {s.entry.get('number')})"
         for s in sorted(spared, key=lambda s: -(s.excess or 0))[:10]) if spared else ""))
-    out.extend(clicks_report(fights))
+    out.extend(clicks_report(clicks))
     return "\n".join(out)
 
 

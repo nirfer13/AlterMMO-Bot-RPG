@@ -12,6 +12,7 @@ import asyncio
 import json
 import logging
 import random
+import re
 import time
 from datetime import timedelta
 from types import SimpleNamespace
@@ -70,6 +71,9 @@ def quick(monkeypatch):
     monkeypatch.setattr(reaper, "WAIT_POLL", 0.01)
     monkeypatch.setattr(reaper, "AFTERGLOW", 0.01)
     monkeypatch.setattr(reaper, "ORPHAN_SETTLE", 0.0)
+    # (A short listening window after the limit, as ``challenge.MIN_GRACE`` in tests/conftest.py; the real
+    # one is ``challenge.MAX_GRACE`` - test_a_round_listens_for_the_longest_grace.)
+    monkeypatch.setattr(reaper, "LISTEN_GRACE", 0.05)
 
 
 @pytest.fixture
@@ -128,7 +132,20 @@ async def press(game, fight, member, index: int | None = None, *, after: float =
     appeared by Discord's clock - the way discord.py hands a click to the view."""
     layout = fight.layout
     key = layout.keys[layout.answer if index is None else index]
-    interaction = interaction_for(game, fight, member, key, after=after)
+    return await hand_over(fight, interaction_for(game, fight, member, key, after=after), key)
+
+
+async def press_at(game, fight, member, index: int, created) -> FakeInteraction:
+    """``member`` clicks button ``index`` of the layout shown; Discord stamped the click exactly ``created``."""
+    key = fight.layout.keys[index]
+    interaction = FakeInteraction(game.bot, member, fight.message,
+                                  data={"custom_id": ui.FLOW_PREFIX + key, "component_type": 2})
+    interaction.created_at = fakes.discord_stamp(created)
+    return await hand_over(fight, interaction, key)
+
+
+async def hand_over(fight, interaction, key: str) -> FakeInteraction:
+    """The click the way discord.py hands it to the view."""
     item = find_component(fight.message.view, key)
     item._refresh_state(interaction, interaction.data)
     if await fight.message.view.interaction_check(interaction):
@@ -405,11 +422,39 @@ async def test_he_never_comes_when_the_channel_stays_taken(game, rules, quick, c
     caplog.set_level(logging.INFO, logger="altermmo.features.reaper")
     rules(max_wait_seconds=0)
     ala = game.add_member("Ala")
-    game.bot.state.open_event(EventType.DUNGEON)                                   # the mine: he waits for it
+    game.bot.state.open_event(EventType.DUEL)                                      # a duel's sign-up: he waits
     assert start(game, ala) is True
     await until(lambda: reaper.current() is None)
-    assert "never came: the channel stayed taken (event DUNGEON)" in caplog.text
-    assert not game.channel.ever_sent("Żniwiarz") and game.bot.state.event_type is EventType.DUNGEON
+    assert "never came: the channel stayed taken (event DUEL)" in caplog.text
+    assert not game.channel.ever_sent("Żniwiarz") and game.bot.state.event_type is EventType.DUEL
+
+
+async def test_the_mine_never_eats_his_wait(game, rules, quick, prizes, caplog):
+    """Review 2026-11-30: a mine nobody enters lives until the next event slot - longer than his wait.  The time
+    while the open mine is the only thing in his way does not count: he comes when it is over."""
+    caplog.set_level(logging.INFO, logger="altermmo.features.reaper")
+    rules(max_wait_seconds=0)
+    state = game.bot.state
+    ala = game.add_member("Ala")
+    state.open_event(EventType.DUNGEON)
+    assert start(game, ala) is True
+    await until(lambda: "waits for the channel (event DUNGEON)" in caplog.text)
+    await asyncio.sleep(0.1)                                                       # (many looks; no wait left)
+    assert reaper.current() is not None and reaper.current().stage == "waiting"
+    assert reaper.why_not_free(game.bot, game.channel, except_mine=True) is None
+    state.close_event()                                                            # the mine is over
+    message = await appearance(game)
+    assert message.content == f"<@{ala.id}>" and "never came" not in caplog.text
+    await reaper.stop()
+    # Anything else in his way besides the mine counts as before.
+    caplog.clear()
+    state.open_event(EventType.DUNGEON)
+    with state.hold_busy("hunt"):
+        assert reaper.why_not_free(game.bot, game.channel, except_mine=True) == "busy (hunt)"
+        assert start(game, ala) is True
+        await until(lambda: reaper.current() is None)
+    assert "never came: the channel stayed taken (busy (hunt))" in caplog.text
+    state.close_event()
 
 
 async def test_one_reaper_at_a_time(game, rules, quick, caplog):
@@ -442,6 +487,34 @@ async def test_he_closes_the_chest_and_the_next_event_slot_leaves_him_alone(game
     assert bot.state.event_type is EventType.REAPER and bot.state.busy_owner == "event:REAPER"
     assert not message.deleted and message.view is not None
     await reaper.stop()
+
+
+@pytest.mark.parametrize("drawn", [EventType.CHEST, EventType.MERCHANT])
+async def test_the_event_slot_is_his_when_he_waits_and_could_take_the_channel(game, rules, quick, prizes,
+                                                                              monkeypatch, caplog, drawn):
+    """Review 2026-11-30: the slot closes the mine he waits for - it must not open a chest (or bring the
+    merchant, who would count as today's visit) only for him to close it seconds later."""
+    from altermmo.features import merchant
+
+    caplog.set_level(logging.INFO)
+    bot = game.bot
+    monkeypatch.setattr(bot.supervisor, "start", lambda *args, **kwargs: None)
+    monkeypatch.setattr(reaper, "WAIT_POLL", 0.3)                                  # (his next look comes later)
+    cog = events_cog.EventsCog(bot)
+    await bot.add_cog(cog)
+    bot.state.open_event(EventType.DUNGEON)                                        # the mine: he waits for it
+    ala = game.add_member("Ala")
+    assert start(game, ala) is True
+    await until(lambda: reaper.current().came_late)
+    assert await cog.run_one_event(forced=drawn) is None                           # the slot is skipped ...
+    assert "Event slot skipped: the Reaper for" in caplog.text
+    assert bot.state.event_type is EventType.NONE and cog._panel is None and not merchant.came_today(bot)
+    message = await appearance(game)                                               # ... and he takes the channel
+    assert reaper.current().closed is None and message.content == f"<@{ala.id}>"
+    assert not game.channel.ever_sent("Wędrowny kupiec")
+    await reaper.stop()
+    # No Reaper waiting: the slot plays as ever.
+    assert await cog.run_one_event(forced=EventType.CHEST) is EventType.CHEST
 
 
 async def test_the_merchant_leaves_without_a_word(game, rules, quick, prizes, monkeypatch):
@@ -496,6 +569,10 @@ async def test_the_appearance_pings_only_the_player_with_the_picture_and_one_but
     assert embed.title == "💀 Żniwiarz" and embed.colour.value == 0x8B1A1A
     assert embed.image.url == "attachment://0.png" and message.files == ["0.png"]
     assert embed.description.startswith("Ołtarz jeszcze nie ostygł, gdy z mroku wyłania się **Żniwiarz**.")
+    # The rules name all three targets and both ways to lose (review 2026-11-30).
+    assert ("W każdej rundzie Żniwiarz wskaże czaszkę 💀, trupią główkę ☠️ albo kość 🦴 - znajdź ją wśród "
+            "przycisków i kliknij, zanim minie czas. Jedna pomyłka albo spóźnienie i Żniwiarz odchodzi z duszą, "
+            "a Ty z niczym.") in embed.description
     assert f"w Twoją stronę, <@{ala.id}>." in embed.description and "Kliknij **Stań do walki** - czas mija <t:" \
         in embed.description
     [button] = message.view.children
@@ -520,10 +597,66 @@ async def test_without_an_answer_he_takes_the_soul_and_goes(game, rules, quick, 
     assert not message.embeds[0].image.url and message.files == []
     await until(lambda: reaper.current() is None)
     assert message.view is None
-    assert message.embeds[0].description.endswith(reaper.MSG_NOT_ACCEPTED)
-    assert reaper.MSG_SOUL["M"] in message.embeds[0].description
+    # The opening stays, the challenge and the rules go (he is gone - owner's screenshots, 2026-11-30).
+    assert message.embeds[0].description == "\n\n".join((
+        reaper.MSG_APPEAR.format(player_id=ala.id), reaper.MSG_SOUL["M"], reaper.MSG_NOT_ACCEPTED))
+    assert "W każdej rundzie" not in message.embeds[0].description and "Kliknij" not in message.embeds[0].description
     assert game.bot.state.busy_owner is None and game.bot.state.event_type is EventType.NONE
     assert not ui.is_live(message.id) and fightlog.last_fight(ala.id) is None
+
+
+def fall(game, member) -> None:
+    """``member`` becomes a fallen hunter: he may not write on the boss channel until the next boss kill."""
+    role = game.bot.ids.dead_hunter_role
+    game.channel.silenced_roles.add(role)
+    member.roles.append(game.guild.add_role(role))
+
+
+async def test_a_fallen_hunter_is_not_visited_and_nothing_is_closed_for_him(game, rules, quick, caplog):
+    """Review 2026-11-30: the player died while the Reaper waited - no ping, no challenge he could not take,
+    and the chest that lies on the channel stays."""
+    caplog.set_level(logging.INFO, logger="altermmo.features.reaper")
+    state = game.bot.state
+    ala = game.add_member("Ala")
+    with state.hold_busy("boss fight"):
+        assert start(game, ala) is True
+        await until(lambda: reaper.current().came_late)
+        fall(game, ala)
+        state.open_event(EventType.CHEST)
+    await until(lambda: reaper.current() is None)
+    assert "the player cannot play on the channel now (a fallen hunter)" in caplog.text
+    assert state.event_type is EventType.CHEST and state.event_alive                # not closed for nothing
+    assert game.channel.sent == [] and state.busy_owner is None
+    state.close_event()
+
+
+async def test_a_fallen_hunter_the_cache_did_not_know_is_not_visited_either(game, rules, quick, monkeypatch, caplog):
+    caplog.set_level(logging.INFO, logger="altermmo.features.reaper")
+    monkeypatch.setattr(reaper.Reaper, "may_play_now", lambda self: True)           # (not in the cache)
+    ala = game.add_member("Ala")
+    fall(game, ala)
+    assert start(game, ala) is True
+    await until(lambda: reaper.current() is None)
+    assert "is a fallen hunter now" in caplog.text
+    assert game.channel.sent == [] and game.bot.state.event_type is EventType.NONE
+
+
+async def test_the_event_slot_plays_when_his_player_fell_meanwhile(game, rules, quick, monkeypatch):
+    """A Reaper who will not come (his player is a fallen hunter) takes no event slot."""
+    bot = game.bot
+    monkeypatch.setattr(bot.supervisor, "start", lambda *args, **kwargs: None)
+    monkeypatch.setattr(reaper, "WAIT_POLL", 0.3)
+    cog = events_cog.EventsCog(bot)
+    await bot.add_cog(cog)
+    bot.state.open_event(EventType.DUNGEON)
+    ala = game.add_member("Ala")
+    assert start(game, ala) is True
+    await until(lambda: reaper.current().came_late)
+    fall(game, ala)
+    assert await cog.run_one_event(forced=EventType.CHEST) is EventType.CHEST
+    await until(lambda: reaper.current() is None)                                  # he does not come ...
+    assert bot.state.event_type is EventType.CHEST and bot.state.event_alive       # ... and the chest stays
+    assert not game.channel.ever_sent("Żniwiarz")
 
 
 # -- the fight ------------------------------------------------------------------------------------
@@ -554,6 +687,28 @@ def test_layouts_are_fair_and_varied():
     assert seen_targets == set(reaper.TARGETS)
     for target in reaper.TARGETS:
         assert target.emoji not in target.lookalikes and not set(target.lookalikes) & set(reaper.DARK_POOL)
+
+
+def test_the_pools_have_no_emoji_that_vanish_on_a_grey_button():
+    """Owner's screenshots (2026-11-30): ✴️, 🕷️, 👾 and 🕸️ nearly vanished on Discord's grey buttons; the ☠️
+    rounds were too easy - pale faces are among its decoys now (never anything with a skull or a bone)."""
+    every = [emoji for target in reaper.TARGETS for emoji in target.lookalikes] + list(reaper.DARK_POOL)
+    assert not {"✴️", "🕷️", "👾", "🕸️"} & set(every)
+    assert "❇️" in reaper.CROSSBONES.lookalikes and "😵" in reaper.SKULL.lookalikes
+    assert {"🌙", "🧪"} <= set(reaper.DARK_POOL)
+    assert {"👻", "🗿", "🤖", "👽"} <= set(reaper.CROSSBONES.lookalikes)
+    for pool in (*(target.lookalikes for target in reaper.TARGETS), reaper.DARK_POOL):
+        assert len(set(pool)) == len(pool)                                         # no emoji twice in a pool
+    for emoji in every:                                                             # no skull, no bone inside
+        assert not any(part in emoji for part in ("💀", "☠", "🦴", "🏴", "🍖", "🍗")), emoji
+    # Enough for the largest layout: 24 different decoys whatever the target.
+    rule = reaper.RoundRule(25, 5.0, True)
+    targets = set()
+    for seed in range(90):
+        layout = reaper.draw_layout(rule, number=3, step=seed, rng=random.Random(seed))
+        assert len(set(layout.grid)) == 25
+        targets.add(layout.target)
+    assert targets == set(reaper.TARGETS)
 
 
 async def test_a_won_fight_round_by_round_through_the_clicks_own_answers(game, rules, quick, prizes, archive):  # noqa: F811
@@ -605,6 +760,15 @@ async def test_a_won_fight_round_by_round_through_the_clicks_own_answers(game, r
     assert all(entry["click"]["next_after"] is not None and entry["click"]["next_by"] == "response"
                for entry in record["rounds"])
     assert record["rounds"][2]["click"]["buttons"] == 25 and record["v"] == 2
+    # The fight's own title (no 💀 right above "kliknij trupią główkę ☠️"); the appearance keeps "💀 Żniwiarz".
+    assert message.embeds[0].title == "⚔️ Walka ze Żniwiarzem"
+    assert game.channel.sent[0].embeds[0].title == "💀 Żniwiarz"
+    # !walka: rounds (never "tury"), decimal commas, no "next layout" after the last click - the end followed it.
+    text = fightreport.explain(fightlog.last_fight(ala.id), None, subject_id=ala.id)
+    rounds = {line.split(":")[0]: line for line in text.splitlines() if line.startswith("runda ")}
+    assert "limit 7,00 s - 1,84 s, dobrze; następna plansza po " in rounds["runda 1"]
+    assert rounds["runda 3"].endswith("0,91 s, dobrze")
+    assert text.endswith("Ping bota w tej walce: 0-0 ms; zakłócone rundy: 0.") and "tur" not in text
 
 
 async def test_a_wrong_click_loses_and_shows_red_and_green(game, rules, quick, prizes):
@@ -669,6 +833,24 @@ async def test_a_click_made_after_the_limit_is_too_slow_one_within_the_tolerance
     assert description.endswith(reaper.MSG_LOST_SLOW)
     decisive = fightlog.last_fight(ala.id).decisive
     assert decisive.outcome is Outcome.TIMEOUT and decisive.late.after == pytest.approx(7.55)
+
+
+async def test_a_late_click_on_a_wrong_button_names_what_was_clicked_and_what_was_asked(game, rules, quick,
+                                                                                       prizes):
+    """Review 2026-11-30: the list's emoji is the target ("✅ Runda 3: 💀 w 1,84 s") - a late wrong click must
+    not read as if its emoji had been the one to click."""
+    rules(rounds=[{"buttons": 15, "seconds": 7, "skull_decoys": False}])
+    ala = game.add_member("Ala")
+    assert start(game, ala) is True
+    fight = await accepted_fight(game, ala)
+    layout = fight.layout
+    wrong = wrong_index(layout)
+    await press(game, fight, ala, wrong, after=7.6)
+    await until(lambda: reaper.current() is None)
+    description = fight.message.embeds[0].description
+    assert (f"⌛ Runda 1: {layout.grid[wrong]} zamiast {layout.target.emoji}, do tego dopiero po 7,60 s"
+            in description)
+    assert description.endswith(reaper.MSG_LOST_SLOW)
 
 
 async def test_clicks_that_do_not_count_are_answered_silently(game, rules, quick, prizes):
@@ -786,6 +968,26 @@ async def test_disrupted_rounds_are_repeated_and_three_in_a_row_end_it_with_no_l
     assert [entry.outcome for entry in recorded.rounds] == [Outcome.DISRUPTED] * 3
     assert any("przerwana - 3 rundy z rzędu" in line for line in game.bot.owner_log)
     assert prizes.ash == [] and game.bot.state.busy_owner is None
+    # "lag" after it: one short line - in rounds.
+    assert fightreport.on_message(game.bot, game.say(ala, "lagi")) is True
+    await until(lambda: game.channel.contains("kilka rund z rzędu było zakłóconych"))
+    assert game.channel.messages[-1].content == (
+        f"<@{ala.id}> Ta walka (**walka ze Żniwiarzem**) została przerwana przez problemy z połączeniem: kilka "
+        "rund z rzędu było zakłóconych i nie dało się ich uczciwie ocenić. Nikt jej nie przegrał.")
+    assert "przerwana przez problemy z połączeniem" in fightreport.explain(recorded, None, subject_id=ala.id)
+
+
+async def test_a_fight_interrupted_by_an_error_is_not_explained_as_connection_trouble(game):
+    """Review 2026-11-30: an error (or a countdown that could not be posted) is no disrupted round - "lag" gets
+    no answer (as after any fight that raised) and !walka does not blame the connection."""
+    ala = game.add_member("Ala")
+    fightlog.begin(game.channel, fightlog.KIND_REAPER, [ala], detail="M")
+    fightlog.interrupted(game.channel, "error")
+    recorded = fightlog.last_fight(ala.id)
+    assert recorded.end is End.INTERRUPTED and recorded.disrupted_rounds() == []
+    assert fightreport.on_message(game.bot, game.say(ala, "lag")) is False
+    text = fightreport.explain(recorded, None, subject_id=ala.id)
+    assert fightreport.RESULT_UNKNOWN in text and "połączeniem" not in text
 
 
 async def test_a_dropped_connection_repeats_the_round(game, rules, quick, prizes, monkeypatch):
@@ -801,12 +1003,17 @@ async def test_a_dropped_connection_repeats_the_round(game, rules, quick, prizes
     net.mark_connected()
     again = await next_layout(fight, first.step)
     assert again.number == 1 and not fight.ended
-    assert "⚡ Runda 1: Discord się zaciął" in fight.message.embeds[0].description
+    assert ("⚡ Runda 1: połączenie się zacięło - ta próba się nie liczy. Jeszcze raz."
+            in fight.message.embeds[0].description)
     await press(game, fight, ala, after=0.25)
     await until(lambda: reaper.current() is None)
     recorded = fightlog.last_fight(ala.id)
     assert [entry.outcome for entry in recorded.rounds] == [Outcome.DISRUPTED, Outcome.CORRECT]
     assert recorded.end is End.WON and recorded.rounds[0].disturbed
+    # In "rounds", as the fight's own message says (review 2026-11-30).
+    assert fightreport.troubles(recorded) == [
+        "runda 1 została zakłócona przez połączenie i powtórzona (nie liczyła się)"]
+    assert "zakłócone rundy: 1" in fightreport.explain(recorded, None, subject_id=ala.id)
 
 
 async def test_the_prize_is_paid_once_and_a_failed_store_pings_the_owner(game, rules, quick, monkeypatch):
@@ -857,7 +1064,15 @@ async def test_a_lag_complaint_after_a_lost_fight_gets_an_answer_about_clicks(ga
     text = fightreport.explain(recorded, ala.id)
     assert text.startswith(f"<@{ala.id}> Sprawdziłem zapis tej walki: **walka ze Żniwiarzem**, przegrana w rundzie 2.")
     assert f"trzeba było kliknąć {layout.target.emoji}, a kliknięty został {layout.grid[wrong_index(layout)]}" in text
-    assert "(po **2.06 s**)" in text and "runda 1: " in text and "1.40 s, dobrze; następna plansza po" in text
+    # Rounds, never "tury"; the decimal comma in every number, as in the fight's message (review 2026-11-30).
+    assert "(po **2,06 s**)" in text and "limit 7,00 s - 1,40 s, dobrze; następna plansza po " in text
+    [second] = [line for line in text.splitlines() if line.startswith("runda 2: ")]
+    assert second == (f"runda 2: {layout.target.emoji}, limit 5,00 s - 2,06 s, kliknięte "
+                      f"{layout.grid[wrong_index(layout)]}")
+    assert "następna plansza po" not in second                                     # (what followed was the end)
+    assert " Od kliknięcia do następnej planszy minęło w tej walce " in text       # (round 1's only)
+    assert " W tej rundzie mój ping wynosił **0 ms**" in text
+    assert "tur" not in text and re.search(r"\d\.\d", text) is None
     assert "od chwili, gdy Discord pokazał planszę rundy" in text and "Słowo" not in text
     assert len(text) <= fightreport.MESSAGE_LIMIT
     message = game.say(ala, "lag")
@@ -873,8 +1088,51 @@ def test_the_lag_report_reads_a_reapers_fight(tmp_path):
                          {"number": 2, "outcome": "wrong word", "elapsed": 0.9, "arrival": None, "late": None,
                           "click": {"target": "🦴", "next_after": 0.38, "shown_by": "response"}}]}
     text = report.report([record], None)
-    assert "Żniwiarz (przyciski): rund 2" in text and "Kliknięcie -> następna plansza" in text
-    assert "maks. 0.41 s" in text and "response 1" in text
+    assert text.startswith("Walki: 0\n")                                         # (no typed fight at all)
+    assert "Żniwiarz (przyciski): walk 1, rund 2" in text and "Kliknięcie -> następna plansza" in text
+    assert "maks. 0.41 s" in text and "response 1" in text and "Wyniki walk: lost 1" in text
+
+
+def test_the_lag_report_keeps_the_reaper_out_of_the_typed_numbers():
+    """Review 2026-11-30: a round of his with no click is no typed round "without an answer in 20 s", and his
+    fights are not in the typed fights and results."""
+    report = load_report()
+    typed = {"v": 2, "kind": "boss", "detail": 4, "started_at": "2026-11-29T09:00:00.000+00:00", "end": "won",
+             "fighters": [{"id": 2, "name": "Ola"}], "decisive_round": None,
+             "rounds": [{"number": 1, "word": "atak", "limit": 5.0, "outcome": "correct", "elapsed": 1.0,
+                         "arrival": None, "late": None, "click": None}]}
+    silent = {"v": 2, "kind": "reaper", "detail": "M", "started_at": "2026-11-30T10:00:00.000+00:00", "end": "lost",
+              "fighters": [{"id": 1, "name": "Ala"}], "decisive_round": 1,
+              "rounds": [{"number": 1, "outcome": "timeout", "elapsed": None, "arrival": None, "late": None,
+                          "click": {"target": "💀", "next_after": None, "shown_by": "edit"}}]}
+    won = {**silent, "end": "won", "decisive_round": None,
+           "rounds": [{"number": 1, "outcome": "correct", "elapsed": 1.1, "arrival": None, "late": None,
+                       "click": {"target": "🦴", "next_after": 0.3, "shown_by": "edit", "delivered_late": False}}]}
+    alone = report.report([typed], None)
+    mixed = report.report([typed, silent, won], None)
+    assert mixed.split("\n\nŻniwiarz")[0] == alone                               # the typed part as without him
+    assert "Walki: 1 (2026-11-29 - 2026-11-29)" in mixed and "Wyniki: won 1" in mixed
+    assert "bez żadnej odpowiedzi" not in mixed
+    assert "Żniwiarz (przyciski): walk 2, rund 2" in mixed and "Wyniki walk: lost 1, won 1" in mixed
+    assert "Wyniki rund: correct 1, timeout 1" in mixed
+    late = {**silent, "rounds": [{**silent["rounds"][0], "late": {"after": 4.9, "in_grace": False},
+                                  "click": {"target": "💀", "delivered_late": True}}]}
+    assert "Kliknięcia na czas, które dotarły do bota po końcu rundy: 1" in report.report([late], None)
+
+
+def test_the_archives_line_takes_the_true_median_of_the_turnarounds(game):
+    """Review 2026-11-30: of two values the "median" was the larger one."""
+    ala = game.add_member("Ala")
+    fight = fightlog.begin(game.channel, fightlog.KIND_REAPER, [ala])
+    for number, turnaround in ((1, 0.30), (2, 0.40)):
+        record = fightlog.open_click_round(game.channel, turn=number, asked=ala, word="czaszka", target="💀",
+                                           limit=7.0, buttons=15)
+        shown = fakes.discord_now()
+        record.shown(1, shown, how="edit")
+        record.clicked(ala, "💀", correct=True, clicked_at=shown + timedelta(seconds=1), reaction=1.0)
+        record.next_shown(shown + timedelta(seconds=1 + turnaround), how="response")
+    fightlog.won(game.channel)
+    assert "click->next layout (Discord's clock) median 0.35 s, at most 0.40 s" in fightlog.summary_line(fight)
 
 
 # -- !SpawnReaper ---------------------------------------------------------------------------------
@@ -942,6 +1200,133 @@ async def test_a_failed_answer_falls_back_to_editing_the_message(game, rules, qu
     assert "the click's answer failed (NotFound" in caplog.text
     entry = fightlog.open_fight(game.channel).rounds[-1]
     assert entry.click.shown_by == "edit"
+    assert second.earliest is not None and second.earliest < second.shown_at      # (the answer may have shown it)
+
+
+async def test_a_click_on_a_layout_shown_again_counts_from_its_earliest_moment(game, rules, quick, prizes,
+                                                                              monkeypatch):
+    """Review 2026-11-30: Discord applied the click's answer - the player sees round 2 from S1 - but the answer
+    failed (40060 after discord.py's retry) and the bot edited the message again: its stamp S2 is 1.2 s late.
+    A click made on round 2 at S1 + 0.9 s counts (it carries round 2's keys); a blind double click at
+    S1 + 0.05 s is still ignored."""
+    applied: list = []
+
+    async def applied_then_failed(self, **kwargs):
+        self._answer()
+        await self._interaction.message.edit(**kwargs)
+        applied.append(self._interaction.message.edited_at)                       # S1: the player sees it
+        fakes.advance_discord_clock(1.2)
+        raise discord.HTTPException(SimpleNamespace(status=400, reason="Bad Request"),
+                                    {"code": 40060, "message": "Interaction has already been acknowledged."})
+
+    ala = game.add_member("Ala")
+    assert start(game, ala) is True
+    fight = await accepted_fight(game, ala)
+    first = fight.layout
+    assert first.earliest is None                                                  # (an ordinary first edit)
+    monkeypatch.setattr(fakes.FakeResponse, "edit_message", applied_then_failed)
+    await press(game, fight, ala, after=1.0)
+    second = await next_layout(fight, first.step)
+    s1 = applied[0]
+    assert second.number == 2 and (second.shown_at - s1).total_seconds() > 1.19  # the stamp is late ...
+    assert second.earliest is not None                                             # ... the bound is not
+    assert second.earliest <= s1 + timedelta(seconds=0.05)                         # (Windows' clock steps)
+    blind = await press_at(game, fight, ala, wrong_index(second), s1 + timedelta(seconds=0.05))
+    await until(lambda: blind.response.deferred)
+    assert not fight.ended and fight.layout is second
+    await press_at(game, fight, ala, second.answer, s1 + timedelta(seconds=0.9))
+    await until(lambda: reaper.current() is None)
+    recorded = fightlog.last_fight(ala.id)
+    assert recorded.end is End.WON and recorded.rounds[1].outcome is Outcome.CORRECT
+    assert 0.85 <= recorded.rounds[1].elapsed < 1.2                               # never negative
+    assert recorded.rounds[1].click.ignored == 1                                  # (the blind one)
+
+
+async def test_an_edit_sent_twice_marks_its_layout_as_maybe_seen_earlier(game, rules, quick, prizes):
+    ala = game.add_member("Ala")
+    assert start(game, ala) is True
+    message = await appearance(game)
+
+    def flaky(sent):
+        if sent.content == "Walka za 3...":
+            real, failed = sent.edit, []
+
+            async def edit(**kwargs):
+                if "view" in kwargs and not failed:                               # the first layout: once a 503
+                    failed.append(True)
+                    raise discord.HTTPException(SimpleNamespace(status=503, reason="Service Unavailable"), "busy")
+                return await real(**kwargs)
+
+            sent.edit = edit
+
+    game.channel.send_hooks.append(flaky)
+    await game.click(message, ala, reaper.ACCEPT_KEY)
+    await until(lambda: the_fight() is not None and the_fight().layout is not None
+                and the_fight().layout.shown_at is not None, timeout=5)
+    layout = the_fight().layout
+    assert layout.earliest is not None and layout.earliest < layout.shown_at
+    await reaper.stop()
+
+
+def test_a_round_listens_for_the_longest_grace():
+    """Review 2026-11-30: a click cannot be found in the history like a late typed answer - the round listens
+    as long as ``challenge`` ever lets a typed round listen."""
+    assert reaper.LISTEN_GRACE == challenge.MAX_GRACE == 3.0
+
+
+async def test_a_click_made_in_time_still_counts_when_it_reaches_the_bot_late(game, rules, quick, prizes,
+                                                                             monkeypatch):
+    rules(rounds=[{"buttons": 15, "seconds": 7, "skull_decoys": False}])
+    monkeypatch.setattr(timing, "TIMEOUT_SCALE", 0.05)                             # 7 s -> 0.35 s (accept: 3 s)
+    monkeypatch.setattr(reaper, "LISTEN_GRACE", 0.6)
+    ala = game.add_member("Ala")
+    assert start(game, ala) is True
+    fight = await accepted_fight(game, ala)
+    await asyncio.sleep(0.5)                                                       # (past the limit + 0.05 s)
+    await press(game, fight, ala, after=0.3)                                       # made in time
+    await until(lambda: reaper.current() is None)
+    recorded = fightlog.last_fight(ala.id)
+    assert recorded.end is End.WON and recorded.rounds[0].grace == 0.6
+
+
+@pytest.mark.parametrize("after, in_time", [(0.3, True), (0.9, False)])
+async def test_a_click_that_comes_after_the_round_ended_is_in_the_journal_and_the_answer(
+        game, rules, quick, prizes, monkeypatch, after, in_time):
+    """Review 2026-11-30: a click made in time but delivered after the bot stopped listening used to vanish -
+    the journal said no click came and the lag answer blamed the way between the player and Discord."""
+    rules(rounds=[{"buttons": 15, "seconds": 7, "skull_decoys": False}])
+    monkeypatch.setattr(timing, "TIMEOUT_SCALE", 0.05)                             # the limit: 0.35 s
+    monkeypatch.setattr(reaper, "AFTERGLOW", 5.0)                                  # (its message still answers)
+    ala = game.add_member("Ala")
+    assert start(game, ala) is True
+    fight = await accepted_fight(game, ala)
+    layout = fight.layout
+    await until(lambda: reaper.current() is None)                                  # lost on time
+    click = await press(game, fight, ala, after=after)                             # the right one - too late
+    assert click.response.deferred and not click.replies
+    recorded = fightlog.last_fight(ala.id)
+    decisive = recorded.decisive
+    assert recorded.end is End.LOST and decisive.outcome is Outcome.TIMEOUT
+    assert decisive.late.after == pytest.approx(after) and decisive.late.in_grace is False
+    assert decisive.late.text == layout.target.emoji and decisive.click.delivered_late is in_time
+    text = fightreport.explain(recorded, ala.id)
+    assert "nie dotarło do mnie żadne kliknięcie" not in text and "Discord go nie dostał" not in text
+    if in_time:
+        assert fightreport.troubles(recorded) == [
+            "kliknięcie z rundy 1 było na czas, ale dotarło do bota dopiero po jej końcu"]
+        assert (f"**Dlaczego:** kliknięcie ({layout.target.emoji}) było na czas - Discord przyjął je **0,30 s** po "
+                "pokazaniu planszy, przy limicie **0,35 s** - ale dotarło do mnie dopiero po końcu rundy (po "
+                "limicie czekam na kliknięcia jeszcze 0,05 s).") in text
+        assert ", na czas, ale dotarło po końcu rundy" in text and "zgłoszenie jest zasadne" in text
+        assert fightreport.on_message(game.bot, game.say(ala, "lag")) is True
+        await until(lambda: any("Zgłoszenie laga może być zasadne" in line for line in game.bot.owner_log))
+    else:
+        assert fightreport.troubles(recorded) == [] and "przyszło po czasie" in text
+        assert "limit 0,35 s - 0,90 s, po czasie" in text
+    # Only the first click after the time is kept; the next one is one more acknowledged click.
+    ignored = decisive.click.ignored
+    await press(game, fight, ala, wrong_index(layout), after=after + 0.1)
+    assert decisive.late.after == pytest.approx(after) and decisive.click.ignored == ignored + 1
 
 
 # -- a whole visit after a real sacrifice -----------------------------------------------------------

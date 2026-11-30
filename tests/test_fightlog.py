@@ -1366,11 +1366,19 @@ async def test_walka_shows_won_drawn_and_interrupted_fights_too(game, cog, skill
         "tura (2): słowo „blok”, limit **5.00 s** - wiadomość („blok”) została utworzona na Discordzie "
         "**5.50 s** po moim pytaniu") in lines[1]
 
-    Recorded(game, fightlog.KIND_HUNT, [ala], detail=0)
+    recorded = Recorded(game, fightlog.KIND_HUNT, [ala], detail=0)
+    for _ in range(3):
+        recorded.disrupted(1, ala, "atak", 15.0)
     fightlog.interrupted(game.channel)
     await run(game, admin, f"!walka {ala.id}")
-    assert game.channel.sent[-1].content == ("Ostatnia zapisana walka gracza **Ala**: **polowanie**, przerwana "
-                                             "przez problemy z połączeniem (przed chwilą).")
+    assert game.channel.sent[-1].content.startswith("Ostatnia zapisana walka gracza **Ala**: **polowanie**, "
+                                                    "przerwana przez problemy z połączeniem (przed chwilą).")
+    # Interrupted with no disrupted round (an error - review 2026-11-30): the connection is not blamed.
+    Recorded(game, fightlog.KIND_HUNT, [ala], detail=0)
+    fightlog.interrupted(game.channel, "error")
+    await run(game, admin, f"!walka {ala.id}")
+    assert game.channel.sent[-1].content == ("Ostatnia zapisana walka gracza **Ala**: **polowanie**, bez "
+                                             "zapisanego wyniku (trwa albo przerwał ją błąd) (przed chwilą).")
     Recorded(game, fightlog.KIND_BOSS, [ala], detail=0)                # still running (or it crashed)
     await run(game, admin, f"!walka {ala.id}")
     assert game.channel.sent[-1].content == ("Ostatnia zapisana walka gracza **Ala**: **walka z bossem**, bez "

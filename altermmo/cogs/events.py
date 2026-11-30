@@ -27,9 +27,12 @@ event loop tells the mine the latest moment it can be open
 the end of the boss's quiet hour and the tournament).
 
 The Żniwiarz (``features/reaper.py``, 2026-11-30) is no drawn event: he comes
-after a sacrifice.  This cog only answers the clicks on his fight's buttons
-that discord.py does not hand to it (:meth:`EventsCog.on_interaction`) and
-gives the administrators ``!SpawnReaper``.
+after a sacrifice.  This cog answers the clicks on his fight's buttons that
+discord.py does not hand to it (:meth:`EventsCog.on_interaction`), gives the
+administrators ``!SpawnReaper``, and gives him the event slot when he waits
+and could take the channel at once (:meth:`EventsCog.run_one_event`: after the
+previous passive event and the mine are closed, nothing new is opened - he
+would close it a few seconds later; review 2026-11-30).
 """
 
 from __future__ import annotations
@@ -300,8 +303,16 @@ class EventsCog(commands.Cog, name="Events"):
             state.close_event()  # an unclaimed shrine/chest expires now, the merchant leaves
         await self.retire_panel()
         await self.close_mine()  # (the mine closes: only who took his loot has it)
-        from ..features import story
+        from ..features import reaper, story
 
+        waiting = reaper.current()
+        if (waiting is not None and waiting.stage == "waiting"
+                and reaper.why_not_free(bot, waiting.channel) is None and waiting.may_play_now()):
+            # The slot is his: a passive event opened now would be closed by him seconds later (a merchant
+            # even counted as today's visit).  He takes the channel at his next look.  (A fallen hunter's
+            # Reaper will not come: the slot plays.)
+            log.info("Event slot skipped: the Reaper for %s takes the channel.", waiting.player_id)
+            return None
         await story.report_broken(bot)  # (a story file that cannot be played is never drawn: say so once)
         left_out = self.not_drawable()
         not_drawn = (*left_out, *self.not_again_today(), *self.closed_at_once())
