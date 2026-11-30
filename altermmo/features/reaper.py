@@ -1223,8 +1223,17 @@ class _Fight:
             layout.earliest = earliest
             log.info("Reaper: round %s's layout may have appeared up to %.2f s before its stamp (shown again).",
                      layout.number, (stamp - earliest).total_seconds())
+        send_time = layout.shown_mono - layout.started
         layout.record.shown(self.message.id, stamp, how=how, latency=_latency(self.bot), grace=LISTEN_GRACE,
-                            send_time=layout.shown_mono - layout.started)
+                            send_time=send_time)
+        # A layout Discord took long to apply probably reached the player late as well - the owner's rule
+        # for typed rounds (2026-11-30, "Wydłuż limit rundy") applies here too.
+        bonus = challenge.slow_send_bonus(send_time)
+        if bonus > 0:
+            log.info("Reaper: round %s was shown slowly (%.2f s); its limit grows by %.2f s.", layout.number,
+                     send_time, bonus)
+            layout.limit += bonus
+            layout.record.stretched(bonus)
         if via is not None:
             via[1].next_shown(stamp, how=how)
         return True

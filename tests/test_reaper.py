@@ -1365,3 +1365,28 @@ async def test_porzucam_with_a_hit_brings_him_after_the_sacrifices_own_words(gam
     assert fightlog.last_fight(ala.id).kind == fightlog.KIND_REAPER
     assert fightlog.kind_text(fightlog.last_fight(ala.id)) == "reaper (pet class S)"
     assert fightreport.label(fightlog.last_fight(ala.id)) == "walka ze Żniwiarzem"
+
+
+async def test_a_layout_shown_slowly_gets_more_time(game, rules, quick, prizes, monkeypatch):
+    """The owner's rule for typed rounds (2026-11-30, "Wydłuż limit rundy"): when Discord took long to apply a
+    layout, it probably reached the player late - the round's limit grows by the excess of the show."""
+    from altermmo.core import challenge, timing
+
+    monkeypatch.setattr(challenge, "NORMAL_SEND", 0.1)
+    real_edit = fakes.FakeResponse.edit_message
+
+    async def slow(self, **kwargs):
+        await asyncio.sleep(0.4)
+        return await real_edit(self, **kwargs)
+
+    ala = game.add_member("Ala")
+    assert start(game, ala) is True
+    fight = await accepted_fight(game, ala)
+    first = fight.layout
+    assert first.limit == timing.timeout(first.seconds)                         # (shown at the usual speed)
+    monkeypatch.setattr(fakes.FakeResponse, "edit_message", slow)
+    await press(game, fight, ala, after=1.0)
+    second = await next_layout(fight, first.step)
+    entry = fightlog.open_fight(game.channel).rounds[-1]
+    assert 0.25 < entry.stretch <= 0.45 and second.limit == pytest.approx(timing.timeout(second.seconds) + entry.stretch)
+    assert entry.limit == pytest.approx(second.limit)

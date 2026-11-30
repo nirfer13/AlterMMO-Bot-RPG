@@ -763,6 +763,9 @@ class _NoClick:
               send_time: float = 0.0) -> None:
         pass
 
+    def stretched(self, extra: float) -> None:
+        pass
+
     def ignored(self) -> None:
         pass
 
@@ -829,6 +832,12 @@ class ClickRound(_NoClick):
         if isinstance(at, datetime):
             entry.prompt_lag = (datetime.now(timezone.utc) - at).total_seconds()
         self.times.shown_at, self.times.shown_by = at, how
+
+    @_never_raises()
+    def stretched(self, extra: float) -> None:
+        """The layout was shown slowly: its limit grew by ``extra`` s (``challenge.slow_send_bonus``)."""
+        self.entry.stretch = float(extra)
+        self.entry.limit += float(extra)
 
     @_never_raises()
     def ignored(self) -> None:

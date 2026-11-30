@@ -237,6 +237,8 @@ CLICKS_TROUBLE_DISRUPTED_MANY = "rundy {numbers} zostały zakłócone przez poł
 CLICKS_TROUBLE_LATENCY_DECISIVE = "mój ping w decydującej rundzie wynosił {ping} ms"
 CLICKS_TROUBLE_DROPPED = "połączenie z Discordem zostało zerwane w trakcie rundy {numbers}"
 CLICKS_TROUBLE_STALL = "bot zaciął się w decydującej rundzie na {stall}"
+CLICKS_TROUBLE_SLOW_SHOW = ("Discord pokazał planszę decydującej rundy dopiero po {send} - mogła dotrzeć do Ciebie "
+                            "z opóźnieniem, dlatego czas tej rundy wydłużyłem o {bonus}")
 CLICKS_TROUBLE_DELIVERED_ONE = "kliknięcie z rundy {numbers} było na czas, ale dotarło do bota dopiero po jej końcu"
 CLICKS_TROUBLE_DELIVERED_MANY = ("kliknięcia z rund {numbers} były na czas, ale dotarły do bota dopiero po ich "
                                  "końcu")
@@ -364,7 +366,9 @@ def troubles(fight: Fight) -> list[str]:
         found.append(CLICKS_TROUBLE_STALL.format(stall=_sc(decisive.stall)) if clicks
                      else TROUBLE_STALL.format(stall=_s(decisive.stall)))
     if decisive is not None and getattr(decisive, "stretch", 0.0) > 0:
-        found.append(TROUBLE_SLOW_PROMPT.format(send=_s(decisive.send_time), bonus=_s(decisive.stretch)))
+        found.append(CLICKS_TROUBLE_SLOW_SHOW.format(send=_sc(decisive.send_time), bonus=_sc(decisive.stretch))
+                     if clicks else
+                     TROUBLE_SLOW_PROMPT.format(send=_s(decisive.send_time), bonus=_s(decisive.stretch)))
     if decisive is not None and decisive.late is None and decisive.watch_disturbed:
         found.append(TROUBLE_WATCH)
     late = [str(entry.number) for entry in fight.rounds if _delivered_late(entry)]
