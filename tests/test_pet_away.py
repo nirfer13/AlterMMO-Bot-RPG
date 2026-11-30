@@ -337,7 +337,7 @@ async def test_reassign_and_the_sacrifice_core_refuse_a_pet_on_a_mission(game_db
     assert await pet_row(db, 5) is not None                              # rolled back: nothing sacrificed
     await come_back(db, mission)
     async with db.transaction() as con:
-        assert await pets._sacrifice_in(con, ala.id, 5, False, ready=True) is None
+        assert await pets._sacrifice_in(con, ala.id, 5, False, ready=True) == pets.Sacrificed(None, "")
     assert await pet_row(db, 5) is None
 
 

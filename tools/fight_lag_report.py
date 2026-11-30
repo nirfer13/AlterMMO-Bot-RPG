@@ -12,6 +12,12 @@ constant over hours: only the excess over the same player's usual value is a
 delay on the way up.  The baseline is a low percentile of the player's sends
 of the same day (the offset may change from day to day, e.g. a clock sync).
 
+The Żniwiarz's fights (archive version 2, kind ``reaper``) are fought with
+buttons: they have no nonce, so they are left out of the numbers above and
+get their own lines at the end - the reaction and the time from a click to
+the next layout, both by Discord's clock (the owner asked on 2026-11-30 how
+fast a click comes back).
+
 Usage (from the bot's folder)::
 
     .venv\\Scripts\\python.exe tools\\fight_lag_report.py            # every archived day
@@ -133,7 +139,36 @@ def kind_text(fight: dict[str, Any]) -> str:
         return {4: "boss mityczny"}.get(detail, f"boss (rzadkość {detail})")
     if kind == "tower":
         return f"wieża, piętro {detail}"
-    return {"group": "boss grupowy", "duel": "pojedynek", "hunt": f"polowanie ({detail})"}.get(kind, str(kind))
+    return {"group": "boss grupowy", "duel": "pojedynek", "hunt": f"polowanie ({detail})",
+            "reaper": "Żniwiarz"}.get(kind, str(kind))
+
+
+def click_rounds(fights: Iterable[dict[str, Any]]) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """``(fight, round)`` of every button round (the Żniwiarz, archive v2: a round's ``"click"``)."""
+    return [(fight, entry) for fight in fights for entry in fight.get("rounds", []) if entry.get("click")]
+
+
+def clicks_report(fights: list[dict[str, Any]]) -> list[str]:
+    """The Żniwiarz's rounds: the reaction and the time from a click to the next layout (Discord's clock)."""
+    rounds = click_rounds(fights)
+    if not rounds:
+        return []
+    out = ["", f"Żniwiarz (przyciski): rund {len(rounds)}"]
+    reactions = [entry["elapsed"] for _, entry in rounds
+                 if entry.get("outcome") == "correct" and entry.get("elapsed") is not None]
+    out.append("  Czas reakcji (dobre kliknięcia): " + stats(reactions))
+    turnarounds = [entry["click"]["next_after"] for _, entry in rounds
+                   if entry["click"].get("next_after") is not None]
+    out.append("  Kliknięcie -> następna plansza (zegar Discorda): " + stats(turnarounds))
+    shown_by: dict[str, int] = defaultdict(int)
+    for _, entry in rounds:
+        shown_by[entry["click"].get("shown_by") or "?"] += 1
+    out.append("  Skąd znacznik planszy: " + ", ".join(f"{key} {value}" for key, value in sorted(shown_by.items())))
+    outcomes: dict[str, int] = defaultdict(int)
+    for _, entry in rounds:
+        outcomes[entry.get("outcome") or "?"] += 1
+    out.append("  Wyniki rund: " + ", ".join(f"{key} {value}" for key, value in sorted(outcomes.items())))
+    return out
 
 
 def stats(values: list[float]) -> str:
@@ -222,6 +257,7 @@ def report(fights: list[dict[str, Any]], player: str | None) -> str:
     out.append(f"  {len(spared)}" + (": " + ", ".join(
         f"{s.player} {s.excess:+.2f} s ({kind_text(s.fight)}, r. {s.entry.get('number')})"
         for s in sorted(spared, key=lambda s: -(s.excess or 0))[:10]) if spared else ""))
+    out.extend(clicks_report(fights))
     return "\n".join(out)
 
 

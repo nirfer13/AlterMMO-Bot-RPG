@@ -19,7 +19,7 @@ import asyncio
 import itertools
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any, AsyncIterator, Callable
 
@@ -34,6 +34,39 @@ _ids = itertools.count(1_000_000_000_000_000_000)
 
 def next_id() -> int:
     return next(_ids)
+
+
+#: Discord's clock as the fakes tell it: the bot's clock plus an offset a test may move forward
+#: (:func:`advance_discord_clock`), and never the same instant twice - two events Discord stamps
+#: (a click, the edit it causes) never share a stamp, whatever the resolution of the machine's clock.
+_discord_clock: dict[str, Any] = {"offset": 0.0, "last": None}
+
+
+def discord_now() -> datetime:
+    """The stamp Discord would give an event now (messages, edits, clicks of the fakes)."""
+    moment = datetime.now(timezone.utc) + timedelta(seconds=_discord_clock["offset"])
+    last = _discord_clock["last"]
+    if last is not None and moment <= last:
+        moment = last + timedelta(microseconds=1)
+    _discord_clock["last"] = moment
+    return moment
+
+
+def advance_discord_clock(seconds: float) -> None:
+    """Discord's clock jumps ``seconds`` ahead (e.g. a click made 1.84 s after a layout appeared)."""
+    _discord_clock["offset"] += float(seconds)
+
+
+def discord_stamp(moment: datetime) -> datetime:
+    """A stamp a test gives by hand (a click made exactly then): every later stamp comes after it."""
+    last = _discord_clock["last"]
+    if last is None or moment > last:
+        _discord_clock["last"] = moment
+    return moment
+
+
+def reset_discord_clock() -> None:
+    _discord_clock.update(offset=0.0, last=None)
 
 
 def not_found(what: str = "Unknown Message") -> discord.NotFound:
@@ -207,7 +240,9 @@ class FakeMessage:
         self.embeds = list(embeds or ([embed] if embed is not None else []))
         self.files = list(files or [])
         self.attachments = list(attachments or [])
-        self.created_at = datetime.now(timezone.utc)
+        self.created_at = discord_now()
+        #: Discord's stamp of the last edit (None: never edited) - set by :meth:`edit`.
+        self.edited_at: datetime | None = None
         self.pinned = False
         self.reactions: list[str] = []
         self.deleted = False
@@ -241,6 +276,7 @@ class FakeMessage:
         if self.deleted:
             raise not_found()  # as Discord does for a purged message
         self.edits.append(kwargs)
+        self.edited_at = discord_now()
         if "content" in kwargs and kwargs["content"] is not None:
             self.content = kwargs["content"]
         if "embed" in kwargs and kwargs["embed"] is not None:
@@ -540,10 +576,12 @@ class FakeResponse:
         self._answer()
         self.deferred = True
 
-    async def edit_message(self, **kwargs: Any) -> None:
+    async def edit_message(self, **kwargs: Any) -> Any:
+        """Like discord.py: the click's message is changed; the result's ``resource`` is that message."""
         self._answer()
         if self._interaction.message is not None:
             await self._interaction.message.edit(**kwargs)
+        return SimpleNamespace(resource=self._interaction.message)
 
     async def send_modal(self, modal: Any) -> None:
         self._answer()
@@ -570,6 +608,8 @@ class FakeInteraction:
                  channel: "FakeChannel | None" = None, data: dict[str, Any] | None = None,
                  kind: discord.InteractionType = discord.InteractionType.component) -> None:
         self.id = next_id()
+        #: Discord's stamp of the click (``discord.Interaction.created_at``); a test may move it.
+        self.created_at = discord_now()
         self.client = client
         self.user = user
         self.message = message

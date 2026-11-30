@@ -53,6 +53,9 @@ class EventType(enum.Enum):
     MERCHANT = 12
     DUNGEON = 13
     STORY = 14
+    #: The Żniwiarz (``features/reaper.py``): never drawn by the event loop - he comes after a
+    #: sacrifice (or ``!SpawnReaper``), so he is not in the events cog's ``EVENT_ORDER``.
+    REAPER = 15
 
 
 class Busy(RuntimeError):

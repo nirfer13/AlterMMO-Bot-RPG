@@ -25,6 +25,11 @@ interrupted and closes a mine the previous run of the bot left open, and the
 event loop tells the mine the latest moment it can be open
 (:meth:`EventsCog.closing_slot`: its next slot - or, when they come sooner,
 the end of the boss's quiet hour and the tournament).
+
+The Żniwiarz (``features/reaper.py``, 2026-11-30) is no drawn event: he comes
+after a sacrifice.  This cog only answers the clicks on his fight's buttons
+that discord.py does not hand to it (:meth:`EventsCog.on_interaction`) and
+gives the administrators ``!SpawnReaper``.
 """
 
 from __future__ import annotations
@@ -196,9 +201,11 @@ class EventsCog(commands.Cog, name="Events"):
 
     @commands.Cog.listener()
     async def on_interaction(self, interaction: discord.Interaction) -> None:
-        """A click on a button an expedition of the mine / a story page no longer has is acknowledged (never raises)."""
-        from ..features import dungeon, story
+        """A click on a button an expedition of the mine / a story page / the Żniwiarz's fight no longer
+        has (or does not have yet) is acknowledged - or, the Żniwiarz's new layout, handed to it (never raises)."""
+        from ..features import dungeon, reaper, story
 
+        await reaper.answer_orphan(interaction)  # (first: a click it hands on must not wait for the others)
         await dungeon.answer_orphan(interaction)
         await story.answer_orphan(interaction)
 
@@ -638,6 +645,26 @@ class EventsCog(commands.Cog, name="Events"):
     @guards.owner_or_admin()
     async def spawn_shrine(self, ctx: commands.Context) -> None:
         await self._forced(ctx, EventType.SHRINE)
+
+    @commands.command(name="SpawnReaper", brief="Bring the Żniwiarz to a player (as after a sacrifice).")
+    @guards.owner_or_admin()
+    async def spawn_reaper(self, ctx: commands.Context, member: discord.Member | None = None) -> None:
+        """``!SpawnReaper [@gracz]``: the Żniwiarz comes for ``member`` (default: the author) on the boss channel.
+
+        The same path as a hit after a sacrifice (``features/reaper.py``; the
+        class of the pet is "" - an ordinary one): he waits for a free
+        channel, shows himself, and the player may fight him.  For trying it
+        out live; not in ``!pomoc`` (administrators only).
+        """
+        from ..features import reaper
+
+        player = member or ctx.author
+        started = reaper.start(self.bot.boss_scene().with_author(player), player, "", forced=True)
+        config, _problem = reaper.load_config()
+        text = (reaper.MSG_SPAWN_COMING.format(player_id=player.id, minutes=round(config.max_wait_seconds / 60))
+                if started else reaper.MSG_SPAWN_ALREADY)
+        log.info("!SpawnReaper by %s for %s: %s.", ctx.author, player, "on his way" if started else "one is there")
+        await io.send(ctx.channel, text, allowed_mentions=discord.AllowedMentions.none())
 
     @commands.command(name="SpawnEvent", brief="Spawn any event by name.")
     @guards.owner_or_admin()

@@ -185,6 +185,9 @@ _PASSIVE_EVENTS = (EventType.SHRINE, EventType.CHEST, EventType.MERCHANT, EventT
 #: and how often it looks (``GameState.wait_until_idle``).  It never waits for the mine.
 IDLE_TIMEOUT = 1800.0
 IDLE_POLL = 5.0
+#: How often (seconds) a boss whose stay is over looks again whether the activity playing on the
+#: channel (the Żniwiarz - the only one that may play while a boss stands there) is over.
+LEAVE_POLL = 2.0
 
 
 def somebody_was_first(rarity: int) -> str:
@@ -1183,6 +1186,11 @@ class BossCycle:
 
         The scheduled boss waits for ever (optionally: ``boss_visible_timeout``);
         a summoned one only until the scheduled boss is due.
+
+        A boss that leaves clears the channel - not while an activity plays
+        there (``state.activity_running``): the Żniwiarz may come while a boss
+        stands unclaimed (``features/reaper.py``), and the boss then leaves
+        when he is gone (:data:`LEAVE_POLL`).
         """
         bot = self.bot
         timeout = bot.settings.boss_visible_timeout
@@ -1193,6 +1201,8 @@ class BossCycle:
                 if remaining > 0:
                     # In slices, like the wait for the scheduled boss: a changed clock cannot strand us.
                     await bot.state.sleep_while_boss_phase(BossPhase.VISIBLE, min(remaining, 300.0))
+                elif bot.state.activity_running:
+                    await bot.state.sleep_while_boss_phase(BossPhase.VISIBLE, LEAVE_POLL)
                 elif bot.state.try_engage_boss():
                     await self._summoned_boss_leaves()
                 return
@@ -1200,6 +1210,8 @@ class BossCycle:
             await bot.state.wait_boss_phase(*(p for p in BossPhase if p is not BossPhase.VISIBLE))
             return
         if await bot.state.sleep_while_boss_phase(BossPhase.VISIBLE, timeout):
+            while bot.state.activity_running and bot.state.boss_phase is BossPhase.VISIBLE:
+                await bot.state.sleep_while_boss_phase(BossPhase.VISIBLE, LEAVE_POLL)
             if bot.state.boss_phase is BossPhase.VISIBLE and bot.state.try_engage_boss():
                 log.info("Nobody attacked the boss for %.0f s - it leaves.", timeout)
                 await io.send_patient(bot.boss_channel, MSG_BOSS_LEFT)

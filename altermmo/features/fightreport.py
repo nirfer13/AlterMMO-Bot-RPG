@@ -34,6 +34,11 @@ Rules:
 * nothing here can break message handling: :func:`on_message` is synchronous,
   never raises and does its waiting in a background task that
   ``fightlog.stop`` cancels at shutdown.
+
+The Żniwiarz's fight (2026-11-30, ``features/reaper.py``) is a fight of
+buttons: its answer speaks of layouts and clicks (``CLICKS_*``), lists for
+every round how soon the next layout followed the click (by Discord's clock),
+and otherwise keeps every rule above.
 """
 
 from __future__ import annotations
@@ -98,6 +103,7 @@ LABEL_GROUP = "drużynowa walka z bossem"
 LABEL_HUNT = "polowanie"
 LABEL_HUNT_PARTY = "polowanie w drużynie"
 LABEL_DUEL = "pojedynek"
+LABEL_REAPER = "walka ze Żniwiarzem"
 
 MSG_WHY = "**Dlaczego:** {verdict} Słowo „{word}”, limit **{limit}** - {detail}"
 MSG_WHY_UNKNOWN = ("**Dlaczego:** nie mam zapisu tury, która rozstrzygnęła tę walkę, więc nie potrafię "
@@ -181,6 +187,29 @@ MSG_USAGE = ("Użycie: **!walka gracz** (wzmianka, id albo nick) - ostatnia zapi
 MSG_NO_FIGHT = ("Nie mam zapisanej walki tego gracza (zapis jest trzymany przez 30 minut po walce i znika "
                 "przy restarcie bota).")
 
+#: The Żniwiarz's fight (``fightlog.KIND_REAPER``): rounds of buttons, not of words.
+RESULT_CLICKS_LOST = "przegrana w rundzie {number}"
+CLICKS_WHY_WRONG = ("**Dlaczego:** trzeba było kliknąć {target}, a kliknięty został {clicked} (po **{elapsed}**) - "
+                    "czas nie miał tu znaczenia.")
+CLICKS_WHY_LATE = ("**Dlaczego:** kliknięcie ({clicked}) przyszło po czasie: Discord przyjął je **{after}** po "
+                   "pokazaniu planszy, a limit wynosił **{limit}** (zaliczam kliknięcia do {tolerance} po limicie).")
+CLICKS_WHY_SILENT = "**Dlaczego:** w czasie rundy (limit **{limit}**) nie dotarło do mnie żadne kliknięcie."
+CLICKS_ROUNDS = "**Ostatnie rundy:**"
+CLICKS_LINE_CORRECT = "runda {number}: {target}, limit {limit} - {time}, dobrze"
+CLICKS_LINE_WRONG = "runda {number}: {target}, limit {limit} - {time}, kliknięte {clicked}"
+CLICKS_LINE_LATE = "runda {number}: {target}, limit {limit} - {time}, po czasie"
+CLICKS_LINE_SILENT = "runda {number}: {target}, limit {limit} - brak kliknięcia"
+CLICKS_LINE_RUNNING = "runda {number}: {target}, limit {limit} - w toku"
+CLICKS_LINE_DISRUPTED = "runda {number}: zakłócona - powtórzona, nie liczy się"
+CLICKS_LINE_NEXT = "; następna plansza po {time}"
+CLICKS_HOW = ("**Jak mierzę czas:** od chwili, gdy Discord pokazał planszę rundy, do chwili, gdy Discord przyjął "
+              "kliknięcie (oba znaczniki czasu nadaje Discord) - moje własne opóźnienie się do tego nie wlicza.")
+CLICKS_TURNAROUND = " Od kliknięcia do następnej planszy mijało w tej walce od {low} do {high} (według zegara Discorda)."
+CLICKS_BLIND = (" Nie widzę natomiast drogi między {device} a Discordem, w obie strony - jeśli tam coś się "
+                "opóźniło, ten czas wliczył się do kliknięcia.")
+CLICKS_BLIND_NOTHING = (" Nie widzę natomiast drogi między {device} a Discordem, w obie strony - jeśli kliknięcie "
+                        "tam utknęło, Discord go nie dostał.")
+
 LOG_COMPLAINT = ("Zgłoszenie laga może być zasadne: <@{player}> napisał o lagu po przegranej walce "
                  "({label}), a zapis walki pokazuje problemy po stronie bota: {troubles}. Szczegóły: "
                  "`!walka {player}` (zapis jest trzymany 30 minut).")
@@ -211,6 +240,8 @@ def label(fight: Fight) -> str:
         return LABEL_DUEL
     if fight.kind == fightlog.KIND_HUNT:
         return LABEL_HUNT_PARTY if fight.party else LABEL_HUNT
+    if fight.kind == fightlog.KIND_REAPER:
+        return LABEL_REAPER
     return LABEL_BOSS
 
 
@@ -366,7 +397,67 @@ def _rounds(fight: Fight) -> str:
     shown = fight.rounds[-LIST_ROUNDS:]
     if not shown:
         return ""
+    if fight.kind == fightlog.KIND_REAPER:
+        return CLICKS_ROUNDS + "\n```\n" + "\n".join(_click_line(entry) for entry in shown) + "\n```"
     return MSG_ROUNDS + "\n```\n" + "\n".join(_line(fight, entry) for entry in shown) + "\n```"
+
+
+# -- the Żniwiarz's rounds of buttons ----------------------------------------------------------
+
+def _target(entry: Round) -> str:
+    return entry.click.target if entry.click is not None else _in_code(entry.word)
+
+
+def _click_line(entry: Round) -> str:
+    """One round of buttons in the list: the target, the limit, the reaction - and how soon the next layout came."""
+    values = {"number": entry.number, "target": _target(entry), "limit": _s(entry.limit)}
+    if entry.outcome is Outcome.DISRUPTED:
+        return CLICKS_LINE_DISRUPTED.format(number=entry.number)
+    if entry.outcome is Outcome.CORRECT:
+        line = CLICKS_LINE_CORRECT.format(time=_s(entry.elapsed), **values)
+    elif entry.outcome in (Outcome.WRONG_WORD, Outcome.WRONG_PLAYER):
+        line = CLICKS_LINE_WRONG.format(time=_s(entry.elapsed), clicked=_in_code(entry.typed or "?"), **values)
+    elif entry.outcome is Outcome.TIMEOUT:
+        line = (CLICKS_LINE_LATE.format(time=_s(entry.late.after), **values) if entry.late is not None
+                else CLICKS_LINE_SILENT.format(**values))
+    else:
+        return CLICKS_LINE_RUNNING.format(**values)
+    if entry.click is not None and entry.click.next_after is not None:
+        line += CLICKS_LINE_NEXT.format(time=_s(entry.click.next_after))
+    if entry.saved == fightlog.SAVED_BY_DUST:
+        line += NOTE_SAVED_BY_DUST
+    return line
+
+
+def _why_clicks(entry: Round | None) -> str:
+    if entry is None:
+        return MSG_WHY_UNKNOWN
+    if entry.outcome in (Outcome.WRONG_WORD, Outcome.WRONG_PLAYER):
+        return CLICKS_WHY_WRONG.format(target=_target(entry), clicked=_plain(entry.typed or "?"),
+                                       elapsed=_s(entry.elapsed))
+    if entry.late is not None:
+        return CLICKS_WHY_LATE.format(clicked=_plain(entry.late.text), after=_s(entry.late.after),
+                                      limit=_s(entry.limit), tolerance=_s(challenge.TOLERANCE))
+    return CLICKS_WHY_SILENT.format(limit=_s(entry.limit))
+
+
+def _how_clicks(fight: Fight, viewer_id: int | None, *, admin: bool) -> str:
+    """How a click is timed, how soon the layouts followed the clicks, the bot's side, what it cannot see."""
+    entry = fight.decisive
+    text = CLICKS_HOW
+    turnarounds = [item.click.next_after for item in fight.rounds
+                   if item.click is not None and item.click.next_after is not None]
+    if turnarounds:
+        text += CLICKS_TURNAROUND.format(low=_s(min(turnarounds)), high=_s(max(turnarounds)))
+    found = troubles(fight)
+    if found:
+        text += (MSG_TROUBLE_ADMIN if admin else MSG_TROUBLE).format(troubles="; ".join(found))
+    elif entry is not None:
+        text += MSG_STEADY.format(ping=round(entry.latency * 1000))
+    if entry is not None and entry.outcome is Outcome.TIMEOUT:
+        device = _voice(entry, viewer_id).device
+        text += (CLICKS_BLIND if entry.late is not None else CLICKS_BLIND_NOTHING).format(device=device)
+    return text
 
 
 def _how(fight: Fight, viewer_id: int | None, *, admin: bool) -> str:
@@ -426,7 +517,12 @@ def explain(fight: Fight, viewer_id: int | None = None, *, subject_id: int | Non
     everybody is named.  Always within :data:`MESSAGE_LIMIT`.
     """
     admin = viewer_id is None
-    result = _result(fight, viewer_id, subject_id)
+    clicks = fight.kind == fightlog.KIND_REAPER  # (buttons, not words: its own wording)
+    if clicks and fight.end is End.LOST:
+        result = (RESULT_CLICKS_LOST.format(number=fight.decisive.number) if fight.decisive is not None
+                  else RESULT_LOST_PLAIN)
+    else:
+        result = _result(fight, viewer_id, subject_id)
     if admin:
         head = MSG_HEAD_ADMIN.format(name=_plain(fight.name_of(subject_id)), label=label(fight),
                                      result=result, ago=_ago(fight))
@@ -435,12 +531,12 @@ def explain(fight: Fight, viewer_id: int | None = None, *, subject_id: int | Non
     lost = bool(fight.losers)
     parts = [head]
     if lost:
-        parts.append(_why(fight, viewer_id, subject_id))
+        parts.append(_why_clicks(fight.decisive) if clicks else _why(fight, viewer_id, subject_id))
     rounds = _rounds(fight)
     if rounds:
         parts.append(rounds)
     if lost:
-        parts.append(_how(fight, viewer_id, admin=admin))
+        parts.append(_how_clicks(fight, viewer_id, admin=admin) if clicks else _how(fight, viewer_id, admin=admin))
     elif fight.rounds:
         latencies = [entry.latency for entry in fight.rounds if entry.outcome is not Outcome.PET_ATTACK]
         parts.append(MSG_TECH.strip().format(low=round(min(latencies, default=0.0) * 1000),

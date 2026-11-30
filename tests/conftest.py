@@ -63,6 +63,8 @@ def _fast_rounds(monkeypatch):
 
     monkeypatch.setattr(waiting, "NOTICE_DELAY", 24 * 3600.0)
     waiting._notices.clear()
+    # Discord's clock of the fakes starts as the machine's (a test may have moved it).
+    fakes.reset_discord_clock()
     # The fight journal starts empty: no fight, no late-answer watch of an earlier test.
     fightlog.reset()
 
@@ -145,6 +147,22 @@ def aura_config(monkeypatch, tmp_path):
         return auras.load()
 
     return write
+
+
+@pytest.fixture(autouse=True)
+def _no_reaper(monkeypatch):
+    """No Żniwiarz comes after a sacrifice unless a test asks for him (features/reaper.py).
+
+    His roll (``reaper.roll``) would hit now and then (1 % of the ordinary
+    sacrifices, more for better pets) in the many tests that sacrifice a pet -
+    a background visit, extra messages on the channel.  Every test starts with
+    a roll that never hits and with no Reaper of an earlier test; a test of the
+    Reaper replaces the roll (or calls ``reaper.start``).
+    """
+    from altermmo.features import reaper
+
+    monkeypatch.setattr(reaper, "roll", lambda chance_percent: False)
+    reaper.reset()
 
 
 @pytest.fixture(autouse=True)
@@ -289,7 +307,9 @@ async def game(tmp_path):
         await bundle.cleanup()
         await bundle.bot.supervisor.stop_all()
         from altermmo.core import fightlog
+        from altermmo.features import reaper
 
+        await reaper.stop()  # (a Reaper still waiting or playing: his task belongs to this test's loop)
         await fightlog.stop()  # (as AlterBot.close does: watches and pending answers to "lag")
 
 

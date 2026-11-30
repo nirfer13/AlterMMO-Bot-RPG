@@ -597,11 +597,13 @@ class ClickView(GameView):
             clicks.append(self.clicks.get_nowait())
         return clicks
 
-    async def close(self, *, keep_buttons: bool = False, **kwargs: Any) -> None:
+    async def close(self, *, keep_buttons: bool = False, keep_message: bool = False, **kwargs: Any) -> None:
         """Stop listening and take the buttons off the message (idempotent, never raises).
 
         ``keep_buttons=True`` leaves them visible but disabled; ``content=`` /
-        ``embed=`` change the message in the same edit.
+        ``embed=`` change the message in the same edit.  ``keep_message=True``
+        does not touch the message at all: the flow has shown its last state
+        itself (e.g. through the click's own ``edit_message``).
         """
         if self.closed:
             return
@@ -610,6 +612,8 @@ class ClickView(GameView):
         if self.message is None:
             return
         _go_dead(self.message.id)
+        if keep_message:
+            return
         if keep_buttons:
             for button in self._buttons.values():
                 button.disabled = True

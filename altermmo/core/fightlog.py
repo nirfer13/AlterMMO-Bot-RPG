@@ -49,6 +49,11 @@ The fights call :func:`begin` / :func:`lost` / :func:`won` / :func:`draw` /
 :func:`altermmo.core.challenge.ask` through :func:`open_round`; the shared
 round helpers call :func:`interrupted`.  What players are told about a fight
 is in :mod:`altermmo.features.fightreport`.
+
+The Żniwiarz (``features/reaper.py``, 2026-11-30) is fought with buttons, not
+words: :data:`KIND_REAPER`, its rounds recorded through :func:`open_click_round`
+with their times in :class:`ClickTimes` - among them, per click, the time from
+the click to the next layout by Discord's clock (the owner asked how fast that is).
 """
 
 from __future__ import annotations
@@ -94,7 +99,9 @@ ARCHIVE_KEEP_DAYS = 60
 #: The archive file of one UTC day: ``fights-2026-11-26.jsonl``.
 ARCHIVE_PREFIX, ARCHIVE_SUFFIX = "fights-", ".jsonl"
 #: Version of the archive's records (a reader can tell old lines from new ones).
-ARCHIVE_VERSION = 1
+#: 2 (2026-11-30): every round has ``"click"`` - the times of a button round (the Żniwiarz),
+#: null for a typed one; nothing else changed.
+ARCHIVE_VERSION = 2
 #: Discord's epoch (2015-01-01 UTC) in milliseconds: a snowflake holds the ms since then.
 DISCORD_EPOCH_MS = 1_420_070_400_000
 #: A nonce whose time is further than this from Discord's timestamp is not a time (seconds).
@@ -106,6 +113,9 @@ KIND_GROUP = "group"
 KIND_DUEL = "duel"
 KIND_HUNT = "hunt"
 KIND_TOWER = "tower"
+#: The Żniwiarz's button rounds (``features/reaper.py``): a round is a click, not a word -
+#: :func:`open_click_round` records it (its times in :class:`ClickTimes`).
+KIND_REAPER = "reaper"
 
 #: Who saved a failed round (:attr:`Round.saved`).
 SAVED_BY_PET = "pet"
@@ -224,6 +234,38 @@ class Late:
 
 
 @dataclass
+class ClickTimes:
+    """The times of a button round (the Żniwiarz, ``features/reaper.py``), by Discord's clock where it says so.
+
+    The owner's question (2026-11-30): how fast does a click reach the bot and
+    the answer reach the players?  :attr:`next_after` is that number for every
+    click that was answered with the next layout: Discord's stamp of the new
+    layout minus Discord's stamp of the click - the way to the bot, the bot's
+    handling and the way back, free of the bot's clock offset.
+    """
+
+    #: The emoji the player had to click and how many buttons the layout had.
+    target: str
+    buttons: int = 0
+    #: Discord's stamp of the layout (the edit that showed it), or an estimate (:attr:`shown_by`).
+    shown_at: datetime | None = None
+    #: How :attr:`shown_at` was learnt: "edit" (``message.edit``), "response" (the click's own
+    #: ``edit_message``), "estimate" (Discord gave no usable stamp: the last one plus the time since).
+    shown_by: str = ""
+    #: Discord's stamp of the click that decided the round (``interaction.created_at``).
+    clicked_at: datetime | None = None
+    #: The bot's clock when that click was handled (only for the log: it carries the clock's offset).
+    received_at: datetime | None = None
+    #: The emoji that was clicked.
+    clicked: str | None = None
+    #: Seconds from :attr:`clicked_at` to Discord's stamp of what the click made the player see next.
+    next_after: float | None = None
+    next_by: str = ""
+    #: Clicks acknowledged without counting: other players', on the layout before, too fast to be real.
+    ignored: int = 0
+
+
+@dataclass
 class Round:
     number: int
     asked_id: int | None
@@ -268,6 +310,8 @@ class Round:
     prompt_lag: float | None = None
     #: The arrival of the answer given in time (the late one is in :attr:`late`).
     arrival: Arrival | None = None
+    #: A button round (:data:`KIND_REAPER`): its times; None for a typed round.
+    click: ClickTimes | None = None
 
     @property
     def over(self) -> float | None:
@@ -706,6 +750,149 @@ def open_round(channel_id: int, *, turn: int | None, asked: Any, word: str | Non
     return RoundEntry(fight, entry, int(channel_id), tuple(int(player) for player in players or ()))
 
 
+# -- one button round (the Żniwiarz) ---------------------------------------------------------
+
+class _NoClick:
+    """What :func:`open_click_round` returns when nothing is recorded: every call does nothing."""
+
+    def shown(self, message_id: Any, at: datetime | None, *, how: str, latency: float = 0.0, grace: float = 0.0,
+              send_time: float = 0.0) -> None:
+        pass
+
+    def ignored(self) -> None:
+        pass
+
+    def clicked(self, player: Any, emoji: str, *, correct: bool, clicked_at: datetime | None, reaction: float,
+                received_at: datetime | None = None, net: Any = None, since: float | None = None) -> None:
+        pass
+
+    def late(self, player: Any, emoji: str, *, clicked_at: datetime | None, reaction: float,
+             received_at: datetime | None = None) -> None:
+        pass
+
+    def timed_out(self, *, stall: float = 0.0) -> None:
+        pass
+
+    def disrupted(self, *, gateway: bool = False, stall: float = 0.0) -> None:
+        pass
+
+    def next_shown(self, at: datetime | None, *, how: str) -> None:
+        pass
+
+
+NO_CLICK = _NoClick()
+
+
+class ClickRound(_NoClick):
+    """The button round being played; ``features/reaper.py`` tells it what happens (never raises, never waits).
+
+    The round's :class:`Round` uses the fields of a typed round where they
+    mean the same: ``word`` is the name of what is to be clicked, ``elapsed``
+    the reaction (Discord's stamp of the click minus Discord's stamp of the
+    layout), ``typed`` the emoji clicked, ``prompt_at`` the layout's stamp.
+    A wrong emoji is :attr:`Outcome.WRONG_WORD`; another player's click
+    never decides a round (it is acknowledged and counted in
+    :attr:`ClickTimes.ignored`).  No late-answer watch: a click after the
+    time is known only when it came while the round still listened
+    (:meth:`late`).
+    """
+
+    def __init__(self, fight: Fight, entry: Round) -> None:
+        self.fight = fight
+        self.entry = entry
+
+    @property
+    def times(self) -> ClickTimes:
+        assert self.entry.click is not None
+        return self.entry.click
+
+    @_never_raises()
+    def shown(self, message_id: Any, at: datetime | None, *, how: str, latency: float = 0.0, grace: float = 0.0,
+              send_time: float = 0.0) -> None:
+        """The layout is on Discord (``at``: its stamp; ``how`` it was learnt - see :attr:`ClickTimes.shown_by`)."""
+        entry = self.entry
+        entry.prompt_id = int(message_id or 0)
+        entry.prompt_at = at
+        entry.latency, entry.grace, entry.send_time = float(latency), float(grace), float(send_time)
+        if isinstance(at, datetime):
+            entry.prompt_lag = (datetime.now(timezone.utc) - at).total_seconds()
+        self.times.shown_at, self.times.shown_by = at, how
+
+    @_never_raises()
+    def ignored(self) -> None:
+        self.times.ignored += 1
+
+    def _click(self, player: Any, emoji: str, clicked_at: datetime | None, received_at: datetime | None) -> None:
+        entry = self.entry
+        entry.typed = clip(emoji)
+        entry.typed_by_id, entry.typed_by_name = _ident(player)
+        times = self.times
+        times.clicked, times.clicked_at = clip(emoji), clicked_at
+        times.received_at = received_at or datetime.now(timezone.utc)
+
+    @_never_raises()
+    def clicked(self, player: Any, emoji: str, *, correct: bool, clicked_at: datetime | None, reaction: float,
+                received_at: datetime | None = None, net: Any = None, since: float | None = None) -> None:
+        """A click made in time decided the round (the right emoji or not)."""
+        entry = self.entry
+        self._click(player, emoji, clicked_at, received_at)
+        entry.elapsed = float(reaction)
+        entry.disturbed = bool(net is not None and since is not None and net.disrupted_since(since))
+        if entry.asked_id is not None and entry.typed_by_id != entry.asked_id:
+            entry.outcome = Outcome.WRONG_PLAYER
+        else:
+            entry.outcome = Outcome.CORRECT if correct else Outcome.WRONG_WORD
+
+    @_never_raises()
+    def late(self, player: Any, emoji: str, *, clicked_at: datetime | None, reaction: float,
+             received_at: datetime | None = None) -> None:
+        """A click came while the round still listened, but it was made after the limit: a timeout."""
+        entry = self.entry
+        self._click(player, emoji, clicked_at, received_at)
+        entry.outcome = Outcome.TIMEOUT
+        entry.elapsed = None
+        entry.late = Late(after=float(reaction), text=clip(emoji), in_grace=True)
+        entry.late_state = LateState.FOUND
+        log.info("%s", late_line(self.fight, entry))
+
+    @_never_raises()
+    def timed_out(self, *, stall: float = 0.0) -> None:
+        entry = self.entry
+        entry.outcome = Outcome.TIMEOUT
+        entry.elapsed = None
+        entry.stall = max(float(stall), 0.0)
+
+    @_never_raises()
+    def disrupted(self, *, gateway: bool = False, stall: float = 0.0) -> None:
+        """The round does not count: the layout could not be shown, the connection dropped, the loop stalled."""
+        entry = self.entry
+        entry.outcome = Outcome.DISRUPTED
+        entry.disturbed = bool(gateway)
+        entry.stall = max(float(stall), 0.0)
+
+    @_never_raises()
+    def next_shown(self, at: datetime | None, *, how: str) -> None:
+        """What the deciding click made the player see next is on Discord (``at``: its stamp)."""
+        times = self.times
+        if at is not None and times.clicked_at is not None:
+            times.next_after = (at - times.clicked_at).total_seconds()
+            times.next_by = how
+
+
+@_never_raises(NO_CLICK)
+def open_click_round(channel: Any, *, turn: int, asked: Any, word: str, target: str, limit: float,
+                     buttons: int) -> _NoClick:
+    """Start recording a button round of the fight open on ``channel`` (:data:`NO_CLICK` without one)."""
+    fight = _open.get(int(getattr(channel, "id", channel)))
+    if fight is None:
+        return NO_CLICK
+    asked_id, asked_name = _ident(asked) if asked is not None else (None, "")
+    entry = Round(number=int(turn), asked_id=asked_id, asked_name=asked_name, word=str(word), prompt=clip(target),
+                  limit=float(limit), click=ClickTimes(target=str(target), buttons=int(buttons)))
+    _append(fight, entry)
+    return ClickRound(fight, entry)
+
+
 # -- the answer after the time is up --------------------------------------------------------
 
 def _start_watch(fight: Fight, entry: Round, channel_id: int, players: tuple[int, ...],
@@ -843,6 +1030,8 @@ def kind_text(fight: Fight) -> str:
         return "group boss"
     if fight.kind == KIND_DUEL:
         return "duel"
+    if fight.kind == KIND_REAPER:  # (the detail is the class of the sacrificed pet: M / U / S)
+        return f"reaper (pet class {fight.detail})" if fight.detail else "reaper"
     return f"{fight.kind} (rarity {fight.detail})" if fight.detail is not None else fight.kind
 
 
@@ -857,9 +1046,14 @@ def _round_text(fight: Fight, entry: Round) -> str:
 
 def _late_text(entry: Round) -> str:
     late = entry.late
+    if late is not None and entry.click is not None:
+        return (f"click {late.after:.2f} s after the layout, {late.after - entry.limit:.2f} s "
+                f"over the limit: {late.text!r}")
     if late is not None:
         return (f"first message {late.after:.2f} s after the prompt, {late.after - entry.limit:.2f} s "
                 f"over the limit: {late.text!r}")
+    if entry.click is not None:
+        return "no click in time"
     if entry.late_state is LateState.WATCHING:
         return f"no answer in time (listening {LATE_WATCH:.0f} s more for a late one)"
     dropped = " (the connection DROPPED while listening)" if entry.watch_disturbed else ""
@@ -980,6 +1174,11 @@ def summary_line(fight: Fight) -> str:
     deliveries = [arrival.delivery for _, arrival in answered if arrival.delivery is not None]
     if deliveries:
         text += f", Discord->bot at most {max(deliveries):.2f} s"
+    turnarounds = sorted(entry.click.next_after for entry in fight.rounds
+                         if entry.click is not None and entry.click.next_after is not None)
+    if turnarounds:
+        text += (f", click->next layout (Discord's clock) median {turnarounds[len(turnarounds) // 2]:.2f} s, "
+                 f"at most {turnarounds[-1]:.2f} s")
     return text
 
 
@@ -1044,6 +1243,15 @@ def arrival_record(arrival: Arrival | None) -> dict[str, Any] | None:
             "delivery": _seconds(arrival.delivery)}
 
 
+def click_record(times: ClickTimes | None) -> dict[str, Any] | None:
+    if times is None:
+        return None
+    return {"target": times.target, "buttons": times.buttons, "shown_at": _iso(times.shown_at),
+            "shown_by": times.shown_by, "clicked_at": _iso(times.clicked_at), "received_at": _iso(times.received_at),
+            "clicked": times.clicked, "next_after": _seconds(times.next_after), "next_by": times.next_by,
+            "ignored": times.ignored}
+
+
 def round_record(entry: Round) -> dict[str, Any]:
     late = entry.late
     return {
@@ -1063,6 +1271,7 @@ def round_record(entry: Round) -> dict[str, Any]:
             "in_grace": late.in_grace, "arrival": arrival_record(late.arrival)},
         "late_state": entry.late_state.value, "watched": _seconds(entry.watched),
         "watch_disturbed": entry.watch_disturbed,
+        "click": click_record(entry.click),
     }
 
 

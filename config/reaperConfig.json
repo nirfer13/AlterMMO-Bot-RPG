@@ -1,0 +1,14 @@
+{
+    "_opis": "Zniwiarz (features/reaper.py): moze przyjsc po kazdym poswieceniu towarzysza (!porzucam, przycisk Porzuc, jajo poswiecone w kopalni). 'chance_percent' = szansa w procentach wedlug klasy poswieconego towarzysza (zwykly, shiny, ultra_shiny, mityczny; jajo liczy sie wedlug swojej klasy). 'accept_seconds' = ile sekund gracz ma na klikniecie 'Stan do walki'. 'max_wait_seconds' = jak dlugo Zniwiarz czeka na wolny kanal (np. trwa polowanie albo kopalnia); potem nie przychodzi wcale. 'rounds' = rundy walki po kolei: 'buttons' = ile przyciskow (najwyzej 25), 'seconds' = czas na klikniecie, 'skull_decoys' = czy wsrod przyciskow sa tez pozostale czaszki/kosci (trzeba czytac, co kliknac). 'loot' = zwykly drop po wygranej: 'rarity' (0 zwykly, 1 rzadki, 2 epicki) i premia 'boost_min'..'boost_max' procent. Plik jest czytany przy kazdym poswieceniu i przy kazdym przyjsciu Zniwiarza - restart bota nie jest potrzebny.",
+    "chance_percent": {"zwykly": 1, "shiny": 2, "ultra_shiny": 4, "mityczny": 10},
+    "accept_seconds": 60,
+    "max_wait_seconds": 900,
+    "rounds": [
+        {"buttons": 15, "seconds": 7, "skull_decoys": false},
+        {"buttons": 20, "seconds": 6, "skull_decoys": false},
+        {"buttons": 25, "seconds": 6, "skull_decoys": true},
+        {"buttons": 25, "seconds": 5, "skull_decoys": true},
+        {"buttons": 25, "seconds": 5, "skull_decoys": true}
+    ],
+    "loot": {"rarity": 2, "boost_min": 20, "boost_max": 55}
+}

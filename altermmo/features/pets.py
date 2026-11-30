@@ -3193,6 +3193,7 @@ async def discard_pet(scene: "Scene", *, expected_pet: int | None = None) -> boo
     player = scene.author
     player_id = _pid(player)
     kept: int | None = None
+    tier = ""
     with _confirmation_slot(player_id) as free:
         if not free:
             await scene.send(MSG_ALREADY_WAITING)
@@ -3231,7 +3232,7 @@ async def discard_pet(scene: "Scene", *, expected_pet: int | None = None) -> boo
                     away = await _away_check(bot, con, pet_id)
                 if pet_id > 0 and not other and away is None:
                     # NotSaved (and PetAway, which the check above rules out): everything is rolled back
-                    kept = await _sacrifice_in(con, player_id, pet_id, keeps, ready=ready)
+                    kept, tier = await _sacrifice_in(con, player_id, pet_id, keeps, ready=ready)
                     await con.execute("UPDATE PETOWNER SET PET_ID = 0 WHERE PLAYER_ID = $1", player_id)
         except album.NotSaved as exc:
             log.error("Player %s: pet %s not sacrificed, the album could not be written (%s).",
@@ -3252,18 +3253,32 @@ async def discard_pet(scene: "Scene", *, expected_pet: int | None = None) -> boo
             log.info("Player %s: discard of pet %s refused, it went on a mission.", player_id, pet_id)
             await scene.send(_away_message(player_id, away[1].name, away[1].until))
             return False
-        log.info("Player %s discarded pet %s%s.", player_id, pet_id,
+        log.info("Player %s discarded pet %s%s%s.", player_id, pet_id, f" (class {tier})" if tier else "",
                  "" if kept is None else f" (kept in the album as entry {kept})")
-        await _sacrificed(scene, player, kept, answer=answer)
+        await _sacrificed(scene, player, kept, answer=answer, tier=tier)
     return True
 
 
-async def _sacrifice_in(con: Any, player_id: int, pet_id: int, keeps: bool, *, ready: bool = False) -> int | None:
+class Sacrificed(NamedTuple):
+    """What :func:`_sacrifice_in` did."""
+
+    #: The album's new ``ENTRY_ID`` (a supporter's pet), None: nothing was kept.
+    kept: int | None
+    #: The class of the row that was really deleted (``petcards.tier_of``: "M" / "U" / "S"; ""
+    #: for an ordinary pet and for a row that was not there) - the Żniwiarz's chance
+    #: (``features/reaper.py``) depends on it.
+    tier: str = ""
+
+
+async def _sacrifice_in(con: Any, player_id: int, pet_id: int, keeps: bool, *, ready: bool = False) -> Sacrificed:
     """The sacrifice of one pet inside the caller's transaction: its row leaves ``PETS``.
 
     ``keeps`` (the owner supports at this moment): the row goes into his album
-    first (``album.keep``) and the new ``ENTRY_ID`` is returned; otherwise None
-    - the pet is gone, as it always was.  ``album.NotSaved`` passes through:
+    first (``album.keep``) and the new ``ENTRY_ID`` is ``kept``; otherwise None
+    - the pet is gone, as it always was.  ``tier``: the class of the row the
+    ``DELETE`` really removed (read by the same statement, ``RETURNING``: no
+    extra round trip, and never the class of a pet that was looked at before
+    the question).  ``album.NotSaved`` passes through:
     the caller's transaction is rolled back and nothing was sacrificed.  The
     caller empties the place the pet stood on (``PETOWNER``) in the same
     transaction.  One path for every sacrifice of the game: ``!porzucam``
@@ -3279,11 +3294,12 @@ async def _sacrifice_in(con: Any, player_id: int, pet_id: int, keeps: bool, *, r
         raise PetAway(pet_id)
     pet = await _pet(con, pet_id, lock=True) if keeps else None
     kept = await album.keep(con, player_id, pet) if pet is not None else None
-    await con.execute("DELETE FROM PETS WHERE PET_ID = $1", pet_id)
-    return kept
+    gone = await con.fetchrow("DELETE FROM PETS WHERE PET_ID = $1 RETURNING SHINY, ULTRA_SHINY, MYTHIC", pet_id)
+    return Sacrificed(kept, petcards.tier_of(gone) if gone is not None else "")
 
 
-async def _sacrificed(scene: "Scene", player: Any, kept: int | None, *, answer: ui.Confirmation | None = None) -> None:
+async def _sacrificed(scene: "Scene", player: Any, kept: int | None, *, answer: ui.Confirmation | None = None,
+                      tier: str = "") -> None:
     """What follows every committed sacrifice: the random boss modifier, then the album's word.
 
     ``answer``: the confirmation of ``!porzucam`` (gets the legacy "seen"
@@ -3291,16 +3307,26 @@ async def _sacrificed(scene: "Scene", player: Any, kept: int | None, *, answer: 
     whatever the modifier step does - so the player is told and "Pełny album"
     is checked even when that step fails (its error, e.g. Discord down, still
     goes on to the caller).
+
+    Last, also when the modifier step failed (the sacrifice is committed): the
+    Żniwiarz may come for the pet's soul (``features/reaper.py``, owner
+    2026-11-30) - ``tier`` is the class of the sacrificed pet.  That only
+    rolls and, on a hit, starts the Reaper in the background: it never raises
+    and never makes this wait (``discard_pet`` holds the player's question
+    slot, the mine its expedition's lock).
     """
-    from . import album
+    from . import album, reaper
 
     try:
         await modifiers.random_modifiers(scene, True, True)
         if answer is not None:
             await _thank(answer, "<:MonkaS:882181709100097587>")
     finally:
-        if kept is not None:
-            await album.saved(scene, player, kept)  # the answer and the album's achievement; never raises
+        try:
+            if kept is not None:
+                await album.saved(scene, player, kept)  # the answer and the album's achievement; never raises
+        finally:
+            reaper.after_sacrifice(scene, player, tier)  # never raises, never waits
 
 
 async def name_pet(scene: "Scene", name: str, *, expected_pet: int | None = None) -> bool:
@@ -3890,6 +3916,9 @@ class EggPlaced(NamedTuple):
     kept: int | None = None
     #: ``PET_ID`` of the pet that was sacrificed for the egg (``EGG_SWAPPED``).
     gone: int = 0
+    #: The class of what was sacrificed ("M" / "U" / "S" / "": ``Sacrificed.tier``; for a
+    #: non-supporter's egg, which never had a ``PETS`` row, the egg's own class).
+    tier: str = ""
 
     @property
     def done(self) -> bool:
@@ -3958,7 +3987,7 @@ async def place_egg(scene: "Scene", player: Any, egg: dict[str, Any], where: str
                             album=False, kept=status != EGG_SACRIFICED)
     if status in (EGG_SWAPPED, EGG_SACRIFICED) and member is not None:
         try:
-            await _sacrificed(scene.with_author(member), member, result.kept)
+            await _sacrificed(scene.with_author(member), member, result.kept, tier=result.tier)
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001 - committed: the caller must hear what happened to the egg
@@ -3984,13 +4013,16 @@ async def place_egg_in(con: Any, player_id: int, egg: dict[str, Any], where: str
     Runs no hooks (:func:`after_new_egg` does, after the commit);
     ``album.NotSaved`` passes through.
     """
-    kept, gone = None, 0
+    kept, gone, tier = None, 0, ""
     owner = await _owner(con, player_id, _owner_columns(upgrades, big), lock=True)
     if where == EGG_SACRIFICE:
         pet_id = 0
         if keeps:  # the album keeps a PETS row: the egg is one for the length of this transaction
             pet_id = await _insert_egg(con, egg)
-            kept = await _sacrifice_in(con, player_id, pet_id, True)
+            kept, tier = await _sacrifice_in(con, player_id, pet_id, True)
+        else:  # (no PETS row ever: the egg's own class)
+            tier = petcards.tier_of({"mythic": egg.get("MYTHIC"), "ultra_shiny": egg.get("ULTRA_SHINY"),
+                                     "shiny": egg.get("SHINY")})
         status, number = EGG_SACRIFICED, 0
     else:
         active = _int(owner["pet_id"]) if owner is not None else 0
@@ -4016,7 +4048,7 @@ async def place_egg_in(con: Any, player_id: int, egg: dict[str, Any], where: str
                 log.info("Egg of player %s: pet %s is on a mission, not sacrificed for it.", player_id, wanted)
                 return EggPlaced(EGG_CHANGED)
             status, gone = EGG_SWAPPED, wanted
-            kept = await _sacrifice_in(con, player_id, wanted, keeps, ready=ready)  # NotSaved: nothing happened
+            kept, tier = await _sacrifice_in(con, player_id, wanted, keeps, ready=ready)  # NotSaved: nothing happened
         else:
             return EggPlaced(EGG_NO_ROOM if where == EGG_ANYWHERE else EGG_CHANGED)
         pet_id = await _insert_egg(con, egg)
@@ -4026,7 +4058,7 @@ async def place_egg_in(con: Any, player_id: int, egg: dict[str, Any], where: str
     log.info("Egg of player %s: %s (pet %s, place %s%s%s).", player_id, status, pet_id or "-", number or "-",
              f", pet {gone} sacrificed for it" if gone else "",
              "" if kept is None else f", kept in the album as entry {kept}")
-    return EggPlaced(status, 0 if status == EGG_SACRIFICED else pet_id, number, kept, gone)
+    return EggPlaced(status, 0 if status == EGG_SACRIFICED else pet_id, number, kept, gone, tier)
 
 
 # -- panels (buttons under a shown pet and under the stable) ---------------------------
