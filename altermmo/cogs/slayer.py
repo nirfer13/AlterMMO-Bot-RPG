@@ -3,6 +3,11 @@
 Cosmetic commands of the weekly ranking winner; they work on every channel of
 the server.  Each one has a 30 minute per-user cooldown (the "Poczekaj na
 odnowienie komendy!" answer comes from the bot's central error handler).
+
+``!kolor`` takes a hex (``ff0000``) or - owner, 2026-11-30 - a colour's name in
+Polish (any form, with or without Polish letters) or English, or ``losowy``;
+the bot confirms the change (``boss.change_color``).  A typo or an unknown name
+gets the list of names and costs no cooldown.
 """
 
 from __future__ import annotations
@@ -33,7 +38,10 @@ class SlayerCog(commands.Cog, name="Slayer"):
     @commands.command(name="kolor", brief="Boss slayer color change")
     @commands.cooldown(1, COOLDOWN_SECONDS, commands.BucketType.user)
     async def colour(self, ctx: commands.Context, hex_color: str | None = None) -> None:
-        """``!kolor ff0000`` - the boss slayer changes the colour of the role."""
+        """``!kolor czerwony`` / ``!kolor ff0000`` / ``!kolor losowy`` - the boss slayer changes the role's colour.
+
+        (Typed with a space - "jasny zielony" - only the first word counts: an unknown name, the hint.)
+        """
         scene = Scene.from_ctx(ctx)
         if not boss.is_boss_slayer(ctx.bot, ctx.author):
             await scene.send(boss.MSG_SLAYER_ONLY)

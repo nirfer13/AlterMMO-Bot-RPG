@@ -42,6 +42,7 @@ import logging
 import random
 import re
 import time
+import unicodedata
 from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
@@ -308,8 +309,14 @@ MSG_FLEX = ("Potężny <:GigaChad:970665721321381958> <@{user_id}> napina swe sp
             "Co za widok, robi wrażenie! <:pogu:882182966372106280>")
 MSG_FLEX_DENIED = "<:KEKW:936907435921252363> **Miernota** <:2Head:882184634572627978>"
 MSG_SLAYER_ONLY = "<:KEKW:936907435921252363> **Kpisz sobie, miernoto?** <:2Head:882184634572627978>"
-MSG_BAD_COLOUR = "Podaj kolor w formacie HEX, np. **!kolor ff0000** <:madge:882184635474386974>"
 MSG_COLOUR_FAILED = "Nie udało się zmienić koloru roli <:Sadge:936907659142111273>"
+#: ``!kolor`` told the role's new colour (an embed in that colour; ``{role_id}``, ``{name}``, ``{hex}``).
+MSG_COLOUR_CHANGED = "Ranga <@&{role_id}> ma teraz kolor **{name}** ({hex})."
+MSG_COLOUR_CHANGED_HEX = "Ranga <@&{role_id}> ma teraz kolor **{hex}**."
+MSG_COLOUR_DRAWN = "🎲 Los wybrał kolor **{name}** ({hex}) - ranga <@&{role_id}> już go nosi."
+#: Discord takes #000000 for "no colour of its own" - the role shows as an ordinary one.
+MSG_COLOUR_NONE = ("Ranga <@&{role_id}> nie ma teraz własnego koloru - dla Discorda #000000 to brak koloru. "
+                   "Czerń to **!kolor czarny**.")
 MSG_ICON_CHANGED = "Ikona została zmieniona Wielki Wojowniku. <:peepoglad:895774173887094874>"
 MSG_ICON_BAD_FORMAT = "<@{user_id}>, zły format ikony. Poprawny format to .png. <:madge:882184635474386974>"
 MSG_ICON_MISSING = "Dodaj ikonę w wiadomości z komendą - format .png <:madge:882184635474386974>"
@@ -330,6 +337,123 @@ ROLE_ICON_LIMIT = 256 * 1024
 _NEEDS_BOOSTS = 50101
 
 _HEX_COLOUR = re.compile(r"^(?:#|0x)?([0-9a-fA-F]{1,6})$")
+
+#: ``!kolor`` by name (owner, 2026-11-30: "może być hex, a może być po prostu kolor, takie typowe kolory typu
+#: czerwony, zielony i tak dalej"): the masculine form of each Polish name, in the order the hint lists them.
+#: The feminine and neuter forms (czerwona / czerwone) and the spelling without Polish letters work too, in
+#: any case (:func:`choose_colour`).  The values are my defaults, chosen to be readable on Discord's dark
+#: theme; Discord takes 0x000000 for "no colour", so czarny is 0x010101.
+COLOUR_NAMES: dict[str, int] = {
+    "czerwony": 0xE74C3C,
+    "zielony": 0x2ECC71,
+    "niebieski": 0x3498DB,
+    "żółty": 0xF1C40F,
+    "pomarańczowy": 0xE67E22,
+    "fioletowy": 0x9B59B6,
+    "różowy": 0xFF69B4,
+    "biały": 0xFFFFFF,
+    "czarny": 0x010101,
+    "szary": 0x95A5A6,
+    "złoty": 0xD4AF37,
+    "srebrny": 0xC0C0C0,
+    "brązowy": 0xA0522D,
+    "turkusowy": 0x1ABC9C,
+    "błękitny": 0x87CEEB,
+    "granatowy": 0x3B5BDB,
+    "bordowy": 0xA93246,
+    "limonkowy": 0xA3E635,
+    "cytrynowy": 0xFFF44F,
+    "purpurowy": 0xA020F0,
+    "karmazynowy": 0xDC143C,
+    "krwisty": 0xC0141C,
+    "malinowy": 0xE30B5C,
+    "amarantowy": 0xE52B50,
+    "koralowy": 0xFF7F50,
+    "łososiowy": 0xFA8072,
+    "miętowy": 0x98FF98,
+    "seledynowy": 0xACE1AF,
+    "szmaragdowy": 0x50C878,
+    "morski": 0x20B2AA,
+    "lazurowy": 0x007FFF,
+    "lawendowy": 0xB57EDC,
+    "śliwkowy": 0x9C4F96,
+    "beżowy": 0xD8C3A5,
+    "oliwkowy": 0x9E9D24,
+}
+#: A few English names - the Polish colour of the same name (the answer names it in Polish).
+ENGLISH_COLOUR_NAMES: dict[str, str] = {
+    "red": "czerwony", "green": "zielony", "blue": "niebieski", "yellow": "żółty", "orange": "pomarańczowy",
+    "violet": "fioletowy", "purple": "purpurowy", "pink": "różowy", "white": "biały", "black": "czarny",
+    "gray": "szary", "grey": "szary", "gold": "złoty", "golden": "złoty", "silver": "srebrny", "brown": "brązowy",
+    "turquoise": "turkusowy", "lightblue": "błękitny", "navy": "granatowy", "maroon": "bordowy",
+    "lime": "limonkowy", "lemon": "cytrynowy", "crimson": "karmazynowy", "raspberry": "malinowy",
+    "coral": "koralowy", "salmon": "łososiowy", "mint": "miętowy", "emerald": "szmaragdowy", "teal": "morski",
+    "azure": "lazurowy", "lavender": "lawendowy", "plum": "śliwkowy", "beige": "beżowy", "olive": "oliwkowy",
+}
+#: ``!kolor losowy`` (any form, or "random"): a colour of :data:`COLOUR_NAMES` drawn at random - not one of these
+#: dull ones (my default).
+RANDOM_COLOUR_WORDS: tuple[str, ...] = ("losowy", "losowa", "losowe", "random")
+NOT_DRAWN_COLOURS: tuple[str, ...] = ("czarny", "szary", "beżowy")
+MSG_BAD_COLOUR = ("Podaj kolor po polsku albo w formacie HEX, np. **!kolor czerwony** albo **!kolor ff0000**. "
+                  f"Znam kolory: {', '.join(COLOUR_NAMES)} - albo **!kolor losowy**. "
+                  "<:madge:882184635474386974>")
+
+
+def _colour_word(text: str) -> str:
+    """``text`` as a colour name is looked up: no case, no Polish letters, no spaces."""
+    text = unicodedata.normalize("NFKD", str(text).replace("ł", "l").replace("Ł", "L"))
+    return "".join(char for char in text.casefold() if char.isalnum())
+
+
+def _colour_forms(name: str) -> tuple[str, ...]:
+    """The masculine, feminine and neuter form of a Polish colour name (czerwony / czerwona / czerwone,
+    niebieski / niebieska / niebieskie)."""
+    stem = name[:-1]
+    return (name, stem + "a", stem + ("e" if name.endswith("y") else "ie"))
+
+
+#: Every accepted word (folded, :func:`_colour_word`) -> the Polish colour name it means.
+_COLOUR_WORDS: dict[str, str] = {
+    **{_colour_word(form): name for name in COLOUR_NAMES for form in _colour_forms(name)},
+    **{_colour_word(word): name for word, name in ENGLISH_COLOUR_NAMES.items()},
+}
+
+
+class ChosenColour(NamedTuple):
+    """What ``!kolor`` understood: the value, the Polish name ('' for a hex) and whether it was drawn."""
+
+    value: int
+    name: str = ""
+    drawn: bool = False
+
+
+def choose_colour(text: str | None) -> ChosenColour | None:
+    """The colour ``!kolor`` was given: a name (:data:`COLOUR_NAMES`, its forms, :data:`ENGLISH_COLOUR_NAMES`),
+    :data:`RANDOM_COLOUR_WORDS` or a hex (``ff0000``, ``#ff0000``, ``0xff0000``); None when it is none of them."""
+    given = str(text or "").strip()
+    word = _colour_word(given)
+    if word in {_colour_word(random_word) for random_word in RANDOM_COLOUR_WORDS}:
+        name = random.choice([name for name in COLOUR_NAMES if name not in NOT_DRAWN_COLOURS])
+        return ChosenColour(COLOUR_NAMES[name], name, drawn=True)
+    name = _COLOUR_WORDS.get(word) if word else None
+    if name is not None:
+        return ChosenColour(COLOUR_NAMES[name], name)
+    match = _HEX_COLOUR.match(given)
+    if match is None:
+        return None
+    return ChosenColour(int(match.group(1), 16))
+
+
+def colour_text(role_id: int, chosen: ChosenColour) -> str:
+    """The answer of a ``!kolor`` that worked."""
+    hex_value = f"#{chosen.value:06X}"
+    if chosen.drawn:
+        return MSG_COLOUR_DRAWN.format(role_id=role_id, name=chosen.name, hex=hex_value)
+    if chosen.name:
+        return MSG_COLOUR_CHANGED.format(role_id=role_id, name=chosen.name, hex=hex_value)
+    if chosen.value == 0:
+        return MSG_COLOUR_NONE.format(role_id=role_id)
+    return MSG_COLOUR_CHANGED_HEX.format(role_id=role_id, hex=hex_value)
 
 
 # -- small helpers -------------------------------------------------------------------
@@ -1956,10 +2080,17 @@ async def flex_gif(scene: "Scene") -> bool:
 
 
 async def change_color(scene: "Scene", hex_color: str | None) -> bool:
-    """Change the colour of the boss slayer role (``ff0000``, ``#ff0000``); True when changed."""
+    """Change the colour of the boss slayer role; True when changed.
+
+    A hex (``ff0000``, ``#ff0000``) or - owner, 2026-11-30 - a colour's name
+    (``czerwony`` / ``czerwona`` / ``czerwone``, ``red``) or ``losowy``
+    (:func:`choose_colour`).  Anything else gets the hint with the names.  A
+    change is confirmed with an embed in the new colour (before 2026-11-30 the
+    bot said nothing).
+    """
     bot = scene.bot
-    match = _HEX_COLOUR.match(str(hex_color or "").strip())
-    if match is None:
+    chosen = choose_colour(hex_color)
+    if chosen is None:
         await scene.send(MSG_BAD_COLOUR)
         return False
     role = bot.role(bot.ids.boss_slayer_role)
@@ -1967,7 +2098,7 @@ async def change_color(scene: "Scene", hex_color: str | None) -> bool:
         log.error("The boss slayer role does not exist on the server.")
         await scene.send(MSG_COLOUR_FAILED)
         return False
-    colour = discord.Colour(int(match.group(1), 16))
+    colour = discord.Colour(chosen.value)
     try:
         await io.retry(lambda: role.edit(colour=colour, reason="Zmiana przez użytkownika."),
                        what="role colour change")
@@ -1975,7 +2106,14 @@ async def change_color(scene: "Scene", hex_color: str | None) -> bool:
         log.warning("Could not change the boss slayer colour: %s: %s", type(exc).__name__, exc)
         await scene.send(MSG_COLOUR_FAILED)
         return False
-    log.info("Boss slayer colour changed to #%06x by %s.", colour.value, scene.author)
+    log.info("Boss slayer colour changed to #%06x (%s) by %s.", colour.value, chosen.name or "hex", scene.author)
+    try:
+        await scene.send(embed=discord.Embed(description=colour_text(role.id, chosen), colour=colour),
+                         allowed_mentions=discord.AllowedMentions.none())
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - the role has its colour; only the word about it is missing
+        log.warning("Could not confirm the new boss slayer colour: %s: %s", type(exc).__name__, exc)
     return True
 
 

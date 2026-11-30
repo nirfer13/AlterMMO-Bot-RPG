@@ -1788,9 +1788,12 @@ async def test_change_color(game):
     assert await boss.change_color(scene, "ff0000")
     assert role.edits[-1] == {"colour": discord.Colour(0xFF0000), "reason": "Zmiana przez użytkownika."}
     assert await boss.change_color(scene, "#00Ff00") and role.edits[-1]["colour"].value == 0x00FF00
-    assert game.channel.sent == []                          # silent on success, as before
+    # (Since 2026-11-30 a change is confirmed: an embed in the new colour, nobody pinged.)
+    answer = game.channel.messages[-1]
+    assert answer.embeds[0].description == f"Ranga <@&{role.id}> ma teraz kolor **#00FF00**."
+    assert answer.embeds[0].colour.value == 0x00FF00 and len(game.channel.sent) == 2
 
-    for bad in ("zielony", "", None, "ff00000", "12 34"):
+    for bad in ("zielonkawy", "", None, "ff00000", "12 34", "jasnoczerwony", "#zielony0"):
         assert not await boss.change_color(scene, bad)
         assert game.channel.messages[-1].content == boss.MSG_BAD_COLOUR
     assert len(role.edits) == 2
@@ -1801,6 +1804,108 @@ async def test_change_color(game):
     role.edit = forbidden
     assert not await boss.change_color(scene, "0000ff")
     assert game.channel.messages[-1].content == boss.MSG_COLOUR_FAILED
+    assert not await boss.change_color(scene, "czerwony")
+    assert game.channel.messages[-1].content == boss.MSG_COLOUR_FAILED
+
+
+@pytest.mark.parametrize("given, name, value", [
+    ("czerwony", "czerwony", 0xE74C3C), ("Czerwona", "czerwony", 0xE74C3C), ("CZERWONE", "czerwony", 0xE74C3C),
+    ("żółty", "żółty", 0xF1C40F), ("zolta", "żółty", 0xF1C40F), ("Żółte", "żółty", 0xF1C40F),
+    ("niebieski", "niebieski", 0x3498DB), ("niebieska", "niebieski", 0x3498DB), ("niebieskie", "niebieski", 0x3498DB),
+    ("morskie", "morski", 0x20B2AA), ("łososiowa", "łososiowy", 0xFA8072), ("lososiowy", "łososiowy", 0xFA8072),
+    ("śliwkowe", "śliwkowy", 0x9C4F96), ("bialy", "biały", 0xFFFFFF), ("red", "czerwony", 0xE74C3C),
+    ("Green", "zielony", 0x2ECC71), ("grey", "szary", 0x95A5A6), ("gray", "szary", 0x95A5A6),
+    # Discord takes 0x000000 for "no colour": black is a hair above it.
+    ("czarny", "czarny", 0x010101), ("black", "czarny", 0x010101),
+])
+async def test_kolor_takes_a_polish_or_english_colour_name(game, given, name, value):
+    bot = game.bot
+    slayer_member = game.add_member("Ala", roles=[bot.ids.boss_slayer_role])
+    role = bot.role(bot.ids.boss_slayer_role)
+    assert boss.choose_colour(given) == boss.ChosenColour(value, name)
+    assert await boss.change_color(game.scene(slayer_member), f" {given} ")
+    assert role.edits[-1] == {"colour": discord.Colour(value), "reason": "Zmiana przez użytkownika."}
+    [answer] = game.channel.sent
+    assert answer.embeds[0].description == f"Ranga <@&{role.id}> ma teraz kolor **{name}** (#{value:06X})."
+    assert answer.embeds[0].colour.value == value and answer.content in (None, "")
+
+
+def test_every_colour_name_and_form_is_its_own_and_readable_on_the_dark_theme():
+    forms = [form for name in boss.COLOUR_NAMES for form in boss._colour_forms(name)]
+    assert len(boss._COLOUR_WORDS) == len(forms) + len(boss.ENGLISH_COLOUR_NAMES)      # no word means two colours
+    assert set(boss.ENGLISH_COLOUR_NAMES.values()) <= set(boss.COLOUR_NAMES)
+    assert {"czerwony", "zielony", "niebieski", "żółty", "pomarańczowy", "fioletowy", "różowy", "biały",
+            "czarny", "szary", "złoty", "srebrny", "brązowy", "turkusowy", "błękitny", "granatowy", "bordowy",
+            "limonkowy", "purpurowy", "karmazynowy", "miętowy", "beżowy", "oliwkowy", "krwisty", "malinowy",
+            "lazurowy", "morski", "szmaragdowy", "łososiowy", "śliwkowy"} <= set(boss.COLOUR_NAMES)
+    assert all(0 < value <= 0xFFFFFF for value in boss.COLOUR_NAMES.values())
+    assert len(set(boss.COLOUR_NAMES.values())) == len(boss.COLOUR_NAMES)
+    # No name is a hex by accident (a name always wins, but it must not shadow a colour typed as a hex).
+    assert not any(re.fullmatch(r"[0-9a-f]{1,6}", boss._colour_word(word)) for word in boss._COLOUR_WORDS)
+    # Readable on Discord's dark theme (#313338): every colour but the black one is clearly lighter.
+    def luminance(value: int) -> float:
+        red, green, blue = ((value >> shift & 0xFF) / 255 for shift in (16, 8, 0))
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+    assert all(luminance(value) > 0.2 for name, value in boss.COLOUR_NAMES.items() if name != "czarny"), \
+        {name: round(luminance(value), 2) for name, value in boss.COLOUR_NAMES.items()}
+    # The hint lists every Polish name and says how to type a hex and how to draw one.
+    for name in boss.COLOUR_NAMES:
+        assert name in boss.MSG_BAD_COLOUR
+    assert "**!kolor ff0000**" in boss.MSG_BAD_COLOUR and "**!kolor losowy**" in boss.MSG_BAD_COLOUR
+    assert len(boss.MSG_BAD_COLOUR) <= 2000
+
+
+
+def test_the_help_shows_kolor_with_a_name_and_a_hex():
+    from altermmo.cogs import help as help_cog
+
+    [line] = [line for line in help_cog.HELP_TEXT.splitlines() if "!kolor" in line]
+    assert line == ("- !kolor kolor - Zmienia kolor rangi <@&983798433590673448>, np. !kolor czerwony albo "
+                    "00FFFF.")
+    assert boss.choose_colour("czerwony").name == "czerwony" and boss.choose_colour("00FFFF").value == 0x00FFFF
+
+async def test_kolor_losowy_draws_a_pleasant_colour(game, monkeypatch):
+    bot = game.bot
+    slayer_member = game.add_member("Ala", roles=[bot.ids.boss_slayer_role])
+    role = bot.role(bot.ids.boss_slayer_role)
+    offered = []
+
+    def choice(names):
+        offered.append(list(names))
+        return "turkusowy"
+
+    monkeypatch.setattr(boss.random, "choice", choice)
+    for word in ("losowy", "Losowa", "LOSOWE", "random"):
+        assert await boss.change_color(game.scene(slayer_member), word)
+        assert role.edits[-1]["colour"].value == 0x1ABC9C
+        assert game.channel.messages[-1].embeds[0].description == (
+            f"🎲 Los wybrał kolor **turkusowy** (#1ABC9C) - ranga <@&{role.id}> już go nosi.")
+    assert offered[0] == [name for name in boss.COLOUR_NAMES if name not in ("czarny", "szary", "beżowy")]
+
+
+async def test_kolor_000000_says_the_role_has_no_colour_now(game):
+    bot = game.bot
+    slayer_member = game.add_member("Ala", roles=[bot.ids.boss_slayer_role])
+    role = bot.role(bot.ids.boss_slayer_role)
+    assert await boss.change_color(game.scene(slayer_member), "000000")
+    assert role.edits[-1]["colour"].value == 0
+    assert game.channel.messages[-1].embeds[0].description == (
+        f"Ranga <@&{role.id}> nie ma teraz własnego koloru - dla Discorda #000000 to brak koloru. Czerń to "
+        "**!kolor czarny**.")
+
+
+async def test_a_confirmation_that_cannot_be_sent_keeps_the_change(game, monkeypatch):
+    bot = game.bot
+    slayer_member = game.add_member("Ala", roles=[bot.ids.boss_slayer_role])
+    role = bot.role(bot.ids.boss_slayer_role)
+
+    async def down(*args, **kwargs):
+        raise http_error(403)                                # (no right to post there any more)
+
+    monkeypatch.setattr(game.channel, "send", down)
+    assert await boss.change_color(game.scene(slayer_member), "zielony") is True
+    assert role.edits[-1]["colour"].value == 0x2ECC71
 
 
 async def test_change_icon(game):
@@ -1970,15 +2075,18 @@ async def test_slayer_commands(game, monkeypatch, tmp_path):
     ctx, resets = make_ctx(game, champion)
     await cog.colour.callback(cog, ctx, "ff0000")
     assert role.edits[-1]["colour"].value == 0xFF0000 and resets == []
-    await cog.colour.callback(cog, ctx, "czerwony")          # a typo gives the cooldown back
+    await cog.colour.callback(cog, ctx, "czerwony")          # (a name, since 2026-11-30)
+    assert role.edits[-1]["colour"].value == 0xE74C3C and resets == []
+    await cog.colour.callback(cog, ctx, "czerwonawy")        # a typo gives the cooldown back
     await cog.colour.callback(cog, ctx)
-    assert resets == [ctx, ctx] and len(role.edits) == 1
+    assert resets == [ctx, ctx] and len(role.edits) == 2
+    assert game.channel.messages[-1].content == boss.MSG_BAD_COLOUR
 
     # !ikona
     ctx, resets = make_ctx(game, nobody, attachments=[FakeAttachment()])
     await cog.icon.callback(cog, ctx)
     assert game.channel.messages[-1].content.startswith("<:KEKW:936907435921252363> **Kpisz sobie, miernoto?**")
-    assert len(role.edits) == 1
+    assert len(role.edits) == 2
     ctx, resets = make_ctx(game, champion, attachments=[FakeAttachment()])
     await cog.icon.callback(cog, ctx)
     assert role.edits[-1]["display_icon"] == b"\x89PNG" and resets == []

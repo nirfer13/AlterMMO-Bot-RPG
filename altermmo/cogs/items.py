@@ -16,6 +16,12 @@ owner, 2026-11-26): Dova's prizes - a new rarity, or new modifiers, for the
 boss that is coming or the one on the channel (``features/dova.py``).
 Gameplay commands as ``!wskrzes``.
 
+``!proch`` (owner, 2026-11-30): the Proch poświęcenia - the Żniwiarz's prize -
+gives the boss on the channel, or the next boss and the monsters until then,
+five more perks (``features/ash.py``).  The gate of ``!karta``; not in
+``!pomoc`` (only its holder learns about it, in ``!przedmioty``), like
+``!galazka`` and ``!wino``.
+
 For the owner's support (not in the help): ``!DajPrzedmiot @gracz <klucz|nazwa>
 [n]`` gives ``n`` items (1 when left out); a negative ``n`` takes them back,
 never below 0.  Every use is logged and told to the owner's log channel.
@@ -30,7 +36,7 @@ from discord.ext import commands
 
 from ..core import guards, io
 from ..core.scene import Scene
-from ..features import branch, dova, items, wine
+from ..features import ash, branch, dova, items, wine
 
 log = logging.getLogger(__name__)
 
@@ -99,6 +105,17 @@ class ItemsCog(commands.Cog, name="Przedmioty"):
         The same gate as ``!kosc``; ``features/dova.py`` does the rest.
         """
         await dova.shuffle_card(Scene.from_ctx(ctx))
+
+    @commands.command(name="proch", brief="Scatter a Proch poświęcenia: five more perks for the boss.")
+    @guards.in_order(guards.boss_channel_only(), guards.not_during_fight(), guards.unless_busy())
+    async def proch(self, ctx: commands.Context) -> None:
+        """``!proch``: one Proch poświęcenia adds five perks to the boss on the channel (or the next boss).
+
+        The same gate as ``!karta``.  Not in ``!pomoc`` on purpose (owner,
+        2026-11-29: what a secret item does is told only to its holder, in
+        ``!przedmioty``).  ``features/ash.py`` does the rest.
+        """
+        await ash.use_ash(Scene.from_ctx(ctx))
 
     @commands.command(name="galazka", aliases=["gałązka", "galązka", "gałazka"],
                       brief="Break a Martwa Gałązka: a random monster or boss comes.")

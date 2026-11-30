@@ -234,5 +234,14 @@
             "🖱️ Naprawiony błąd: gdy ktoś kliknął przycisk wydarzenia w pierwszej chwili po jego pojawieniu się (np. **Pomóż Sanczo**), przycisk potrafił zniknąć, a bot pisał, że wydarzenie dobiegło końca. Teraz takie szybkie kliknięcie się liczy.",
             "⏱️ Gdy Discord spóźni się z dostarczeniem słowa w walce, czas na odpowiedź wydłuża się o to opóźnienie - lag po stronie Discorda nie powinien już kosztować przegranej."
         ]
+    },
+    {
+        "id": 23,
+        "date": "2026-11-30",
+        "title": "Cień przy ołtarzu",
+        "changes": [
+            "💀 Poświęcenie towarzysza nie zawsze przechodzi bez echa - podobno ktoś czasem przychodzi po jego duszę. Kto ma bystre oko, może na tym zyskać.",
+            "👑 Rzeźnik Potworów może podać kolor swojej rangi zwyczajnie po polsku, np. **!kolor czerwony** (zapis hex wciąż działa), a bot potwierdza zmianę."
+        ]
     }
 ]

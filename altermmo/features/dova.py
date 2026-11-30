@@ -266,11 +266,16 @@ async def _say(scene: "Scene", text: str | None = None, **kwargs: Any) -> Any:
         return None
 
 
-async def _take(scene: "Scene", item: items.Item) -> int | None:
+async def _take(scene: "Scene", item: items.Item, *, missing: str | None = None,
+                unsure: str = LOG_TAKE_UNSURE) -> int | None:
     """Take one ``item`` from the acting player: the count left, or None (he has none, or it failed - told).
 
     Conditional and never retried (``items.take``).  A database that did not
     answer the take gives nothing back on a guess: the owner is pinged.
+    ``missing`` (``{player_id}``): the answer when he has none - Dova's own
+    words when left out; ``unsure``: the owner's line when the database did
+    not answer (Dova's items are feminine; another item brings its own words -
+    the Proch poświęcenia, ``features/ash.py``).
     """
     bot, player_id = scene.bot, int(scene.author.id)
     try:
@@ -288,18 +293,25 @@ async def _take(scene: "Scene", item: items.Item) -> int | None:
     except Exception as exc:  # noqa: BLE001 - taken or not: unknown, the owner checks
         log.exception("Dova: the %s of %s could not be taken.", item.key, player_id)
         with contextlib.suppress(Exception):
-            await bot.log_to_owner(LOG_TAKE_UNSURE.format(name=item.name, player_id=player_id,
-                                                          error=type(exc).__name__, key=item.key), ping=True)
+            await bot.log_to_owner(unsure.format(name=item.name, player_id=player_id,
+                                                 error=type(exc).__name__, key=item.key), ping=True)
         await _say(scene, ui.MSG_FAILED)
         return None
     if left is None:
-        text = MSG_NO_DIE if item.key == items.DOVA_DIE else MSG_NO_CARD
+        if missing is not None:
+            text = missing
+        else:
+            text = MSG_NO_DIE if item.key == items.DOVA_DIE else MSG_NO_CARD
         await _say(scene, text.format(player_id=player_id))
     return left
 
 
-async def _give_back(bot: "AlterBot", player_id: int, item: items.Item) -> bool:
-    """The item of a use that did not happen goes back (``items.grant``).  Never raises; a failure pings the owner."""
+async def _give_back(bot: "AlterBot", player_id: int, item: items.Item, *,
+                     failed: str = LOG_NOT_REFUNDED) -> bool:
+    """The item of a use that did not happen goes back (``items.grant``).  Never raises; a failure pings the owner.
+
+    ``failed``: what the owner is told then (Dova's words when left out).
+    """
     try:
         await items.grant(bot, player_id, item)
         return True
@@ -308,9 +320,16 @@ async def _give_back(bot: "AlterBot", player_id: int, item: items.Item) -> bool:
     except Exception as exc:  # noqa: BLE001
         log.exception("Dova: the %s of %s could not be given back.", item.key, player_id)
         with contextlib.suppress(Exception):
-            await bot.log_to_owner(LOG_NOT_REFUNDED.format(name=item.name, player_id=player_id,
-                                                           error=type(exc).__name__, key=item.key), ping=True)
+            await bot.log_to_owner(failed.format(name=item.name, player_id=player_id,
+                                                 error=type(exc).__name__, key=item.key), ping=True)
         return False
+
+
+#: Shared with the Proch poświęcenia (``features/ash.py``): it is used in the order of a Karta Dovy
+#: (module docstring), with its own words.
+say = _say
+take_one = _take
+give_back = _give_back
 
 
 async def throw_die(scene: "Scene") -> bool:
