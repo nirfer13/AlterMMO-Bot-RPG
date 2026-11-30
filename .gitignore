@@ -35,3 +35,6 @@ venv/
 # the owner's package with the event "Kopalnia Ostatniej Lampy" (its extracted files are in
 # alterage-kopalnia-ostatniej-lampy/ and the loose pictures next to it)
 /alterage-kopalnia-ostatniej-lampy.zip
+
+# the owner's inbox for new graphics (a used original moves to grafiki/wykorzystane/, its copy lives in assets/)
+grafiki/
