@@ -23,7 +23,8 @@ Owner's decisions (2026-11-26, ``items_decisions.md``):
   (``features/story.py``); id 29, the Martwa Gałązka, only the monsters of
   the Mroczny las event (its rows say ``"sources": ["forest"]``); id 30, the
   100-letnie wino (:data:`PARTY_PRIZES`), only the winner of the party at
-  Stasiek's;
+  Stasiek's; id 31, the Proch poświęcenia (:data:`REAPER_PRIZES`), only a won
+  fight with the Żniwiarz who sometimes comes after a sacrifice;
 * **where a loot row drops**: two optional keys of a row in
   ``config/lootConfig.json`` / ``config/mobLootConfig.json`` -
   ``"sources": [...]`` (:data:`SOURCES`; a row without it drops everywhere,
@@ -53,7 +54,9 @@ broken with ``!galazka`` (``features/branch.py``): a random monster or boss of
 the whole game comes.  What it does is told only to whoever holds one (its
 line in ``!przedmioty``, the question before it breaks) - owner, 2026-11-29.
 The 100-letnie wino (``!wino``, ``features/wine.py``) slows its drinker's next
-opponent; the same secrecy.
+opponent; the same secrecy.  The Proch poświęcenia (``!proch``,
+``features/ash.py``) gives the boss on the channel - or the next boss and the
+monsters - five more perks; the same secrecy.
 """
 
 from __future__ import annotations
@@ -143,6 +146,7 @@ DOVA_CARD = "dova_card"
 OBOL = "obol"
 BRANCH = "dead_branch"
 WINE = "old_wine"
+ASH = "sacrifice_ash"
 #: Dova's prizes (owner, 2026-11-26, ``items_decisions.md`` §12): only a won game of Dova's cups gives
 #: them (``features/dova.py``) - no loot table has a row of them and the merchant never sells them.
 #: Used with ``!kosc`` / ``!karta``.
@@ -153,6 +157,9 @@ STORY_PRIZES: tuple[str, ...] = (OBOL,)
 #: Prizes of the party at Stasiek's (owner, 2026-11-29): only its winner gets them (``features/wine.py``) -
 #: no loot row, never sold.
 PARTY_PRIZES: tuple[str, ...] = (WINE,)
+#: The Reaper's prize (owner, 2026-11-30): only a won fight with the Żniwiarz gives it (``features/reaper.py``) -
+#: no loot row, never sold.  Used with ``!proch`` (``features/ash.py``).
+REAPER_PRIZES: tuple[str, ...] = (ASH,)
 
 #: Every item, in the order ``!przedmioty`` lists them.  Loot ids 21, 23 and 24 are reserved
 #: (:data:`RESERVED_LOOT_IDS`): such a row stays a text-only drop, as an unknown id always was.
@@ -186,6 +193,10 @@ ITEMS: tuple[Item, ...] = (
          "**!wino** - po wypiciu Twój następny przeciwnik (polowanie, boss, piętro wieży) jest wolniejszy: "
          "masz o 25% więcej czasu na każde słowo",
          "Zakurzona butelka z piwnicy Staśka. Na etykiecie ktoś dopisał: „nie dla miernot”."),
+    Item(ASH, 31, "Proch poświęcenia", "Proch poświęcenia", "⚱️",
+         "**!proch** - rozsypany na kanale bossa daje bossowi na kanale (a gdy go nie ma: następnemu bossowi "
+         "i potworom) pięć nowych perków",
+         "Garść szarego prochu z ołtarza poświęceń. Zimna, choć nic tu się nie paliło."),
 )
 BY_KEY: Mapping[str, Item] = {item.key: item for item in ITEMS}
 BY_LOOT_ID: Mapping[int, Item] = {item.loot_id: item for item in ITEMS}

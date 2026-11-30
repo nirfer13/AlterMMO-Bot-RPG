@@ -62,14 +62,16 @@ def test_the_registry_holds_the_owners_ids_and_names():
         (20, "revive_scroll", "Zwój wskrzeszenia", "🕊️"), (22, "rope", "Lina sztygara", "🪢"),
         (25, "dust", "Nieuchwytny pył", "✨"), (26, "dova_die", "Kość Dovy", "🎲"),
         (27, "dova_card", "Karta Dovy", "🃏"), (28, "obol", "Obol ostatniego kursu", "🪙"),
-        (29, "dead_branch", "Martwa Gałązka", "🪵"), (30, "old_wine", "100-letnie wino", "🍷")]
+        (29, "dead_branch", "Martwa Gałązka", "🪵"), (30, "old_wine", "100-letnie wino", "🍷"),
+        (31, "sacrifice_ash", "Proch poświęcenia", "⚱️")]
     assert items.RESERVED_LOOT_IDS == (21, 23, 24) and not set(items.RESERVED_LOOT_IDS) & set(items.BY_LOOT_ID)
     # Only the Zwój przywołania lives in PETOWNER.
     assert [item.key for item in items.ITEMS if item.in_petowner] == ["summon_scroll"]
     assert all(len(item.key) <= 32 and item.hint and item.description and item.label for item in items.ITEMS)
     # No id of an older loot row (0-15) is taken; 26 and 27 are Dova's prizes (§12), 28 the stories' obol,
-    # 29 the Martwa Gałązka of the Mroczny las, 30 Stasiek's wine.
-    assert min(items.BY_LOOT_ID) == 16 and max(items.BY_LOOT_ID) == 30
+    # 29 the Martwa Gałązka of the Mroczny las, 30 Stasiek's wine, 31 the Reaper's ash.
+    assert min(items.BY_LOOT_ID) == 16 and max(items.BY_LOOT_ID) == 31
+    assert items.REAPER_PRIZES == ("sacrifice_ash",)
     assert items.PARTY_PRIZES == ("old_wine",)
     assert items.STORY_PRIZES == ("obol",)
     assert items.DOVA_PRIZES == ("dova_die", "dova_card")
@@ -198,7 +200,7 @@ def test_the_new_items_drop_at_the_owners_weights(name, tables):
     """§9, the last commit of the items: the new rows turned on at the owner's weights (they came with
     weight 0 first - the running bot re-reads both files).  A tier whose weight is 0 has no row at all."""
     config = json.loads((CONFIG_DIR / name).read_text(encoding="utf-8"))
-    assert set(FINAL_WEIGHTS[name]) == set(items.BY_LOOT_ID) - DOVA_IDS - STORY_IDS - PARTY_IDS
+    assert set(FINAL_WEIGHTS[name]) == set(items.BY_LOOT_ID) - DOVA_IDS - STORY_IDS - PARTY_IDS - REAPER_IDS
     for loot_id, (weights, sources, boost) in FINAL_WEIGHTS[name].items():
         for table, weight in zip(tables, weights, strict=True):
             rows = [row for row in config[f"loot_details_{table}"] if row["id"] == loot_id]
@@ -216,6 +218,8 @@ DOVA_IDS = {items.BY_KEY[key].loot_id for key in items.DOVA_PRIZES}
 STORY_IDS = {items.BY_KEY[key].loot_id for key in items.STORY_PRIZES}
 #: ... and of the party's (2026-11-29).
 PARTY_IDS = {items.BY_KEY[key].loot_id for key in items.PARTY_PRIZES}
+#: ... and of the Reaper's (2026-11-30).
+REAPER_IDS = {items.BY_KEY[key].loot_id for key in items.REAPER_PRIZES}
 
 
 def test_only_dova_gives_his_prizes():
@@ -229,6 +233,17 @@ def test_only_dova_gives_his_prizes():
     assert not [ware for ware in merchant.WARES.values() if ware.item in items.DOVA_PRIZES]
     shipped = merchant.load_config(CONFIG_DIR / "merchantConfig.json")
     assert not [ware for ware, *_ in shipped.items if merchant.WARES[ware].item in items.DOVA_PRIZES]
+
+
+def test_only_the_reaper_gives_his_ash():
+    """The Proch poświęcenia comes from a won fight with the Żniwiarz alone - no loot table, no merchant."""
+    from altermmo.features import merchant
+
+    assert REAPER_IDS == {31}
+    for name in ("lootConfig.json", "mobLootConfig.json"):
+        config = json.loads((CONFIG_DIR / name).read_text(encoding="utf-8"))
+        assert not [row for table in config.values() for row in table if row["id"] in REAPER_IDS], name
+    assert not [ware for ware in merchant.WARES.values() if ware.item in items.REAPER_PRIZES]
 
 
 def test_only_a_story_gives_the_obol():
