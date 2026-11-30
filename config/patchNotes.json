@@ -225,5 +225,13 @@
             "💞 Towarzysze pamiętają, kto walczy u ich boku. Kto nie zostawia swojego pupila w stajni, może pewnego dnia zobaczyć na jego karcie coś nowego.",
             "🧹 W albumie (**!album**) jest nowy przycisk **Usuń zwykłe duplikaty**: jednym kliknięciem usuwa zwykłe karty, które masz już w rzadszej wersji. Wartość kolekcji się nie zmienia."
         ]
+    },
+    {
+        "id": 22,
+        "date": "2026-11-30",
+        "title": "Szybkie palce",
+        "changes": [
+            "🖱️ Naprawiony błąd: gdy ktoś kliknął przycisk wydarzenia w pierwszej chwili po jego pojawieniu się (np. **Pomóż Sanczo**), przycisk potrafił zniknąć, a bot pisał, że wydarzenie dobiegło końca. Teraz takie szybkie kliknięcie się liczy."
+        ]
     }
 ]

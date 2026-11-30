@@ -9,6 +9,10 @@ works") and takes the dead buttons off the message.
 
 Permanent buttons (fixed ``custom_id``, registered with ``ui.register``) are
 not touched: their registered view answers them.
+
+A click that came before the bot had registered a message it was just
+posting is not stale: it waits for the message and goes to its flow
+(``ui.late_click``, owner's report 2026-11-30).
 """
 
 from __future__ import annotations
@@ -37,6 +41,8 @@ class UiCog(commands.Cog, name="Ui"):
         message = interaction.message
         if message is not None and ui.is_live(message.id):
             return  # a running flow answers this one
+        if await ui.late_click(interaction):
+            return  # the message was not live YET: its flow got the click after all
         log.info("Stale button %s clicked by %s.", custom_id, getattr(interaction.user, "id", "?"))
         await ui.handle_stale(interaction)
 

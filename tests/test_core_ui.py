@@ -732,3 +732,123 @@ async def test_contests_typed_outside_ask_count_as_a_fight_too(game):
     assert not challenge.fight_on(game.channel) and challenge._rounds_running == {}
     with challenge.round_running(None):                            # no channel: nothing to mark, no error
         pass
+
+
+# -- a click that came before its message was live (owner's report 2026-11-30) ---------------------
+
+def _flow_click(game, member, message, key="join"):
+    return FakeInteraction(game.bot, member, message, data={"custom_id": ui.FLOW_PREFIX + key, "component_type": 2})
+
+
+async def test_a_click_before_the_message_is_live_goes_to_its_flow(game):
+    """The sage's "Pomóż Sanczo" vanished: a quick click came while the bot still waited for Discord to answer
+    its send, nobody listened yet, and the stale listener took the buttons off the running event.  Now the click
+    waits for the message and reaches the flow; the buttons stay and nothing says "no longer works"."""
+    from altermmo.cogs.ui import UiCog
+
+    ala = game.add_member("Ala")
+    view = join_view()
+    posting = ui._posting_to(game.channel)
+    posting.__enter__()                                      # the send is on its way; Discord shows it already
+    try:
+        message = await game.channel.send("Mędrzec potrzebuje pomocy!", view=view)
+        assert not ui.is_live(message.id)
+        interaction = _flow_click(game, ala, message)
+        listener = asyncio.ensure_future(UiCog(game.bot).on_interaction(interaction))
+        await asyncio.sleep(0.2)
+        assert not listener.done() and message.view is view and interaction.replies == []
+        view.attach(message)                                 # ...Discord answered: the flow listens
+    finally:
+        posting.__exit__(None, None, None)
+    await asyncio.wait_for(listener, 2)
+    click = await view.next(1)
+    assert click is not None and click.member is ala and click.interaction is interaction
+    assert interaction.response.deferred and message.view is view and ui.is_live(message.id)
+    assert not game.channel.ever_sent(ui.MSG_STALE)
+    await view.close()
+
+
+async def test_a_late_click_discord_handed_over_itself_counts_once(game):
+    """When discord.py dispatched the click after all (the view was stored a moment before the listener
+    looked), the listener does not hand it over a second time."""
+    from altermmo.cogs.ui import UiCog
+
+    ala = game.add_member("Ala")
+    view = join_view()
+    with ui._posting_to(game.channel):
+        message = await game.channel.send("Inwazja!", view=view)
+        interaction = _flow_click(game, ala, message)
+        listener = asyncio.ensure_future(UiCog(game.bot).on_interaction(interaction))
+        await asyncio.sleep(0.1)
+        view.attach(message)
+        await view._scheduled_task(view.button("join"), interaction)      # discord.py's own dispatch
+    await asyncio.wait_for(listener, 2)
+    assert (await view.next(1)).interaction is interaction
+    assert view.pending() == [] and not game.channel.ever_sent(ui.MSG_STALE)
+    await view.close()
+
+
+async def test_a_click_on_a_message_that_never_becomes_live_is_stale_after_the_wait(game, monkeypatch):
+    """A post that never became live (its send failed, a duplicate of a retried send): after the wait the click
+    is answered as stale and the dead buttons go - acknowledged in time, so Discord shows no failure."""
+    from altermmo.cogs.ui import UiCog
+
+    monkeypatch.setattr(ui, "LATE_WAIT", 0.4)
+    monkeypatch.setattr(ui, "LATE_ACK_AFTER", 0.1)
+    ala = game.add_member("Ala")
+    view = join_view()
+    with ui._posting_to(game.channel):
+        message = await game.channel.send("Polowanie", view=view)
+        interaction = _flow_click(game, ala, message)
+        started = time.monotonic()
+        await UiCog(game.bot).on_interaction(interaction)
+    assert 0.35 <= time.monotonic() - started < 2
+    assert interaction.response.deferred and interaction.answers == [ui.MSG_STALE] and message.view is None
+
+
+async def test_a_click_on_an_old_dead_message_is_stale_at_once(game):
+    """Nothing is being posted and the message is old (from before a restart): no waiting, as before."""
+    from datetime import timedelta
+
+    from altermmo.cogs.ui import UiCog
+
+    ala = game.add_member("Ala")
+    message = await game.channel.send("Stare wydarzenie", view=join_view())
+    message.created_at -= timedelta(minutes=5)
+    interaction = _flow_click(game, ala, message)
+    started = time.monotonic()
+    await UiCog(game.bot).on_interaction(interaction)
+    assert time.monotonic() - started < 0.5
+    assert interaction.answers == [ui.MSG_STALE] and message.view is None
+
+
+async def test_a_click_on_a_flow_that_just_ended_is_stale_at_once(game):
+    """A fresh message whose flow is already over (it was live): its clicks are stale without any waiting."""
+    from altermmo.cogs.ui import UiCog
+
+    ala = game.add_member("Ala")
+    view = join_view()
+    message = await view.send(game.channel, "Skrzynia")
+    await view.close(keep_buttons=True)
+    interaction = _flow_click(game, ala, message)
+    started = time.monotonic()
+    await UiCog(game.bot).on_interaction(interaction)
+    assert time.monotonic() - started < 0.5
+    assert interaction.answers == [ui.MSG_STALE] and message.view is None
+
+
+async def test_a_stale_answer_never_strips_a_live_message(game):
+    """Whoever calls it: under a message a flow listens to, the buttons stay and nothing is posted."""
+    ala = game.add_member("Ala")
+    async with join_view() as view:
+        message = await view.send(game.channel, "Mędrzec")
+        interaction = _flow_click(game, ala, message)
+        await ui.handle_stale(interaction)
+        assert interaction.response.deferred and interaction.replies == [] and message.view is view
+    assert not game.channel.ever_sent(ui.MSG_STALE)
+
+
+def test_discord_py_still_dispatches_through_the_hook_we_note():
+    """``late_click`` knows what discord.py handed over through ``View._scheduled_task``: it must still exist."""
+    assert callable(getattr(discord.ui.View, "_scheduled_task", None))
+    assert "_scheduled_task" in vars(ui.GameView)

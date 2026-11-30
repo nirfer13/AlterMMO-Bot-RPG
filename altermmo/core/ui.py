@@ -16,7 +16,8 @@ through this module, so that every panel behaves the same way:
   (:class:`GameView`);
 * buttons of a flow that is over (also: from before a restart of the bot) say
   so and disappear instead of failing (:func:`handle_stale`, wired up in
-  ``altermmo/cogs/ui.py``);
+  ``altermmo/cogs/ui.py``) - but a click that came before the bot had even
+  registered its new message is handed to that message's flow (:func:`late_click`);
 * who may click: a gameplay button works only for members who may write on the
   channel (:func:`may_play`).  The "dead hunter" ban of this server is a role
   that takes the right to write on the boss channel away - a button can be
@@ -47,11 +48,12 @@ from __future__ import annotations
 
 import asyncio
 import collections
+import contextlib
 import functools
 import logging
 import time
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Iterable, Sequence
 
 import discord
@@ -95,6 +97,30 @@ _recent_notices: dict[tuple[int, int | None, str], float] = {}
 
 #: Ids of the messages whose flow buttons somebody is listening to right now.
 _live: set[int] = set()
+#: The view that listens under each live message (:func:`late_click` hands it a click discord.py did not).
+_live_views: dict[int, Any] = {}
+#: Messages with flow buttons being posted right now, per channel id: Discord already shows them, but
+#: until it has answered the bot's send neither discord.py nor :data:`_live` knows them (:func:`late_click`).
+_posting: collections.Counter[int] = collections.Counter()
+#: Ids of the interactions a view of this bot was handed (by discord.py or by :func:`late_click`).
+_dispatched: collections.deque[int] = collections.deque(maxlen=512)
+#: Ids of messages that were live once and are not any more (their clicks are simply stale).
+_was_live: collections.deque[int] = collections.deque(maxlen=1024)
+
+#: :func:`late_click`: a click on a message that is not live waits for it at most this long while a
+#: message with buttons is being posted on that channel (a slow send: Discord answered in up to 4.5 s
+#: in the fight archive)...
+LATE_WAIT = 15.0
+#: ... and this long for a message that was posted a moment ago (:data:`FRESH_MESSAGE`) when nothing
+#: is being posted there;
+FRESH_WAIT = 1.0
+#: a message is "a moment old" when the click came within this many seconds of it (Discord's clock);
+FRESH_MESSAGE = 30.0
+#: a click still waiting after this many seconds is acknowledged, so that Discord does not show
+#: "interaction failed" (it gives a bot 3 s);
+LATE_ACK_AFTER = 1.5
+#: and it looks every this many seconds.
+LATE_POLL = 0.05
 #: Ids of the last interactions answered as stale: discord.py hands one click to
 #: the view AND to the ``on_interaction`` listener - only one of them may answer.
 _stale_answered: collections.deque[int] = collections.deque(maxlen=256)
@@ -343,6 +369,11 @@ def when(moment: datetime | float | int, style: str = "R") -> str:
 class GameView(discord.ui.View):
     """Base of every view: a failing click handler is answered and reported."""
 
+    async def _scheduled_task(self, item: Any, interaction: Any, *args: Any, **kwargs: Any) -> Any:
+        """discord.py's handling of one click under this view: noted first (see :func:`late_click`)."""
+        _dispatched.append(getattr(interaction, "id", None))
+        return await super()._scheduled_task(item, interaction, *args, **kwargs)  # type: ignore[misc]
+
     async def on_error(self, interaction: Any, error: Exception, item: Any, /) -> None:
         log.error("Click handler failed (view %s, item %s, user %s).", type(self).__name__,
                   getattr(item, "custom_id", item), getattr(interaction.user, "id", "?"), exc_info=error)
@@ -512,16 +543,17 @@ class ClickView(GameView):
 
     async def send(self, destination: Any, content: str | None = None, **kwargs: Any) -> Any:
         """Post the message that carries the buttons (like :func:`altermmo.core.io.send`)."""
-        self.message = await io.send(destination, content, view=self, **kwargs)
-        if not self.closed:
-            _live.add(self.message.id)
+        with _posting_to(destination):
+            self.message = await io.send(destination, content, view=self, **kwargs)
+            if not self.closed:
+                _go_live(self.message, self)
         return self.message
 
     def attach(self, message: Any) -> None:
         """Tell the view which message carries it when it was not sent with :meth:`send`."""
         self.message = message
         if not self.closed:
-            _live.add(message.id)
+            _go_live(message, self)
 
     async def refresh(self, **kwargs: Any) -> bool:
         """Show changed buttons (``content=`` / ``embed=`` may be changed too).  Never raises."""
@@ -573,7 +605,7 @@ class ClickView(GameView):
         self.stop()
         if self.message is None:
             return
-        _live.discard(self.message.id)
+        _go_dead(self.message.id)
         if keep_buttons:
             for button in self._buttons.values():
                 button.disabled = True
@@ -596,6 +628,106 @@ class ClickView(GameView):
 def is_live(message_id: int | None) -> bool:
     """True while a flow listens to the buttons under this message."""
     return message_id in _live
+
+
+def _go_live(message: Any, view: Any) -> None:
+    """``view`` listens under ``message`` from now on."""
+    _live.add(message.id)
+    _live_views[message.id] = view
+
+
+def _go_dead(message_id: int) -> None:
+    """Nobody listens under this message any more."""
+    if message_id in _live:
+        _was_live.append(message_id)
+    _live.discard(message_id)
+    _live_views.pop(message_id, None)
+
+
+@contextlib.contextmanager
+def _posting_to(destination: Any) -> Any:
+    """A message with flow buttons is being posted to ``destination`` (see :func:`late_click`)."""
+    channel_id = getattr(destination, "id", None)
+    if channel_id is not None:
+        _posting[channel_id] += 1
+    try:
+        yield
+    finally:
+        if channel_id is not None:
+            _posting[channel_id] -= 1
+            if _posting[channel_id] <= 0:
+                del _posting[channel_id]
+
+
+def _fresh(interaction: Any, message: Any) -> bool:
+    """True when the click came within :data:`FRESH_MESSAGE` seconds of the message (Discord's stamps)."""
+    posted = getattr(message, "created_at", None)
+    clicked = getattr(interaction, "created_at", None) or datetime.now(timezone.utc)
+    try:
+        return posted is not None and (clicked - posted).total_seconds() < FRESH_MESSAGE
+    except (TypeError, AttributeError):  # (a naive and an aware stamp: not worth guessing)
+        return False
+
+
+async def late_click(interaction: Any) -> bool:
+    """A click on flow buttons of a message that is not live: True when its flow got it after all.  Never raises.
+
+    discord.py starts listening under a new message only once Discord has
+    answered the bot's send - usually half a second, sometimes several seconds
+    after the players already see the message and its buttons.  A quick
+    player's click in that gap reaches no view, and the "stale button" listener
+    (``altermmo/cogs/ui.py``) used to answer it as stale: it said "this button no
+    longer works" and took the buttons off the message while its flow went on
+    (owner's report 2026-11-30: the sage's "Pomóż Sanczo" vanished six seconds
+    after the event began, its countdown still running; six such clicks since
+    2026-11-20 - the sage, an invasion, a hunt, the pet's "are you sure?").
+
+    Now a click on a message that was never live waits until it is - at most
+    :data:`LATE_WAIT` while a message with buttons is being posted on that
+    channel, :data:`FRESH_WAIT` for a message posted a moment ago otherwise -
+    and is handed to its view the way discord.py hands a click over.  A click
+    still waiting after :data:`LATE_ACK_AFTER` is acknowledged first.  False:
+    nothing to wait for, or the message never became live - the click is stale.
+    """
+    try:
+        message = getattr(interaction, "message", None)
+        if message is None or message.id in _was_live:
+            return False  # (its flow is over: stale at once, as always)
+        channel = getattr(interaction, "channel", None) or getattr(message, "channel", None)
+        channel_id = getattr(channel, "id", None)
+        if not _posting.get(channel_id) and not _fresh(interaction, message):
+            return False
+        started = time.monotonic()
+        acknowledged = False
+        while not is_live(message.id):
+            waited = time.monotonic() - started
+            if waited >= LATE_WAIT or (waited >= FRESH_WAIT and not _posting.get(channel_id)):
+                log.info("Click %s on message %s: the message never became live (waited %.2f s).",
+                         getattr(interaction, "id", "?"), message.id, waited)
+                return False
+            if not acknowledged and waited >= LATE_ACK_AFTER:
+                acknowledged = await ack(interaction)
+            await asyncio.sleep(LATE_POLL)
+        await asyncio.sleep(0)  # a dispatch discord.py made at the same moment starts first
+        if getattr(interaction, "id", None) in _dispatched:
+            return True  # discord.py handed it over itself after all
+        view = _live_views.get(message.id)
+        custom_id = str((getattr(interaction, "data", None) or {}).get("custom_id", ""))
+        item = next((child for child in getattr(view, "children", ())
+                     if getattr(child, "custom_id", None) == custom_id), None)
+        if view is None or item is None:
+            await ack(interaction)  # live, but not with this button any more: nothing to count
+            return True
+        log.info("Click %s (%s) by %s came before message %s was live; handed to its view after %.2f s.",
+                 getattr(interaction, "id", "?"), custom_id, getattr(interaction.user, "id", "?"), message.id,
+                 time.monotonic() - started)
+        await view._scheduled_task(item, interaction)
+        return True
+    except asyncio.CancelledError:
+        raise
+    except Exception:  # noqa: BLE001 - the caller answers it as stale, as it always did
+        log.exception("A click that came before its message was live could not be handed over.")
+        return False
 
 
 class PanelView(GameView):
@@ -624,16 +756,17 @@ class PanelView(GameView):
 
     async def send(self, destination: Any, content: str | None = None, **kwargs: Any) -> Any:
         """Post the panel (like :func:`altermmo.core.io.send`)."""
-        self.message = await io.send(destination, content, view=self, **kwargs)
-        if not self.is_finished():
-            _live.add(self.message.id)
+        with _posting_to(destination):
+            self.message = await io.send(destination, content, view=self, **kwargs)
+            if not self.is_finished():
+                _go_live(self.message, self)
         return self.message
 
     async def finish(self, **kwargs: Any) -> None:
         """Take the buttons off now (``content=`` / ``embed=`` may be changed too).  Never raises."""
         self.stop()
         if self.message is not None:
-            _live.discard(self.message.id)
+            _go_dead(self.message.id)
             await retire(self.message, **kwargs)
 
     async def on_timeout(self) -> None:
@@ -652,6 +785,10 @@ async def handle_stale(interaction: Any) -> None:
             return
         _stale_answered.append(interaction_id)
     message = getattr(interaction, "message", None)
+    if message is not None and is_live(message.id):
+        # A flow listens under it after all: its buttons must stay (owner's report 2026-11-30).
+        await ack(interaction)
+        return
     if not interaction.response.is_done():
         try:
             await interaction.response.edit_message(view=None)
@@ -660,6 +797,8 @@ async def handle_stale(interaction: Any) -> None:
         except Exception:  # noqa: BLE001 - e.g. the message was purged meanwhile
             log.debug("Could not remove stale buttons.", exc_info=True)
             await retire(message)
+    else:  # (acknowledged while :func:`late_click` waited)
+        await retire(message)
     await reply(interaction, MSG_STALE)
 
 
@@ -806,8 +945,9 @@ async def pick(channel: Any, member: Any, content: str | None = None, *, options
     view = PickView(options, only=member, placeholder=placeholder, cancel_label=cancel_label)
     message = None
     try:
-        message = await io.send(channel, content, view=view, **send_kwargs)
-        _live.add(message.id)
+        with _posting_to(channel):
+            message = await io.send(channel, content, view=view, **send_kwargs)
+            _go_live(message, view)
         try:
             value, interaction = await asyncio.wait_for(asyncio.shield(view.result), timeout)
         except asyncio.TimeoutError:
@@ -818,7 +958,7 @@ async def pick(channel: Any, member: Any, content: str | None = None, *, options
         if not view.result.done():
             view.result.cancel()
         if message is not None:
-            _live.discard(message.id)
+            _go_dead(message.id)
             await retire(message)
 
 

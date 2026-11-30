@@ -442,8 +442,9 @@ async def test_spawn_event_story_names_a_story(game, monkeypatch, tmp_path):
 
 def test_the_patch_note_tells_no_secrets():
     notes = patchnotes.load_notes()
+    # (Found by its title: later updates add entries after it.)
     [entry] = [note for note in notes if note.title == "Przeprawa za jedno imię"]
-    assert entry.id == len(notes) and patchnotes.spoiler_in(entry) is None
+    assert entry.id == 21 and entry.date == "2026-11-28" and patchnotes.spoiler_in(entry) is None
     text = " ".join(entry.changes)
     assert not any(char.isdigit() for char in text) and "Obol" not in text and "%" not in text
 

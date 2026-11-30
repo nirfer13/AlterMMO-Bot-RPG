@@ -1103,7 +1103,7 @@ async def _paint_plain(mine: Mine, expedition: Expedition, embed: discord.Embed,
             log.warning("Mine: the page of %s could not be posted anew either (%s: %s).", expedition.player_id,
                         type(exc).__name__, exc)
         else:
-            ui._live.discard(old.id)
+            ui._go_dead(old.id)
             if not gone:
                 await ui.retire(old)  # (never raises)
     if not gone and not mine.page_told:
@@ -1152,7 +1152,7 @@ async def _paint(mine: Mine, expedition: Expedition) -> bool:
             done, shown = await _paint_plain(mine, expedition, embed, error), None
         if over:
             view.stop()
-            ui._live.discard(expedition.message.id)
+            ui._go_dead(expedition.message.id)
         if done:
             expedition.picture = shown
             expedition.shown_at = time.monotonic()
@@ -2282,7 +2282,7 @@ def _forget_views(mine: Mine) -> None:
         if view is not None:
             view.stop()
         if message is not None:
-            ui._live.discard(message.id)
+            ui._go_dead(message.id)
 
 
 async def _afterwards(bot: "AlterBot", job: _Job, *, post: bool = True) -> None:
