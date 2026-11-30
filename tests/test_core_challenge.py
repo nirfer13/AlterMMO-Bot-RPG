@@ -295,3 +295,50 @@ def test_requested_word_helper():
     assert requested_word("Boss rzuca klątwę, wpisz **Z A K L Ę C I E**") == "zaklęcie"
     assert requested_word("5. **Ala**: Boss atakuje, wpisz **P A R U J**") == "paruj"
     assert requested_word("Brawo **Ala**!") is None
+
+
+# -- a prompt that Discord handed on slowly (owner, 2026-11-30) -----------------------------------
+
+def test_the_bonus_for_a_slow_send():
+    assert challenge.slow_send_bonus(0.53) == 0 and challenge.slow_send_bonus(challenge.NORMAL_SEND) == 0
+    assert challenge.slow_send_bonus(4.3) == pytest.approx(4.3 - challenge.NORMAL_SEND)
+    assert challenge.slow_send_bonus(60) == challenge.MAX_SLOW_SEND_BONUS
+
+
+async def test_a_slowly_sent_prompt_gives_the_player_more_time(game, monkeypatch):
+    """Cheriso's hunt: Discord stamped "paruj" at once but answered the bot's send 4.3 s later - the word
+    reached him late and he was 0.29 s over the limit.  The excess of the send now lengthens the round."""
+    from altermmo.core import fightlog
+
+    monkeypatch.setattr(challenge, "NORMAL_SEND", 0.1)
+    player = game.add_member("Cheriso")
+    original_send = game.channel.send
+
+    async def slow_send(*args, **kwargs):
+        message = await original_send(*args, **kwargs)     # Discord stamps the prompt now...
+        await asyncio.sleep(0.5)                            # ...and answers the bot half a second later
+        return message
+
+    game.channel.send = slow_send
+    fight = fightlog.begin(game.channel, fightlog.KIND_HUNT, [player])
+    game.say_later(player, "paruj", 0.6)                    # over 0.2 s + tolerance, within the stretched limit
+    result = await challenge.ask(game.bot, game.channel, "2. Wpisz **P A R U J**", players=[player],
+                                 timeout=0.2, word="paruj", asked=player, turn=2)
+    assert result.outcome is Outcome.ANSWERED and result.is_correct("paruj", by=player)
+    [entry] = fight.rounds
+    assert 0.35 < entry.stretch <= 0.5 and entry.limit == pytest.approx(0.2 + entry.stretch)
+    assert fightlog.round_record(entry)["stretch"] == pytest.approx(entry.stretch, abs=0.001)
+    fightlog.won(game.channel, winner=player)
+
+
+async def test_a_prompt_sent_at_the_usual_speed_keeps_its_limit(game):
+    from altermmo.core import fightlog
+
+    player = game.add_member("Ala")
+    fight = fightlog.begin(game.channel, fightlog.KIND_HUNT, [player])
+    game.say_later(player, "blok", 0.6)
+    result = await challenge.ask(game.bot, game.channel, "1. Wpisz **B L O K**", players=[player],
+                                 timeout=0.2, word="blok", asked=player, turn=1)
+    assert result.outcome is Outcome.TIMEOUT
+    assert fight.rounds[0].stretch == 0 and fight.rounds[0].limit == 0.2
+    fightlog.lost(game.channel)

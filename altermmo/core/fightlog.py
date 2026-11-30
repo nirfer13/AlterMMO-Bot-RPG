@@ -245,6 +245,8 @@ class Round:
     grace: float = 0.0
     #: How long sending the prompt took (seconds).
     send_time: float = 0.0
+    #: Seconds added to :attr:`limit` because the prompt was sent slowly (``challenge.slow_send_bonus``).
+    stretch: float = 0.0
     #: The gateway connection dropped during the round.
     disturbed: bool = False
     #: The event loop was late by this much when the listening ended (seconds).
@@ -589,6 +591,12 @@ class RoundEntry(_NoRound):
             watch = _watches.get((self.channel_id, player_id))
             if watch is not None:
                 _end_watch(watch, LateState.NEXT_PROMPT)
+
+    @_never_raises()
+    def stretched(self, extra: float) -> None:
+        """The round's limit grew by ``extra`` s because the prompt was sent slowly (the limit then holds both)."""
+        self.entry.stretch = float(extra)
+        self.entry.limit += float(extra)
 
     @_never_raises()
     def late_in_grace(self, message: Any, elapsed: float) -> None:
@@ -1046,6 +1054,7 @@ def round_record(entry: Round) -> dict[str, Any]:
         "saved": entry.saved, "stale_of": entry.stale_of,
         "prompt_id": entry.prompt_id or None, "prompt_at": _iso(entry.prompt_at),
         "prompt_lag": _seconds(entry.prompt_lag), "send_time": _seconds(entry.send_time),
+        "stretch": _seconds(entry.stretch),
         "latency": _seconds(entry.latency), "grace": _seconds(entry.grace),
         "disturbed": entry.disturbed, "stall": _seconds(entry.stall),
         "arrival": arrival_record(entry.arrival),

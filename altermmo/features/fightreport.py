@@ -168,6 +168,8 @@ TROUBLE_LATENCY_DECISIVE = "mój ping w decydującej turze wynosił {ping} ms"
 TROUBLE_LATENCY = "mój ping dochodził w tej walce do {ping} ms"
 TROUBLE_DROPPED = "połączenie z Discordem zostało zerwane w trakcie tury {numbers}"
 TROUBLE_STALL = "bot zaciął się w decydującej turze na {stall}"
+TROUBLE_SLOW_PROMPT = ("Discord potwierdził moje pytanie w decydującej turze dopiero po {send} - mogło dotrzeć do "
+                       "Ciebie z opóźnieniem, dlatego czas tej tury wydłużyłem o {bonus}")
 TROUBLE_WATCH = ("moje połączenie z Discordem zostało zerwane, kiedy po decydującej turze nasłuchiwałem "
                  "spóźnionej odpowiedzi - mogłem jej nie usłyszeć")
 
@@ -270,6 +272,8 @@ def troubles(fight: Fight) -> list[str]:
         found.append(TROUBLE_DROPPED.format(numbers=", ".join(dropped)))
     if decisive is not None and decisive.stall >= STALL_NOTE:
         found.append(TROUBLE_STALL.format(stall=_s(decisive.stall)))
+    if decisive is not None and getattr(decisive, "stretch", 0.0) > 0:
+        found.append(TROUBLE_SLOW_PROMPT.format(send=_s(decisive.send_time), bonus=_s(decisive.stretch)))
     if decisive is not None and decisive.late is None and decisive.watch_disturbed:
         found.append(TROUBLE_WATCH)
     return found

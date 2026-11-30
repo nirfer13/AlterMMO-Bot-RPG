@@ -18,7 +18,10 @@ bot's own network latency, which matters a lot when a mythic boss allows 1.5 s.
   prompt.created_at``), i.e. the player's real reaction time, independent of
   the bot's lag;
 * when the gateway connection dropped or the event loop stalled during the
-  round, the outcome is ``DISRUPTED`` and the caller must not punish the player.
+  round, the outcome is ``DISRUPTED`` and the caller must not punish the player;
+* when Discord answered the bot's send of the prompt slowly, the prompt most
+  likely reached the players late as well - Discord stamps it on arrival, so the
+  round's limit grows by the excess (:func:`slow_send_bonus`; owner, 2026-11-30).
 """
 
 from __future__ import annotations
@@ -108,6 +111,14 @@ MIN_GRACE = 1.0
 MAX_GRACE = 3.0
 #: Event-loop stall (seconds) above which a timeout is not trusted.
 STALL_LIMIT = 0.5
+#: Owner, 2026-11-30 (cheriso's hunt: the prompt "paruj" took 4.3 s to send instead of the usual half
+#: second and he was 0.29 s over a 5.7 s limit; his own reaction was the usual 2 s): Discord stamps a
+#: prompt when it arrives, but a slow answer to the bot's send means Discord was slow to hand it on -
+#: the players most likely saw it late too.  A send that took longer than this (seconds; the p90 of
+#: 333 archived prompts was 1.23 s, the median 0.53 s) adds the excess to the round's limit...
+NORMAL_SEND = 1.0
+#: ... by at most this much (seconds).  Players cannot make the bot's send slow, so it cannot be abused.
+MAX_SLOW_SEND_BONUS = 10.0
 #: After this many disrupted rounds in a row a fight should give up
 #: (raise ``FightInterrupted`` / end the activity without punishing the player).
 MAX_CONSECUTIVE_DISRUPTIONS = 3
@@ -174,6 +185,11 @@ def _collect_messages(bot: discord.Client, channel_id: int,
         bot.remove_listener(on_message, "on_message")
 
 
+def slow_send_bonus(send_time: float) -> float:
+    """Seconds added to a round's limit because sending its prompt took ``send_time`` s (0 for a normal send)."""
+    return min(MAX_SLOW_SEND_BONUS, max(0.0, float(send_time) - NORMAL_SEND))
+
+
 def _reaction_time(prompt: discord.Message, answer: discord.Message) -> float:
     return (answer.created_at - prompt.created_at).total_seconds()
 
@@ -232,7 +248,15 @@ async def _ask(bot: discord.Client, channel: discord.abc.Messageable, prompt_tex
         if latency != latency:  # NaN before the first heartbeat
             latency = 0.0
         grace = min(MAX_GRACE, max(MIN_GRACE, 3 * latency))
-        entry.sent(prompt, latency=latency, grace=grace, send_time=time.monotonic() - started)
+        send_time = time.monotonic() - started
+        entry.sent(prompt, latency=latency, grace=grace, send_time=send_time)
+        # A slow send: the prompt probably reached the players late - their time grows by the excess.
+        bonus = slow_send_bonus(send_time)
+        if bonus > 0:
+            log.info("Slow prompt: sending took %.2f s, the limit of %.2f s grows by %.2f s.", send_time, timeout,
+                     bonus)
+            entry.stretched(bonus)
+            timeout += bonus
         deadline = time.monotonic() + timeout + grace
 
         while True:
