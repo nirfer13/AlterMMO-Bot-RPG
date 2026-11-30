@@ -852,3 +852,60 @@ def test_discord_py_still_dispatches_through_the_hook_we_note():
     """``late_click`` knows what discord.py handed over through ``View._scheduled_task``: it must still exist."""
     assert callable(getattr(discord.ui.View, "_scheduled_task", None))
     assert "_scheduled_task" in vars(ui.GameView)
+
+
+async def test_waiting_clicks_are_handed_over_in_the_order_they_came(game):
+    """Who clicked first in a first-come event (the sage, the cups) must stay first when both waited."""
+    from altermmo.cogs.ui import UiCog
+
+    ala, ola = game.add_member("Ala"), game.add_member("Ola")
+    view = join_view()
+    with ui._posting_to(game.channel):
+        message = await game.channel.send("Mędrzec potrzebuje pomocy!", view=view)
+        first, second = _flow_click(game, ala, message), _flow_click(game, ola, message)
+        listeners = [asyncio.ensure_future(UiCog(game.bot).on_interaction(first))]
+        await asyncio.sleep(0.03)
+        listeners.append(asyncio.ensure_future(UiCog(game.bot).on_interaction(second)))
+        await asyncio.sleep(0.03)
+        view.attach(message)
+    await asyncio.wait_for(asyncio.gather(*listeners), 2)
+    assert [click.member for click in view.pending()] == [ala, ola]
+    await view.close()
+
+
+async def test_a_waiting_click_is_acknowledged_once_even_when_that_fails(game, monkeypatch):
+    """A failed acknowledgement (the token expired) is not tried again and again while the click waits."""
+    from altermmo.cogs.ui import UiCog
+
+    monkeypatch.setattr(ui, "LATE_WAIT", 0.5)
+    monkeypatch.setattr(ui, "LATE_ACK_AFTER", 0.05)
+    calls = []
+
+    async def failing_ack(interaction):
+        calls.append(interaction.id)
+        return False
+
+    monkeypatch.setattr(ui, "ack", failing_ack)
+    ala = game.add_member("Ala")
+    with ui._posting_to(game.channel):
+        message = await game.channel.send("Polowanie", view=join_view())
+        interaction = _flow_click(game, ala, message)
+        assert not await ui.late_click(interaction)
+    assert calls == [interaction.id]
+
+
+async def test_a_click_whose_flow_ended_before_the_handover_is_stale(game):
+    """The message went live and its flow is over already (somebody else was first): stale, not swallowed."""
+    from altermmo.cogs.ui import UiCog
+
+    ala = game.add_member("Ala")
+    view = join_view()
+    with ui._posting_to(game.channel):
+        message = await game.channel.send("Skrzynia", view=view)
+        interaction = _flow_click(game, ala, message)
+        listener = asyncio.ensure_future(UiCog(game.bot).on_interaction(interaction))
+        await asyncio.sleep(0.03)
+        view.attach(message)
+        await view.close()
+    await asyncio.wait_for(listener, 2)
+    assert interaction.answers == [ui.MSG_STALE] and view.pending() == []

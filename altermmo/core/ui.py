@@ -106,19 +106,23 @@ _posting: collections.Counter[int] = collections.Counter()
 _dispatched: collections.deque[int] = collections.deque(maxlen=512)
 #: Ids of messages that were live once and are not any more (their clicks are simply stale).
 _was_live: collections.deque[int] = collections.deque(maxlen=1024)
+#: Clicks waiting in :func:`late_click` for a message to go live, in the order they came: woken in
+#: that order by :func:`_go_live`, so the quickest of them is handed over first.
+_waiting: dict[int, list[asyncio.Future[None]]] = {}
 
 #: :func:`late_click`: a click on a message that is not live waits for it at most this long while a
-#: message with buttons is being posted on that channel (a slow send: Discord answered in up to 4.5 s
-#: in the fight archive)...
-LATE_WAIT = 15.0
+#: message with buttons is being posted on that channel (Discord answered sends in up to 4.5 s in the
+#: fight archive; one attempt of ``io.send`` may take up to ``io.ATTEMPT_TIMEOUT`` = 120 s)...
+LATE_WAIT = 130.0
 #: ... and this long for a message that was posted a moment ago (:data:`FRESH_MESSAGE`) when nothing
 #: is being posted there;
 FRESH_WAIT = 1.0
 #: a message is "a moment old" when the click came within this many seconds of it (Discord's clock);
 FRESH_MESSAGE = 30.0
-#: a click still waiting after this many seconds is acknowledged, so that Discord does not show
-#: "interaction failed" (it gives a bot 3 s);
-LATE_ACK_AFTER = 1.5
+#: a click still waiting after this many seconds - or this long after the click by Discord's stamp - is
+#: acknowledged (once), so that Discord does not show "interaction failed" (it gives a bot 3 s);
+LATE_ACK_AFTER = 1.0
+LATE_ACK_CLICK_AGE = 2.0
 #: and it looks every this many seconds.
 LATE_POLL = 0.05
 #: Ids of the last interactions answered as stale: discord.py hands one click to
@@ -631,9 +635,12 @@ def is_live(message_id: int | None) -> bool:
 
 
 def _go_live(message: Any, view: Any) -> None:
-    """``view`` listens under ``message`` from now on."""
+    """``view`` listens under ``message`` from now on (clicks that waited for it are woken, oldest first)."""
     _live.add(message.id)
     _live_views[message.id] = view
+    for waiter in _waiting.pop(message.id, ()):
+        if not waiter.done():
+            waiter.set_result(None)
 
 
 def _go_dead(message_id: int) -> None:
@@ -669,6 +676,15 @@ def _fresh(interaction: Any, message: Any) -> bool:
         return False
 
 
+def _click_age(interaction: Any) -> float:
+    """Seconds since the click by Discord's stamp (0 when unknown).  The bot's clock may be off by a second."""
+    clicked = getattr(interaction, "created_at", None)
+    try:
+        return 0.0 if clicked is None else (datetime.now(timezone.utc) - clicked).total_seconds()
+    except (TypeError, AttributeError):
+        return 0.0
+
+
 async def late_click(interaction: Any) -> bool:
     """A click on flow buttons of a message that is not live: True when its flow got it after all.  Never raises.
 
@@ -685,9 +701,12 @@ async def late_click(interaction: Any) -> bool:
     Now a click on a message that was never live waits until it is - at most
     :data:`LATE_WAIT` while a message with buttons is being posted on that
     channel, :data:`FRESH_WAIT` for a message posted a moment ago otherwise -
-    and is handed to its view the way discord.py hands a click over.  A click
-    still waiting after :data:`LATE_ACK_AFTER` is acknowledged first.  False:
-    nothing to wait for, or the message never became live - the click is stale.
+    and is handed to its view the way discord.py hands a click over; waiting
+    clicks are handed over in the order they came.  A click still waiting
+    after :data:`LATE_ACK_AFTER` (or :data:`LATE_ACK_CLICK_AGE` after it was
+    made) is acknowledged first, once.  False: nothing to wait for, the message
+    never became live, or its flow ended before the click was handed over -
+    the click is stale.
     """
     try:
         message = getattr(interaction, "message", None)
@@ -699,23 +718,37 @@ async def late_click(interaction: Any) -> bool:
             return False
         started = time.monotonic()
         acknowledged = False
-        while not is_live(message.id):
-            waited = time.monotonic() - started
-            if waited >= LATE_WAIT or (waited >= FRESH_WAIT and not _posting.get(channel_id)):
-                log.info("Click %s on message %s: the message never became live (waited %.2f s).",
-                         getattr(interaction, "id", "?"), message.id, waited)
-                return False
-            if not acknowledged and waited >= LATE_ACK_AFTER:
-                acknowledged = await ack(interaction)
-            await asyncio.sleep(LATE_POLL)
+        waiter: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        _waiting.setdefault(message.id, []).append(waiter)
+        try:
+            while not is_live(message.id):
+                waited = time.monotonic() - started
+                if message.id in _was_live:
+                    return False  # it went live and its flow is already over
+                if waited >= LATE_WAIT or (waited >= FRESH_WAIT and not _posting.get(channel_id)):
+                    log.info("Click %s on message %s: the message never became live (waited %.2f s).",
+                             getattr(interaction, "id", "?"), message.id, waited)
+                    return False
+                if not acknowledged and (waited >= LATE_ACK_AFTER or _click_age(interaction) >= LATE_ACK_CLICK_AGE):
+                    acknowledged = True  # (once: a failed acknowledgement is not retried)
+                    await ack(interaction)
+                    continue
+                await asyncio.wait({waiter}, timeout=LATE_POLL)
+        finally:
+            waiters = _waiting.get(message.id)
+            if waiters is not None and waiter in waiters:
+                waiters.remove(waiter)
+                if not waiters:
+                    del _waiting[message.id]
         await asyncio.sleep(0)  # a dispatch discord.py made at the same moment starts first
         if getattr(interaction, "id", None) in _dispatched:
             return True  # discord.py handed it over itself after all
         view = _live_views.get(message.id)
+        if view is None or view.is_finished():
+            return False  # its flow ended meanwhile: stale, like any click after the end
         custom_id = str((getattr(interaction, "data", None) or {}).get("custom_id", ""))
-        item = next((child for child in getattr(view, "children", ())
-                     if getattr(child, "custom_id", None) == custom_id), None)
-        if view is None or item is None:
+        item = next((child for child in view.children if getattr(child, "custom_id", None) == custom_id), None)
+        if item is None:
             await ack(interaction)  # live, but not with this button any more: nothing to count
             return True
         log.info("Click %s (%s) by %s came before message %s was live; handed to its view after %.2f s.",
