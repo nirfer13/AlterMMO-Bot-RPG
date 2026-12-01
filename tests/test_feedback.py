@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 
 import fakes
-from altermmo.core import challenge
+from altermmo.core import challenge, guards
+from altermmo.core.scene import Scene
 from altermmo.features import feedback
 
 
@@ -98,3 +100,140 @@ async def test_switched_off_and_broken_never_raise(game, kept, monkeypatch, tmp_
     feedback.configure(tmp_path / "elsewhere")
     monkeypatch.setattr(feedback, "file_for", broken)
     assert feedback.heard(game.bot, message) is False
+
+
+# -- !log ---------------------------------------------------------------------------------------
+
+def _write(day: date, *rows: str) -> None:
+    """Rows of ``day`` in the file of its month (``"HH:MM:SS | Nick (id) | text"``)."""
+    path = feedback.file_for(datetime(day.year, day.month, 1))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as file:
+        for row in rows:
+            file.write(f"{day.isoformat()} {row}\n")
+
+
+def _texts(channel) -> list[str]:
+    return [message.content or "" for message in channel.messages]
+
+
+async def test_log_works_only_on_a_private_channel(game, kept):
+    admin = game.add_member("Alter")
+    await feedback.show(Scene(bot=game.bot, channel=game.channel, author=admin), "3")
+    assert _texts(game.channel)[-1] == feedback.MSG_NOT_PRIVATE
+    assert feedback.is_private(game.bot, game.log_channel)
+    assert not feedback.is_private(game.bot, game.channel)
+
+
+async def test_log_of_the_last_days(game, kept):
+    admin = game.add_member("Alter")
+    today = datetime.now().date()
+    _write(today, "10:00:00 | Ala (1) | dzisiaj fajnie", "11:30:05 | Ola (2) | <@1> lag | odpowiedź na: 5")
+    _write(today - timedelta(days=1), "22:00:00 | Ela (3) | wczoraj")
+    _write(today - timedelta(days=5), "08:00:00 | Iza (4) | dawno")
+    scene = Scene(bot=game.bot, channel=game.log_channel, author=admin)
+    await feedback.show(scene, "2")
+    texts = _texts(game.log_channel)
+    assert texts[0].startswith("📝") and "ostatnie 2 dni" in texts[0] and "(3 wiadomości)" in texts[0]
+    body = "\n".join(texts[1:])
+    assert "`10:00` **Ala**: dzisiaj fajnie" in body and "`22:00` **Ela**: wczoraj" in body
+    assert "dawno" not in body
+    assert body.index("wczoraj") < body.index("dzisiaj")            # oldest day first
+    assert feedback.day_name(today) in body
+
+    game.log_channel.messages.clear()
+    await feedback.show(scene, "1")
+    texts = _texts(game.log_channel)
+    assert "dziś" in texts[0] and "(2 wiadomości)" in texts[0]
+
+
+async def test_log_of_one_day_and_wrong_input(game, kept):
+    admin = game.add_member("Alter")
+    today = datetime.now().date()
+    day = today - timedelta(days=2)
+    _write(day, "12:00:00 | Ala (1) | tamten dzień")
+    _write(today, "12:00:00 | Ala (1) | dziś")
+    scene = Scene(bot=game.bot, channel=game.log_channel, author=admin)
+
+    await feedback.show(scene, f"{day:%d.%m}")
+    texts = _texts(game.log_channel)
+    assert "(1 wiadomość)" in texts[0] and "tamten dzień" in texts[1] and "dziś" not in "\n".join(texts[1:])
+
+    game.log_channel.messages.clear()
+    await feedback.show(scene, (today - timedelta(days=3)).isoformat())
+    assert _texts(game.log_channel) == [feedback.MSG_NOTHING.format(
+        when=f"z dnia {feedback.day_name(today - timedelta(days=3))}")]
+
+    game.log_channel.messages.clear()
+    await feedback.show(scene, "wczoraj?")
+    assert _texts(game.log_channel) == [feedback.MSG_USAGE]
+
+
+async def test_log_menu_of_days(game, kept):
+    admin = game.add_member("Alter")
+    today = datetime.now().date()
+    _write(today - timedelta(days=1), "09:00:00 | Ala (1) | z wczoraj")
+    _write(today, "09:00:00 | Ola (2) | z dziś", "09:01:00 | Ola (2) | jeszcze")
+    task = asyncio.ensure_future(feedback.show(Scene(bot=game.bot, channel=game.log_channel, author=admin), None))
+    menu = await game.wait_for_buttons("pick", channel=game.log_channel)
+    select = menu.button("pick")
+    assert [option.label for option in select.options] == [feedback.day_name(today),
+                                                           feedback.day_name(today - timedelta(days=1))]
+    assert select.options[0].description == "2 wiadomości"
+    await game.click(menu, admin, "pick", values=[(today - timedelta(days=1)).isoformat()])
+    await task
+    texts = _texts(game.log_channel)
+    assert any("z wczoraj" in text for text in texts) and not any("z dziś" in text for text in texts)
+
+
+async def test_log_menu_with_nothing_kept(game, kept):
+    admin = game.add_member("Alter")
+    await feedback.show(Scene(bot=game.bot, channel=game.log_channel, author=admin), "")
+    assert _texts(game.log_channel) == [feedback.MSG_NOTHING_AT_ALL]
+
+
+async def test_a_long_log_goes_as_a_file(game, kept, tmp_path):
+    admin = game.add_member("Alter")
+    today = datetime.now().date()
+    _write(today, *(f"10:{i // 60:02d}:{i % 60:02d} | Ala (1) | {'bardzo długa wiadomość ' * 5}{i}"
+                    for i in range(120)))
+    await feedback.show(Scene(bot=game.bot, channel=game.log_channel, author=admin), "1")
+    [message] = game.log_channel.messages
+    assert "w pliku" in message.content and "(120 wiadomości)" in message.content and message.files
+    assert not list((tmp_path / "feedback").glob("wybrane-*"))       # the temporary file is gone
+
+
+def test_parse_day_and_chunks():
+    today = date(2026, 12, 1)
+    assert feedback.parse_day("30.11", today) == date(2026, 11, 30)
+    assert feedback.parse_day("31.12", today) == date(2025, 12, 31)   # the latest one not after today
+    assert feedback.parse_day("1.12", today) == date(2026, 12, 1)
+    assert feedback.parse_day("29.02", today) is None                 # neither 2026 nor 2025 has it
+    assert feedback.parse_day("2026-11-03", today) == date(2026, 11, 3)
+    assert feedback.parse_day("03.11.2025", today) == date(2025, 11, 3)
+    assert feedback.parse_day("32.11", today) is None and feedback.parse_day("abc", today) is None
+    text = "\n".join(f"linia {i} " + "x" * 50 for i in range(200)) + "\n" + "y" * 4500
+    parts = feedback.chunks(text, 1900)
+    assert all(len(part) <= 1900 for part in parts)
+    assert "".join(part.replace("\n", "") for part in parts) == text.replace("\n", "")
+
+
+async def test_log_is_an_administrator_command(game, kept, monkeypatch):
+    from altermmo.cogs.admin import AdminCog
+
+    cog = AdminCog(game.bot)
+    assert "log" in {command.name for command in cog.get_commands()}
+    shown = []
+
+    async def show(scene, argument):
+        shown.append((scene.channel, argument))
+
+    monkeypatch.setattr(feedback, "show", show)
+    admin = game.add_member("Alter")
+    ctx = SimpleNamespace(bot=game.bot, channel=game.log_channel, author=admin,
+                          message=fakes.FakeMessage(game.log_channel, admin, "!log 3"))
+    await cog.feedback_log.callback(cog, ctx, argument="3")
+    assert shown == [(game.log_channel, "3")]
+    # (Ordinary members are stopped by the cog's check - silently, like every command of the cog.)
+    with pytest.raises(guards.SilentCheckFailure):
+        await cog.cog_check(SimpleNamespace(author=game.add_member("Ala")))

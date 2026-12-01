@@ -14,7 +14,7 @@ from discord.ext import commands
 from .. import schema
 from ..core import clock, guards, io
 from ..core.scene import Scene
-from ..features import database, expsum
+from ..features import database, expsum, feedback
 
 log = logging.getLogger(__name__)
 
@@ -45,6 +45,13 @@ class AdminCog(commands.Cog, name="Admin"):
         whatever Horus has not picked up yet.
         """
         await expsum.show_file_exp(Scene.from_ctx(ctx))
+
+    # -- the players' feedback ------------------------------------------------------
+
+    @commands.command(name="log", brief="The players' messages on the boss channel (private channels only).")
+    async def feedback_log(self, ctx: commands.Context, *, argument: str | None = None) -> None:
+        """Usage: ``!log`` (a menu of days), ``!log 3`` (the last three days) or ``!log 30.11`` (one day)."""
+        await feedback.show(Scene.from_ctx(ctx), argument)
 
     # -- small debug helpers ------------------------------------------------------
 
