@@ -107,7 +107,8 @@ HELP_ID = BUTTON_PREFIX + "help"
 RAREST_ID = BUTTON_PREFIX + "rarest"
 NOTIFY_ID = BUTTON_PREFIX + "notify"
 
-PANEL_TITLE = "🎮 Wordian - Panel gry"
+#: ⚔️, not 🎮: the gamepad is a dark grey shape on Discord's dark theme (screenshots, 2026-12-01).
+PANEL_TITLE = "⚔️ Wordian - Panel gry"
 #: What the buttons do and how the game is played.
 PANEL_GAME_TEXT = (
     "Witaj, łowco! Stąd ruszysz na przygodę jednym kliknięciem. Wpisywane komendy działają tak jak "

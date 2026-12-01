@@ -218,7 +218,7 @@ def test_help_embed_fits_discord_limits_and_mentions_the_buttons():
     assert all(len(field.name) <= 256 and len(field.value) <= 1024 for field in embed.fields)
     assert len(embed) <= 6000
     text = help_cog.HELP_TEXT
-    assert hub.PANEL_TITLE == "🎮 Wordian - Panel gry" and "Centrum gry" not in text
+    assert hub.PANEL_TITLE == "⚔️ Wordian - Panel gry" and "Centrum gry" not in text
     for button in ("Panel gry", "Zaatakuj", "Dołącz", "Potwierdzam", "Dołącz do polowania",
                    "Otwórz skrzynię", "Pomódl się", "Gotowy"):
         assert f"**{button}**" in text
@@ -977,7 +977,7 @@ async def test_pinned_panel_gets_the_current_text_after_a_start(game, cog):
                         description="*Odpowiedzi tych pięciu przycisków widzisz tylko Ty.*")
     await panel.edit(embed=old)
     assert await hub.refresh_panel(bot) is True
-    assert panel.embeds[0].title == hub.PANEL_TITLE == "🎮 Wordian - Panel gry"
+    assert panel.embeds[0].title == hub.PANEL_TITLE == "⚔️ Wordian - Panel gry"
     assert "tylko Ty" not in panel.embeds[0].description and panel.pinned
     # ... so the supporters' part (2026-11-20) reaches a panel pinned earlier without a new !panel.
     assert panel.embeds[0].description == hub.PANEL_TEXT and "Dodatkowe benefity dla" in hub.PANEL_TEXT
