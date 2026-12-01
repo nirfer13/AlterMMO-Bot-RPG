@@ -335,6 +335,40 @@ async def test_the_time_of_each_sentence_and_the_martwe_wody(game_db, loot, monk
         [deity.sentence_limit(entry.word, 110 + extra) for entry, extra in zip(rounds, (30, 25, 20, 15, 10, 5))])
 
 
+@pytest.mark.parametrize("species, extras", [
+    (PetType.NERETH.value, (30, 25, 20, 15, 10, 5)),                        # Martwe wody: her owner gets more time
+    (PetType.VOID.value, (0, 0, 0, 0, 0, 0)),                               # the Wymiar Pustki never comes here
+    (PetType.NERETH.value + "-egg", (0, 0, 0, 0, 0, 0)),                    # an egg brings no power
+])
+async def test_a_mythic_companion_at_the_side_in_the_fight(game_db, loot, species, extras):
+    """The real companion read from the database (pets.fight_ability): only a hatched Pani martwych wód counts."""
+    from test_mythic_pets import MYTHIC
+
+    db = game_db.bot.db
+    egg = species.endswith("-egg")
+    ala = game_db.add_member("Ala")
+    await add_pet(db, 7, pet_lvl=0 if egg else 1, type=species.removesuffix("-egg"), **MYTHIC)
+    await add_owner(db, ala.id, 7)
+    writes(game_db, ala)
+    assert (await deity.fight(game_db.scene(ala), ala, None)).won
+    rounds = fightlog.last_fight(ala.id).rounds
+    assert len(rounds) == 6 and not game_db.channel.contains("Wymiar Pustki")
+    assert [entry.limit for entry in rounds] == pytest.approx(
+        [deity.sentence_limit(entry.word, 100 + extra) for entry, extra in zip(rounds, extras)])
+
+
+async def test_the_fight_report_speaks_of_sentences(game_db, loot):
+    """``!walka`` after a deity fight: the round lost was a sentence, not a word."""
+    ala = await fighter(game_db)
+    writes(game_db, ala, wrong_on=2)
+    assert not (await deity.fight(game_db.scene(ala), ala, None)).won
+    fight = fightlog.last_fight(ala.id)
+    text = fightreport.explain(fight, ala.id)
+    assert "walka z bóstwem" in text and "pomyłka w zdaniu" in text and "Zdanie „" in text
+    assert "błędne zdanie" in text and "Słowo „" not in text and "błędne słowo" not in text
+    assert "zupełnie inne słowa" in text                                    # (what he typed)
+
+
 async def test_the_pet_protects_crits_and_recites(game_db, loot, monkeypatch):
     ala = await fighter(game_db)
     # 6 sentences lowered by 20 % -> 4; every hit is critical -> two sentences are enough.
@@ -397,8 +431,9 @@ async def test_without_room_the_owner_gives_her_by_hand(game_db, loot, monkeypat
     writes(game_db, ala)
     assert (await deity.fight(game_db.scene(ala), ala, None)).won
     assert await db.fetchval("SELECT COUNT(*) FROM PETS") == before
-    assert game_db.channel.sent[-1].content.startswith("🌊 Z kart księgi wypływa czarna woda... **Pani martwych wód** "
-                                                       f"wybrała <@{ala.id}>, ale nie ma dla niej miejsca")
+    assert game_db.channel.sent[-1].content.startswith(f"🌊 Z kart księgi wypływa czarna woda... <@{ala.id}> - "
+                                                       "**Pani martwych wód** wybrała Ciebie, ale nie ma dla niej "
+                                                       "miejsca: ani przy Tobie")
     assert deity.LOG_PET_NO_ROOM.format(player_id=ala.id) in bot.owner_log
     assert "`!DajMitycznegoTowarzysza @gracz Nereth`" in deity.LOG_PET_NO_ROOM
 

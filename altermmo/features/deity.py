@@ -348,9 +348,9 @@ MSG_LOST_WRONG = "W księdze zapisano: *„{text}”* - {author}"
 MSG_LOST_SLOW = "Czas minął. W księdze zapisano: *„{text}”* - {author}"
 #: Pani martwych wód (the egg is placed first; then one of these).
 MSG_PET = "🌊 Z kart księgi wypływa czarna woda... <@{player_id}> - **Pani martwych wód** wybrała Ciebie."
-MSG_PET_NO_ROOM = ("🌊 Z kart księgi wypływa czarna woda... **Pani martwych wód** wybrała <@{player_id}>, ale nie ma "
-                   "dla niej miejsca - ani przy Tobie, ani w sakwie, ani w stajni. Administracja już wie i odda Ci "
-                   "ją, gdy zrobisz miejsce.")
+MSG_PET_NO_ROOM = ("🌊 Z kart księgi wypływa czarna woda... <@{player_id}> - **Pani martwych wód** wybrała Ciebie, "
+                   "ale nie ma dla niej miejsca: ani przy Tobie, ani w sakwie, ani w stajni. Administracja już wie "
+                   "i odda Ci ją, gdy zrobisz miejsce.")
 LOG_PET_NO_ROOM = ("Pani martwych wód (mityczne jajko Nereth) wybrała gracza <@{player_id}> po walce z bóstwem, ale "
                    "nie trafiła do niego (brak miejsca albo błąd bazy) - daj mu ją, gdy zrobi miejsce: "
                    "`!DajMitycznegoTowarzysza @gracz Nereth`")
@@ -399,12 +399,12 @@ async def _fight(scene: _Tracked, hunter: Any, deity: Deity, *, test: bool) -> f
     dust = await items.reserve_dust(bot, [hunter])  # (read now: nothing waits for the database in a round)
     hp = max(MIN_HP, boss._scaled_hp(HP, float(mods.get("hp_boost_perc", 0) or 0)
                                      - float(mods.get("hp_reduced_perc", 0) or 0) - pet["LOWHP_PERC"]))
+    pool = quotes()  # (read now: nothing waits for a file once the rounds run)
+    used: set[Quote] = set()
     await _send_rules(scene, hunter, deity, hp)
     await timing.pause(RULES_PAUSE)
     await challenge.countdown(channel)
 
-    pool = quotes()
-    used: set[Quote] = set()
     log.info("Deity fight%s: %s (%s) vs %s, %s sentences, pet power %r.", " (test)" if test else "", hunter,
              hunter.id, deity.id, hp, power or "-")
     fightlog.begin(channel, fightlog.KIND_DEITY, [hunter], detail=deity.id + (TEST_MARK if test else ""))
@@ -483,9 +483,13 @@ async def _won(scene: _Tracked, hunter: Any, deity: Deity, mods: dict[str, Any],
     log.info("Deity fight%s won by %s (%s).", " (test)" if test else "", hunter, hunter.id)
     scene.sent.clear()  # (the panel goes under what is said from here on)
     text = MSG_WON.format(name=deity.name, player_id=int(hunter.id))
-    if test:
-        await boss._guarded(bot, "ogłoszenie zwycięstwa", scene.send(text + "\n" + MSG_TEST_NOTE,
-                                                                     allowed_mentions=_mentions(hunter)))
+    if test:  # (not boss._guarded: a failing line of the owner's test pings nobody)
+        try:
+            await scene.send(text + "\n" + MSG_TEST_NOTE, allowed_mentions=_mentions(hunter))
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - only the owner's test
+            log.exception("Deity: the end of the owner's test could not be announced.")
         await _with_panel(scene)
         return won
     await boss._guarded(bot, "ogłoszenie zwycięstwa", scene.send(text, allowed_mentions=_mentions(hunter)))
