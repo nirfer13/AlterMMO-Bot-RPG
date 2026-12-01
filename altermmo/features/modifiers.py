@@ -587,7 +587,9 @@ async def random_modifiers(scene: "Scene", msg: bool = True, sacrefice: bool = F
     ``multi``: whether this draw may bring 2-3 different perks at once
     (:func:`roll_count`, owner 2026-12-01); by default the announced draws
     may - a prayer and a sacrifice - and the silent ones (a skill gem's
-    prayers) may not.  The first draw is exactly the draw there always was.
+    prayers) may not.  The first draw is exactly the draw there always was;
+    the next ones leave out what was drawn and its opposite (``ash.OPPOSITES``:
+    "+15 % życia" next to "-10 % życia" would undo each other).
     """
     bot = scene.bot
     count = roll_count() if (msg if multi is None else multi) else 1
@@ -596,6 +598,9 @@ async def random_modifiers(scene: "Scene", msg: bool = True, sacrefice: bool = F
     for _ in range(max(1, count)):
         current = _read(bot)
         taken = [name for name, _value in drawn]
+        if taken:  # (nor the opposite of a perk drawn now: the owner's word on the Proch - features/ash.py)
+            from .ash import OPPOSITES  # lazy: ash builds on this module
+            taken += [OPPOSITES[name] for name in taken if name in OPPOSITES]
         if drawn and not (_eligible(scene, current, taken) or _rare_eligible(current, taken)):
             break  # (nothing different is left to draw)
         modifier, value = draw_modifier(scene, current, leave_out=taken)

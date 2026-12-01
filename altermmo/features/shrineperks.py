@@ -79,6 +79,7 @@ CLEANUP_DAYS = 7
 #: "The pet ``{pet}`` (an SQL expression) is injured right now."
 _SQL_INJURED = f"EXISTS (SELECT 1 FROM {TABLE} i WHERE i.PET_ID = {{pet}} AND i.UNTIL > now())"
 _SQL_UNTIL = f"SELECT UNTIL FROM {TABLE} WHERE PET_ID = $1 AND UNTIL > now()"
+_SQL_UNTIL_OF = f"SELECT MAX(UNTIL) FROM {TABLE} WHERE PLAYER_ID = $1 AND UNTIL > now()"
 #: A new injury: from now, for ``$3`` hours; an older, longer one is kept (never shortened).
 _SQL_INJURE = f"""INSERT INTO {TABLE} (PET_ID, PLAYER_ID, INJURED_AT, UNTIL)
                   VALUES ($1, $2, now(), now() + make_interval(hours => $3::int))
@@ -158,6 +159,37 @@ async def injured_until(bot: "AlterBot", pet_id: Any) -> datetime | None:
     except Exception as exc:  # noqa: BLE001 - a window line: shown without it
         log.warning("The injury of pet %s could not be read: %s: %s", pet_id, type(exc).__name__, exc)
         return None
+
+
+async def injured_of(bot: "AlterBot", player_id: Any) -> datetime | None:
+    """When the last of the player's injured pets is back in play; None when none is injured.  Never raises.
+
+    "The player's" = injured while he owned it (:data:`TABLE`'s ``PLAYER_ID``)
+    - only for the words of a refusal (``missions``: nobody can go because
+    the companion is injured, not because it is an egg).
+    """
+    try:
+        if not await table_ready(bot):
+            return None
+        return await bot.db.fetchval(_SQL_UNTIL_OF, int(player_id))
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - the ordinary words then
+        log.warning("The injuries of player %s could not be read: %s: %s", player_id, type(exc).__name__, exc)
+        return None
+
+
+async def forget_in(con: Any, pet_id: Any) -> None:
+    """The pet ``pet_id`` left ``PETS`` (a sacrifice): its injury goes too, inside the caller's transaction.
+
+    A new pet takes ``MAX(PET_ID) + 1`` (``pets._SQL_INSERT_EGG``): without
+    this, the next egg of anybody could be born "injured" under the id of a
+    sacrificed injured pet.  The table is asked for first, so a missing table
+    never aborts the caller's transaction.  Raises on a database error (the
+    caller's transaction decides).
+    """
+    if await con.fetchval(f"SELECT to_regclass('{TABLE.lower()}') IS NOT NULL"):
+        await con.execute(f"DELETE FROM {TABLE} WHERE PET_ID = $1", int(pet_id))
 
 
 def _pets() -> Any:

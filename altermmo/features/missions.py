@@ -109,7 +109,7 @@ from ..core import challenge, clock, io, ui
 from ..core.db import DatabaseUnavailable
 from ..core.state import BossPhase, EventType
 from ..settings import ASSETS_DIR, CONFIG_DIR
-from . import auras, daily, items, pets, shortcuts
+from . import auras, daily, items, pets, shortcuts, shrineperks
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -1607,6 +1607,9 @@ MSG_UNAVAILABLE = ("Zlecenia są chwilowo niedostępne, <@{player_id}> <:Sadge:9
                    "jakiś czas.")
 MSG_NO_PET = ("Nie masz towarzysza, który mógłby wyruszyć, <@{player_id}> - jajka zostają w domu. Wykluj jajko "
               "(zdobądź dla niego poziom) i wróć tutaj <:Hmm:984767035617730620>")
+#: :data:`MSG_NO_PET` when a companion is injured (``features/shrineperks.py``: a lost boss fight's perk).
+MSG_NO_PET_INJURED = ("Twój towarzysz jest ranny, <@{player_id}> - wraca do sił {when} i dopiero wtedy wyruszy na "
+                      "zlecenie <:Sadge:936907659142111273>")
 MSG_PANEL_OLD = "Tablica zmieniła się w międzyczasie, <@{player_id}> - oto jej aktualny stan."
 MSG_SEND_CHANGED = ("Twoja stajnia zmieniła się od pokazania listy, <@{player_id}> - wybierz towarzysza jeszcze "
                     "raz.")
@@ -2041,6 +2044,14 @@ async def _config_broken(bot: "AlterBot", error: Exception) -> None:
         await report(MSG_OWNER_CONFIG.format(error=error))
 
 
+async def _no_pet_text(bot: "AlterBot", player_id: int) -> str:
+    """:data:`MSG_NO_PET`, or :data:`MSG_NO_PET_INJURED` when a companion of his is injured (never raises)."""
+    until = await shrineperks.injured_of(bot, player_id)
+    if until is not None:
+        return MSG_NO_PET_INJURED.format(player_id=player_id, when=ui.when(until))
+    return MSG_NO_PET.format(player_id=player_id)
+
+
 def _mention_of(player_id: int) -> discord.AllowedMentions:
     return discord.AllowedMentions(everyone=False, roles=False, users=[discord.Object(id=int(player_id))])
 
@@ -2176,8 +2187,9 @@ async def show_board(scene: "Scene", *, seen: int = 0) -> bool:
     player_id = pets._pid(member)
     now = await _look_safely(scene, seen=seen)
     if now.state in (OFF, NO_PET):
-        await scene.send((MSG_UNAVAILABLE if now.state == OFF else MSG_NO_PET).format(player_id=player_id),
-                         allowed_mentions=_mention_of(player_id))
+        text = MSG_UNAVAILABLE.format(player_id=player_id) if now.state == OFF else await _no_pet_text(
+            scene.bot, player_id)
+        await scene.send(text, allowed_mentions=_mention_of(player_id))
         return False
     panel = MissionPanel(member)
     try:
@@ -2374,8 +2386,8 @@ class MissionPanel(ui.PanelView):
     async def _show(self, interaction: Any, now: Look, notice: str | None = None, *, sent: bool = False) -> None:
         """Show ``now`` (a notice first: what the player is told comes with the new view)."""
         if now.state in (OFF, NO_PET):
-            await ui.reply(interaction, (MSG_UNAVAILABLE if now.state == OFF else MSG_NO_PET).format(
-                player_id=self.owner_id))
+            await ui.reply(interaction, MSG_UNAVAILABLE.format(player_id=self.owner_id) if now.state == OFF
+                           else await _no_pet_text(interaction.client, self.owner_id))
             await self.finish()
             return
         try:

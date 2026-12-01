@@ -3426,6 +3426,7 @@ async def _sacrifice_in(con: Any, player_id: int, pet_id: int, keeps: bool, *, r
     pet = await _pet(con, pet_id, lock=True) if keeps else None
     kept = await album.keep(con, player_id, pet) if pet is not None else None
     gone = await con.fetchrow("DELETE FROM PETS WHERE PET_ID = $1 RETURNING SHINY, ULTRA_SHINY, MYTHIC", pet_id)
+    await shrineperks.forget_in(con, pet_id)  # (its id may be the next egg's: features/shrineperks.py)
     return Sacrificed(kept, petcards.tier_of(gone) if gone is not None else "")
 
 

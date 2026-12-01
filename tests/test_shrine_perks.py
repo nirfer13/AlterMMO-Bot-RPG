@@ -19,13 +19,15 @@ import pytest
 
 from altermmo import schema
 from altermmo.core.state import BossInfo
-from altermmo.features import boss, daily, deity, dova, modifiers, pets, shrineperks
+from altermmo.core import ui
+from altermmo.features import boss, daily, deity, dova, missions, modifiers, pets, shrineperks, training
 from altermmo.features.pets import PetType
 
+from fakes import FakeInteraction
 from test_boss import team_answers
 from test_deity import fighter as deity_fighter, has_panel as deity_has_panel, panel as deity_panel
 from test_deity import writes as deity_writes
-from test_pets import add_owner, add_pet, owner_row, pet_row
+from test_pets import add_owner, add_pet, confirms, owner_row, pet_row
 
 #: The real rolls (tests/conftest.py replaces them before every test; this module is imported earlier).
 REAL_ROLL_RARE = modifiers.roll_rare
@@ -227,6 +229,17 @@ async def test_a_generous_prayer_brings_two_different_perks_in_one_readable_anno
     assert sum(1 for message in game.channel.sent if message.embeds) == 1     # one announcement for both
 
 
+async def test_a_generous_prayer_never_brings_perks_that_undo_each_other(game, monkeypatch):
+    """(Review, 2026-12-01; the owner's word on the Proch, 2026-11-30.)  No "+life" next to "-life"."""
+    monkeypatch.setattr(modifiers, "roll_count", lambda: 3)
+    pools = rig_choice(monkeypatch, "hp_boost_perc", "time_reduced_perc", "points_boost")
+    await modifiers.random_modifiers(game.scene(game.add_member("Ala")), True)
+    assert "hp_reduced_perc" in pools[0] and "time_increased_perc" in pools[0]
+    assert not {"hp_boost_perc", "hp_reduced_perc"} & set(pools[1])
+    assert not {"hp_boost_perc", "hp_reduced_perc", "time_reduced_perc", "time_increased_perc"} & set(pools[2])
+    assert "aż 3 perki" in game.channel.messages[-1].embeds[0].description
+
+
 async def test_three_perks_at_once_with_a_rare_one_and_a_rest(game, monkeypatch, tmp_path):
     player = game.add_member("Ala")
     rested = []
@@ -365,9 +378,10 @@ async def test_a_failing_database_costs_the_fight_nothing(game_db, no_random_los
 
 # == the injured companion ========================================================================
 
-async def test_a_lost_fight_injures_the_companion_for_a_day(game_db):
+async def test_a_lost_fight_injures_the_companion_for_a_day(game_db, monkeypatch):
     bot, db = game_db.bot, game_db.bot.db
     ala = await hatched(game_db, pet_name="Burek", crit_perc=10, def_perc=7, slow_perc=5)
+    monkeypatch.setattr(boss, "_roll", lambda chance: False)  # (the pet's 7 % guard must not save the fight)
     await modifiers.modify_modifiers(bot, INJURY, 1)
     before = datetime.now(timezone.utc)
     text = await lose_single(game_db, ala)
@@ -462,6 +476,56 @@ async def test_the_pet_window_says_when_it_is_back(game_db):
     await pets.show_pet(game_db.scene(ala), ala, buttons=False)
     description = game_db.channel.messages[-1].embeds[0].description
     assert description.endswith(f"\n🤕 **Ranny** - wraca do walki <t:{int(until.timestamp())}:R>")
+
+
+async def test_an_injured_companion_is_refused_at_the_training_sign_up(game_db):
+    """(Review, 2026-12-01.)  Told at the click why - not dropped later as if it were "no hatched companion"."""
+    bot = game_db.bot
+    ala = await hatched(game_db)
+    sign_up = type("SignUp", (), {"_clicked": set(), "scene": game_db.scene()})()
+    allow = training._TrainingSignUp._allow
+    assert await allow(sign_up, FakeInteraction(bot, ala), "join") is None
+    _name, until = await shrineperks.injure(bot, ala.id)
+    sign_up._clicked = set()                                                   # (a new sign-up)
+    assert await allow(sign_up, FakeInteraction(bot, ala), "join") == training.MSG_TRAINING_INJURED.format(
+        when=ui.when(until))
+
+
+async def test_missions_say_the_companion_is_injured_rather_than_an_egg(game_db):
+    """(Review, 2026-12-01.)  The only hatched companion is injured: the refusal says so, not "hatch an egg"."""
+    bot = game_db.bot
+    ala = await hatched(game_db)
+    _name, until = await shrineperks.injure(bot, ala.id)
+    assert await missions.show_board(game_db.scene(ala)) is False
+    assert game_db.channel.messages[-1].content == (
+        f"Twój towarzysz jest ranny, <@{ala.id}> - wraca do sił {ui.when(until)} i dopiero wtedy wyruszy na "
+        "zlecenie <:Sadge:936907659142111273>")
+    assert await shrineperks.injured_of(bot, ala.id) == until
+    await bot.db.execute("UPDATE PET_INJURIES SET UNTIL = now() - interval '1 second'")
+    assert await shrineperks.injured_of(bot, ala.id) is None
+    assert await missions.show_board(game_db.scene(ala)) is True                # (back in play: the board)
+
+
+async def test_a_sacrificed_injured_pet_leaves_no_injury_for_the_next_egg(game_db, monkeypatch):
+    """(Review, 2026-12-01.)  A new pet takes MAX(PET_ID) + 1: the next egg must not be born "injured"."""
+    bot, db = game_db.bot, game_db.bot.db
+    ala = await hatched(game_db, pet_id=5)
+    await shrineperks.injure(bot, ala.id)
+
+    async def no_modifier(scene, msg=True, sacrefice=False):
+        return "points_boost"
+
+    monkeypatch.setattr(pets.modifiers, "random_modifiers", no_modifier)
+    confirms(game_db, ala)
+    assert await pets.discard_pet(game_db.scene(ala)) is True
+    assert await pet_row(db, 5) is None
+    assert await db.fetch("SELECT * FROM PET_INJURIES") == []
+    await add_pet(db, 5, pet_lvl=1)                                             # (the id comes back)
+    assert await shrineperks.injured_until(bot, 5) is None
+    # Without the table a sacrifice still works (no statement against a missing table).
+    await db.execute("DROP TABLE PET_INJURIES")
+    async with db.transaction() as con:
+        await shrineperks.forget_in(con, 5)
 
 
 async def test_a_lost_legendary_fight_hits_every_member_of_the_party(game_db, monkeypatch, no_random_loss):
