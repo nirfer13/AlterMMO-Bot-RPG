@@ -720,7 +720,9 @@ async def test_display_buttons_post_what_the_typed_commands_post(game_db, pins, 
     stable, = clicked["Stajnia"]
     assert isinstance(stable.view, pets.StablePanel) and "Mruczek" in stable.text
     bag, = clicked["Przedmioty"]                                         # (features/items.py, 2026-11-26)
-    assert bag.embeds[0].title == items.VIEW_TITLE and f"<@{ala.id}>" in bag.text and bag.view is None
+    assert bag.embeds[0].title == items.VIEW_TITLE and f"<@{ala.id}>" in bag.text
+    # (2026-12-01: the item buttons under it - here the Zwoje odrodzenia's two, features/itembuttons.py.)
+    assert [child.item.label for child in bag.view.children] == ["Odrodzenie", "Mocne odrodzenie"]
     assert [m.embeds[0].title for m in clicked["Rankingi"]] == [            # (a supporter: four rankings)
         "Ranking łowców potworów!", "Eksploratorzy Wieży Śmierci!", "Najbardziej utalentowani towarzysze!",
         albumrank.MSG_TITLE]
