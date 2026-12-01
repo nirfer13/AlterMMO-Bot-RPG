@@ -172,6 +172,10 @@ async def test_the_experienced_go_straight_to_the_countdown(game_db, monkeypatch
     assert channel.count(COUNTDOWN) == 1                                      # the countdown itself stays
     assert pauses.before == []                                                # ... with no pause before it
     assert sorted(_CALLS[0]) == sorted(player.id for player in players)
+    # One line still says who fights (owner, 2026-12-01: "zostaw jedną linię, która mówi, że zaatakowałeś bossa
+    # i @gracz"): the opening's first line, before the countdown, naming the fighter(s), without the rule bullets.
+    opening = [m for m in channel.sent[:index_of(channel, COUNTDOWN)] if f"<@{players[0].id}>" in (m.content or "")]
+    assert len(opening) == 1 and "\n" not in opening[0].content and "- **" not in opening[0].content
 
 
 @pytest.mark.parametrize("kind", ["group", "hunt party"])
@@ -283,6 +287,12 @@ async def test_a_strange_answer_is_no_veteran(game, monkeypatch):
 
     monkeypatch.setattr(veterans, "_read", strange)
     assert await veterans.experienced(game.bot, [1]) is False
+
+
+async def test_the_opening_keeps_only_its_first_line_for_the_experienced():
+    text = "Zaatakowałeś bossa <@1>! <:REEeee:1>\n- **Wpisuj słowa**\n\nPrzygotuj się!"
+    assert veterans.opening(text, True) == "Zaatakowałeś bossa <@1>! <:REEeee:1>"
+    assert veterans.opening(text, False) == text
 
 
 async def test_lead_in(monkeypatch, pauses):

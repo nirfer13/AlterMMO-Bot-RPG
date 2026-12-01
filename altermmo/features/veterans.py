@@ -186,6 +186,16 @@ async def experienced(bot: Any, players: Iterable[Any]) -> bool:
     return result
 
 
+def opening(text: str, skip_rules: bool) -> str:
+    """The fight's opening message: whole for a newcomer, only its first line for the experienced.
+
+    Owner, 2026-12-01: "Jeśli doświadczony walczy, to zostaw jedną linię, która mówi, że zaatakowałeś
+    bossa i @gracz. Bez zasad i bez pauzy" - the first line names who fights ("Zaatakowałeś bossa @X!"),
+    the rule bullets under it are left out (and :func:`lead_in` skips the pause).
+    """
+    return str(text).split("\n", 1)[0].rstrip() if skip_rules else str(text)
+
+
 async def lead_in(skip: bool, seconds: float, *, noticed: bool = False) -> None:
     """The pause between the start messages and ``challenge.countdown``.
 

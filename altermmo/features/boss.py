@@ -1452,8 +1452,7 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
 
     # An experienced player skips the rules and their pause (owner, 2026-12-01: features/veterans.py).
     skip_rules = await veterans.experienced(bot, [hunter])
-    if not skip_rules:
-        await scene.send(MSG_SINGLE_START.format(user_id=hunter.id))
+    await scene.send(veterans.opening(MSG_SINGLE_START.format(user_id=hunter.id), skip_rules))
     mods = await modifiers.load_modifiers(bot)
     pet = await _pet_skills(bot, hunter.id)
     from . import wine
@@ -2072,8 +2071,7 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
     felt = await wine.say_felt(scene, players, wine.pour(bot, pets))  # (a 100-letnie wino: features/wine.py)
     dust = await items.reserve_dust(bot, players)  # (read now: nothing waits for the database in a round)
 
-    if not skip_rules:
-        await scene.send(MSG_GROUP_START.format(mentions=mentions))
+    await scene.send(veterans.opening(MSG_GROUP_START.format(mentions=mentions), skip_rules))
     from . import voiddim
 
     powers = await voiddim.prepare(scene, players)  # (the companions' powers, before the countdown: voiddim.py)
