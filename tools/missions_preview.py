@@ -261,6 +261,8 @@ class FakeBossCycle:
         self.can = True
         self.in_the_way = False
         self.comes = True
+        self.enabled = True
+        self.open_event: str | None = None
 
     def can_summon(self) -> bool:
         return self.can
@@ -268,7 +270,10 @@ class FakeBossCycle:
     def activity_in_the_way(self) -> bool:
         return self.in_the_way
 
-    async def summon(self, scene: Any, rarity: int) -> bool:
+    def open_event_in_the_way(self) -> str | None:
+        return self.open_event
+
+    async def summon(self, scene: Any, rarity: int, **_kwargs: Any) -> bool:
         return self.comes
 
 
@@ -598,6 +603,12 @@ class Builder:
             lines=[{"kind": "egg", "class": "great_egg", "status": "active", "place": 0, "pet_id": 7204,
                     "mythic": False, "shiny": False, "ultra": True}, {"kind": "scrolls", "n": 1},
                    {"kind": "shards", "n": 5}]), True))
+        mlyn = self.offer("mlyn", 6)
+        rows.append(("wynik-przedmioty", "Wynik - przedmioty (przynęta, lina, klucz, pył)", self.mission_row(
+            mlyn, P_MRUCZEK, 0, status="paid", elapsed=1.1,
+            outcome=self.outcome(missions.SUCCESS, "mlyn", 33, []),
+            lines=[{"kind": "scrolls", "n": 1}, {"kind": "shards", "n": 4}, {"kind": "bait"}, {"kind": "rope"},
+                   {"kind": "key"}, {"kind": "dust"}]), True))
         jelen = self.offer("jelen", 8)
         rows.append(("wynik-rzadkie-jajko", "Wynik - Rzadkie jajko (miniatura)", self.mission_row(
             jelen, P_ISKRA, 1, status="paid", elapsed=1.1,
@@ -627,6 +638,7 @@ class Builder:
                                       lines=[{"kind": "place", "off": True, "comp": {"scrolls": 10}},
                                              {"kind": "pouch", "off": True, "comp": {"scrolls": 15}},
                                              {"kind": "summon", "off": True, "comp": {"scrolls": 20}},
+                                             {"kind": "revive", "off": True, "comp": {"shards": 25}},
                                              {"kind": "scrolls", "n": 1}]), True))
         lost = dict(owce, key="stare_zlecenie")
         rows.append(("wynik-bez-konfiguracji", "Wynik - zlecenia nie ma już w konfiguracji (tekst zastępczy)",

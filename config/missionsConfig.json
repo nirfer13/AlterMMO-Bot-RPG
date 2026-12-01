@@ -1,5 +1,5 @@
 {
-  "_opis": "Zlecenia towarzysza. offers: wagi rzadkosci dla slotow 2 i 3 (slot 1 zawsze zwykle), pity_after: po tylu tablicach bez epickiego slot 3 jest epicki. reroll_price: cena Nowych zlecen w zwojach (0 = wylaczone), rerolls_per_period: ile razy na okres. great_divisor: wielki sukces gdy rzut < szansa // great_divisor. summon_cap: nieuzywane (Zwojow przywolania mozna miec dowolnie wiele; klucz zostaje dla starszej wersji bota). tiers: dla kazdej rzadkosci godziny i mnozniki nagrod (ta sama dlugosc listy), cele statystyk, wzor szansy base + talent*talent_towarzysza(max 9) + span*dopasowanie, przyciete do min..max, nagrody za sukces (zwoje i fragmenty to oczekiwana liczba, reszta to szanse 0..1, wszystko razy mnoznik; summon: szansa wg godzin, bez mnoznika) i fragmenty za porazke. compensation: co gracz dostaje, gdy nagrody nie da sie dac. eggs: min_class i rerolls (ozdoby tylko dla wspierajacych) jaj ze zlecen. missions: katalog; needs to kolumny PETS (DETECTION = wyczuwanie bossa), star to nagroda x2. Plik jest czytany przy kazdym losowaniu, wyslaniu i odbiorze - zmiany dzialaja bez restartu, ale nie zmieniaja juz wylosowanych tablic.",
+  "_opis": "Zlecenia towarzysza. offers: wagi rzadkosci dla slotow 2 i 3 (slot 1 zawsze zwykle), pity_after: po tylu tablicach bez epickiego slot 3 jest epicki. reroll_price: cena Nowych zlecen w zwojach (0 = wylaczone), rerolls_per_period: ile razy na okres. great_divisor: wielki sukces gdy rzut < szansa // great_divisor. summon_cap: nieuzywane (Zwojow przywolania mozna miec dowolnie wiele; klucz zostaje dla starszej wersji bota). tiers: dla kazdej rzadkosci godziny i mnozniki nagrod (ta sama dlugosc listy), cele statystyk, wzor szansy base + talent*talent_towarzysza(max 9) + span*dopasowanie, przyciete do min..max, nagrody za sukces (zwoje i fragmenty to oczekiwana liczba, reszta to szanse 0..1, wszystko razy mnoznik; summon: szansa wg godzin, bez mnoznika) i fragmenty za porazke. Przedmioty (bait = Przyneta, revive = Zwoj wskrzeszenia, rope = Lina sztygara, key = Klucz do wiezy, dust = Nieuchwytny pyl) to szanse jak jajka. compensation: co gracz dostaje, gdy nagrody nie da sie dac (przedmioty: tylko gdy w bazie brak tabeli przedmiotow). eggs: min_class i rerolls (ozdoby tylko dla wspierajacych) jaj ze zlecen. missions: katalog; needs to kolumny PETS (DETECTION = wyczuwanie bossa), star to nagroda x2. Plik jest czytany przy kazdym losowaniu, wyslaniu i odbiorze - zmiany dzialaja bez restartu, ale nie zmieniaja juz wylosowanych tablic.",
   "offers": {
     "slot2": {"zwykle": 50, "rzadkie": 45, "epickie": 5},
     "slot3": {"zwykle": 0, "rzadkie": 70, "epickie": 30},
@@ -15,7 +15,8 @@
       "base": 38, "talent": 2, "span": 42, "min": 15, "max": 95,
       "targets": {"CRIT_PERC": 8, "REPLACE_PERC": 8, "DEF_PERC": 8, "DROP_PERC": 8, "LOWHP_PERC": 8, "SLOW_PERC": 12},
       "success": {"scrolls": 0.3, "shards": 2, "egg": 0.08, "rare_egg": 0, "great_egg": 0, "level": 0.04,
-                  "stone": 0.01, "mirror": 0.01, "place": 0.004, "pouch": 0.002, "summon": {}},
+                  "stone": 0.01, "mirror": 0.01, "place": 0.004, "pouch": 0.002,
+                  "bait": 0.06, "revive": 0.04, "rope": 0.04, "key": 0.02, "dust": 0.002, "summon": {}},
       "failure_shards": 1
     },
     "rzadkie": {
@@ -23,7 +24,8 @@
       "base": 14, "talent": 2, "span": 52, "min": 8, "max": 90,
       "targets": {"CRIT_PERC": 15, "REPLACE_PERC": 15, "DEF_PERC": 15, "DROP_PERC": 15, "LOWHP_PERC": 15, "SLOW_PERC": 22},
       "success": {"scrolls": 0.6, "shards": 3, "egg": 0.10, "rare_egg": 0.04, "great_egg": 0, "level": 0.07,
-                  "stone": 0.03, "mirror": 0.03, "place": 0.012, "pouch": 0.008, "summon": {}},
+                  "stone": 0.03, "mirror": 0.03, "place": 0.012, "pouch": 0.008,
+                  "bait": 0.08, "revive": 0.06, "rope": 0.06, "key": 0.04, "dust": 0.005, "summon": {}},
       "failure_shards": 1
     },
     "epickie": {
@@ -31,13 +33,16 @@
       "base": 0, "talent": 2, "span": 58, "min": 3, "max": 80,
       "targets": {"CRIT_PERC": 24, "REPLACE_PERC": 24, "DEF_PERC": 24, "DROP_PERC": 24, "LOWHP_PERC": 24, "SLOW_PERC": 36},
       "success": {"scrolls": 1.2, "shards": 5, "egg": 0.12, "rare_egg": 0.08, "great_egg": 0.015, "level": 0.10,
-                  "stone": 0.06, "mirror": 0.06, "place": 0.025, "pouch": 0.015, "summon": {"18": 0.01, "24": 0.02}},
+                  "stone": 0.06, "mirror": 0.06, "place": 0.025, "pouch": 0.015,
+                  "bait": 0.10, "revive": 0.08, "rope": 0.08, "key": 0.06, "dust": 0.01, "summon": {"18": 0.01, "24": 0.02}},
       "failure_shards": 2
     }
   },
   "compensation": {
     "egg": {"shards": 3}, "rare_egg": {"scrolls": 1}, "great_egg": {"scrolls": 3}, "level": {"shards": 3},
-    "place": {"scrolls": 10}, "pouch": {"scrolls": 15}, "summon": {"scrolls": 20}
+    "place": {"scrolls": 10}, "pouch": {"scrolls": 15}, "summon": {"scrolls": 20},
+    "bait": {"shards": 10}, "revive": {"shards": 25}, "rope": {"shards": 20}, "key": {"shards": 50},
+    "dust": {"shards": 160}
   },
   "eggs": {"egg": {"min_class": 0, "rerolls": 0}, "rare_egg": {"min_class": 900, "rerolls": 3},
            "great_egg": {"min_class": 980, "rerolls": 6}},

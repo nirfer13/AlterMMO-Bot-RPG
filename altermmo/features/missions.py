@@ -46,7 +46,13 @@ rolled keeps its snapshot):
 * the paid reroll ("Nowe zlecenia", :func:`reroll`), the recall ("Zawołaj z
   powrotem", :func:`recall`: no reward, the period's mission is used up) and
   the Zwój przywołania (:func:`use_summon_scroll`: a mythic boss; nothing is
-  taken when it cannot come, and it is given back when it did not come).
+  taken when it cannot come, and it is given back when it did not come);
+* since 2026-12-01 a mission also brings items of the item store
+  (``features/items.py``, :data:`ITEM_REWARDS`: the Przynęta, the Zwój
+  wskrzeszenia, the Lina sztygara, the Klucz do wieży and - very rarely - the
+  Nieuchwytny pył; owner: "make sure missions drop other items than scrolls
+  and fragments").  The Pióro Żar-ptaka, Dova's prizes, the Obol, the
+  Gałązka, the wine, the ash and the god items never come from a mission.
 
 What the player sees (§8): ONE panel (:class:`MissionPanel`, posted by
 :func:`show_board` - the hub's "Zlecenia" button, ``!zlecenia`` and the button
@@ -103,7 +109,7 @@ from ..core import challenge, clock, io, ui
 from ..core.db import DatabaseUnavailable
 from ..core.state import BossPhase, EventType
 from ..settings import ASSETS_DIR, CONFIG_DIR
-from . import auras, daily, pets, shortcuts
+from . import auras, daily, items, pets, shortcuts
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -175,12 +181,17 @@ MAX_CHANCE = 98
 
 #: Every kind of reward, in the order :func:`draw_rewards` draws them (and a result lists them).
 REWARD_KINDS: tuple[str, ...] = ("scrolls", "shards", "egg", "rare_egg", "great_egg", "level", "stone", "mirror",
-                                 "place", "pouch", "summon")
+                                 "place", "pouch", "bait", "revive", "rope", "key", "dust", "summon")
+#: The rewards that are items of the item store (``PLAYER_ITEMS``): kind -> ``items`` key (2026-12-01).
+ITEM_REWARDS: Mapping[str, str] = {"bait": items.BAIT, "revive": items.REVIVE_SCROLL, "rope": items.ROPE,
+                                   "key": items.TOWER_KEY, "dust": items.DUST}
 #: The rewards whose ``success`` value is an expected count (the rest are chances).
 COUNTED_KINDS: tuple[str, ...] = ("scrolls", "shards")
 EGG_KINDS: tuple[str, ...] = ("egg", "rare_egg", "great_egg")
-#: The rewards that can fail to be given at the claim (``compensation`` of the config).
-COMPENSATED_KINDS: tuple[str, ...] = ("egg", "rare_egg", "great_egg", "level", "place", "pouch", "summon")
+#: The rewards that can fail to be given at the claim (``compensation`` of the config) - an item only while
+#: the table ``PLAYER_ITEMS`` is not there (``items.table_ready``).
+COMPENSATED_KINDS: tuple[str, ...] = ("egg", "rare_egg", "great_egg", "level", "place", "pouch", "summon",
+                                      *ITEM_REWARDS)
 #: What a compensation can be paid in.
 COMPENSATION_ITEMS: tuple[str, ...] = ("scrolls", "shards")
 #: The ★ specialty as the texts name it (its chance - or count - is doubled).
@@ -189,6 +200,8 @@ STAR_WORDS: dict[str, str] = {
     "scrolls": "📜 zwoje odrodzenia", "shards": "🧩 fragmenty zwoju", "level": "⬆️ poziom dla towarzysza",
     "stone": "💎 kamień olśnienia", "mirror": "🪞 lustro wizualiów", "place": "🐴 miejsce w stajni",
     "pouch": "👝 lepsza sakwa", "summon": "📯 Zwój przywołania",
+    "bait": "🪤 przynęta", "revive": "🕊️ zwój wskrzeszenia", "rope": "🪢 lina sztygara", "key": "🗝️ klucz do wieży",
+    "dust": "✨ nieuchwytny pył",
 }
 
 #: ``OUTCOME.result``.
@@ -1007,13 +1020,15 @@ async def claim(scene: "Scene", player_id: Any, mission_id: int, *, announce: bo
     config = load_config()
     upgrades, big = await pets._owner_shape(bot)
     cosmetics, frames = await pets._cosmetic_state(bot)
+    # (Asked before the transaction: a statement against a missing table would abort it.)
+    items_ok = await items.table_ready(bot)
     async with bot.db.transaction() as con:
         await pets._lock_player(con, player_id)
         row = await con.fetchrow(_SQL_CLAIM, mission_id, player_id, bool(shown))
         if row is None:
             return None
         granted = await _grant(con, bot, member, player_id, row, config, upgrades=upgrades, big=big,
-                               cosmetics=cosmetics, frames=frames)
+                               cosmetics=cosmetics, frames=frames, items_ok=items_ok)
         await con.execute(_SQL_RESULT, mission_id, _dump({"lines": granted.lines, "notes": []}))
     log.info("Missions: mission %s of player %s paid: %s.", mission_id, player_id,
              ", ".join(line.get("kind", "?") + ("*" if "comp" in line else "") for line in granted.lines) or "nothing")
@@ -1033,12 +1048,14 @@ async def claim(scene: "Scene", player_id: Any, mission_id: int, *, announce: bo
 
 
 async def _grant(con: Any, bot: "AlterBot", member: Any, player_id: int, row: Any, config: Config, *,
-                 upgrades: bool, big: bool, cosmetics: bool, frames: bool) -> Granted:
+                 upgrades: bool, big: bool, cosmetics: bool, frames: bool, items_ok: bool) -> Granted:
     """Give the rewards of ``row``'s outcome inside the claim's transaction; every write is a pets core.
 
     The order (§3.5): a stable place, the pouch step, the Zwój przywołania,
     the eggs (in reward order - a new place or pouch slot can take them), the
-    level, then ONE update of every counter (scrolls, shards, stones,
+    level, the items of the item store (``items.grant_in``; ``items_ok``:
+    the caller found ``PLAYER_ITEMS`` - without it each item is compensated,
+    ``"off"``), then ONE update of every counter (scrolls, shards, stones,
     mirrors and all compensations).  A reward that cannot be given is
     compensated by the current config.
     """
@@ -1103,6 +1120,13 @@ async def _grant(con: Any, bot: "AlterBot", member: Any, player_id: int, row: An
                 lines[index].update(aura=change.stat, aura_perc=change.value)
         else:
             compensate(index, "level", kind="level", name=str(pet.get("name") or pets.DEFAULT_NAME))
+    for index, reward in each(*ITEM_REWARDS):
+        kind = reward["kind"]
+        if items_ok:
+            await items.grant_in(con, player_id, ITEM_REWARDS[kind], 1)
+            lines[index] = {"kind": kind}
+        else:
+            compensate(index, kind, kind=kind, off=True)
     for index, reward in each(*_ITEMS):
         kind = reward["kind"]
         count = max(pets._int(reward.get("n", 1)), 0) if kind in COUNTED_KINDS else 1
@@ -1450,10 +1474,10 @@ NEED_LABELS: dict[str, str] = dict(zip(pets.SKILL_POOL, pets.SKILL_LABELS))
 #: What a tier's missions bring, in words - no number (``LOOT_SUMMON`` is added to an epic offer whose hours
 #: can bring a Zwój przywołania).
 LOOT_WORDS: tuple[str, ...] = (
-    "🧩 fragmenty, 📜 zwoje, czasem 🥚 jajko albo ⬆️ poziom",
-    "🧩 📜 więcej zwojów, 🥚 jajka (też rzadkie), 💎 kamienie i 🪞 lustra, rzadko 🐴 miejsce w stajni albo "
-    "👝 lepsza sakwa",
-    "🧩 📜 najwięcej zwojów, 🥚 rzadkie i nadzwyczajne jajka, 💎 🪞, 🐴, 👝",
+    "🧩 fragmenty, 📜 zwoje, czasem 🥚 jajko, ⬆️ poziom albo 🎒 przedmioty",
+    "🧩 📜 więcej zwojów, 🥚 jajka (też rzadkie), 🎒 przedmioty, 💎 kamienie i 🪞 lustra, rzadko 🐴 miejsce "
+    "w stajni albo 👝 lepsza sakwa",
+    "🧩 📜 najwięcej zwojów, 🥚 rzadkie i nadzwyczajne jajka, 🎒 więcej przedmiotów, 💎 🪞, 🐴, 👝",
 )
 LOOT_SUMMON = ", a bardzo rzadko 📯 Zwój przywołania"
 
@@ -1535,8 +1559,8 @@ RESULT_TITLES: dict[str, str] = {
 }
 RESULT_TEXTS: dict[str, str] = {
     SUCCESS: "<@{player_id}>, Twój towarzysz wykonał zlecenie {square} **{mission}** (szansa była {chance}%).",
-    GREAT: ("<@{player_id}>, Twój towarzysz wykonał zlecenie {square} **{mission}** brawurowo - łup jest "
-            "podwójny! (szansa była {chance}%)"),
+    GREAT: ("<@{player_id}>, Twój towarzysz wykonał zlecenie {square} **{mission}** brawurowo - zwojów i "
+            "fragmentów jest dwa razy więcej! (szansa była {chance}%)"),
     FAIL: ("<@{player_id}>, zlecenie {square} **{mission}** się nie powiodło <:Sadge:936907659142111273> "
            "(szansa była {chance}%)."),
     "recalled": "<@{player_id}>, **{name}** przerwał zlecenie {square} **{mission}** i wrócił bez łupu.",
@@ -1575,6 +1599,9 @@ MSG_GOT_SUMMON_COMP = "📯 Zwój przywołania - masz już {cap}, więc dostajes
 MSG_GOT_PLACE_OFF = "🐴 Miejsce w stajni - chwilowo niedostępne, więc dostajesz {comp}"
 MSG_GOT_POUCH_OFF = "🎒 Sakwa - chwilowo niedostępna, więc dostajesz {comp}"
 MSG_GOT_SUMMON_OFF = "📯 Zwój przywołania - chwilowo niedostępny, więc dostajesz {comp}"
+#: An item of the item store (:data:`ITEM_REWARDS`), and the same when the store is not there (``"off"``).
+MSG_GOT_ITEM = "{emoji} {name}"
+MSG_GOT_ITEM_OFF = "{emoji} {name} - przedmioty są chwilowo niedostępne, więc dostajesz {comp}"
 
 MSG_UNAVAILABLE = ("Zlecenia są chwilowo niedostępne, <@{player_id}> <:Sadge:936907659142111273> Spróbuj ponownie za "
                    "jakiś czas.")
@@ -1779,6 +1806,11 @@ def result_line(entry: Mapping[str, Any]) -> str | None:
                 return MSG_GOT_SUMMON_OFF.format(comp=_comp_text(comp))
             return MSG_GOT_SUMMON_COMP.format(cap=pets._int(entry.get("cap")), comp=_comp_text(comp))
         return MSG_GOT_SUMMON
+    if kind in ITEM_REWARDS:
+        item = items.BY_KEY[ITEM_REWARDS[str(kind)]]
+        if comp is not None:
+            return MSG_GOT_ITEM_OFF.format(emoji=item.emoji, name=item.name, comp=_comp_text(comp))
+        return MSG_GOT_ITEM.format(emoji=item.emoji, name=item.name)
     return None
 
 
@@ -1963,6 +1995,8 @@ def result_embed(player_id: int, row: Any, config: Config | None = None, *, next
     got = [GOT_MARK + text_line for text_line in map(result_line, entries) if text_line]
     if got and kind != "recalled":
         text += "\n\n" + (MSG_GOT_FAIL if kind == FAIL else MSG_GOT) + "\n" + "\n".join(got)
+        if any(entry.get("kind") in ITEM_REWARDS and "comp" not in entry for entry in entries):
+            text += "\n" + items.DROP_HINT                     # (where the new items are shown)
     shown_notes = [str(note) for note in (result.get("notes") or notes or ()) if note]
     if shown_notes:
         text += "\n\n" + "\n\n".join(shown_notes)
