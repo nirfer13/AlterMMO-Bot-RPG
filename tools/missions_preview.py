@@ -87,6 +87,7 @@ from altermmo.core import clock, ui  # noqa: E402
 from altermmo.core.scene import Scene  # noqa: E402
 from altermmo.core.state import BossPhase  # noqa: E402
 from altermmo.features import dungeon, hub, missions, patchnotes, pets, shortcuts, skills, training  # noqa: E402
+from altermmo.features import missionspecials  # noqa: E402
 
 log = logging.getLogger("missions_preview")
 
@@ -479,6 +480,7 @@ class Builder:
         await self.progress_views()
         await self.result_views()
         await self.done_view()
+        await self.special_views()
         await self.questions()
         await self.summon_flow()
         await self.pet_and_stable()
@@ -486,6 +488,98 @@ class Builder:
         self.reassign_texts = await self.reassign_answers()
         self.notices()
         return self.previews
+
+    # -- the special missions (features/missionspecials.py, 2026-12-01) ---------------------
+
+    def special(self, kind: str) -> dict[str, Any]:
+        return missionspecials.special_offer(self.config, missionspecials.load_config().missions[kind])
+
+    def ambush_outcome(self, won: bool) -> dict[str, Any]:
+        """A stored Zasadzka of Mruczek on Wędrowiec's Azor (a seed whose fight ends as asked)."""
+        azor = _pet(9901, "Azor", "Dog", 3, 4, crit_perc=8, def_perc=10, slow_perc=12, replace_perc=5)
+        for seed in range(1000):
+            outcome = {"special": missionspecials.AMBUSH, "seed": seed, "scrolls_percent": 15,
+                       "attacker": missionspecials._fighter_snapshot(PETS_ROWS[P_MRUCZEK], self.member),
+                       "target": {**missionspecials._fighter_snapshot(azor, SimpleNamespace(
+                           display_name=OTHER_PLAYER_NAME)), "id": OTHER_PLAYER_ID}}
+            if (missionspecials.ambush_fight(outcome)[1] == 0) == won:
+                outcome.update(result=missions.SUCCESS if won else missions.FAIL, roll=0 if won else 99,
+                               line=missionspecials.load_config().missions["ambush"].success if won
+                               else self.config.failure_lines[3],
+                               rewards=[] if won else [{"kind": "shards", "n": 1}])
+                return outcome
+        raise SystemExit("Nie znaleziono walki o takim wyniku")
+
+    async def special_views(self) -> None:
+        """The board with a special mission, its pick, progress, every result, the replay, the DMs."""
+        offers = self.board_offers()
+        for kind, key, name in (("ambush", "tablica-zasadzka", "Tablica ze zleceniem specjalnym: Zasadzka"),
+                                ("stable", "tablica-rozbudowa", "Tablica ze zleceniem specjalnym: Rozbudowa stajni"),
+                                ("scout", "tablica-zwiady", "Tablica ze zleceniem specjalnym: Zwiady"),
+                                ("tips", "tablica-informacje", "Tablica ze zleceniem specjalnym: Zebranie informacji")):
+            row = self.board_row(offers=[self.special(kind), *offers[1:]])
+            with patched(missionspecials, stable_progress=returning(2)):
+                self.add(key, name, await self.panel(missions.Look(missions.BOARD, row)))
+            if kind in ("ambush", "scout"):
+                self.add(f"wybor-{key.split('-')[1]}", f"Wybór towarzysza - {name.split(': ')[1]}",
+                         await self.panel(missions.Look(missions.BOARD, row), pick=0))
+        row = self.mission_row(self.special("ambush"), P_MRUCZEK, 0, status="away", elapsed=0.4, chance=0)
+        self.add("postep-zasadzka", "Postęp - Zasadzka (bez szansy: decyduje walka)",
+                 await self.panel(missions.Look(missions.PROGRESS, row)))
+        won, lost = self.ambush_outcome(True), self.ambush_outcome(False)
+        scout = {"special": "scout", "result": missions.SUCCESS, "roll": 3, "line": "Wie, co nadciąga.",
+                 "rewards": []}
+        stable = {"special": "stable", "result": missions.SUCCESS, "roll": 3, "line": "Belki.", "rewards": []}
+        tip = {"special": "tips", "result": missions.SUCCESS, "roll": 3, "line": "Plotki.", "rewards": []}
+        report = {"at": (self.now + timedelta(hours=3)).isoformat(), "rarity": 3}
+        tip_text = missionspecials.load_tips()[0].text
+        results = (
+            ("wynik-zasadzka-wygrana", "Wynik - Zasadzka wygrana (przycisk Odtwórz walkę)", "ambush", won,
+             [{"kind": "ambush", "won": True, "target_id": OTHER_PLAYER_ID, "target": OTHER_PLAYER_NAME,
+               "target_pet": "Azor", "scrolls": 3, "points": 2}], 0),
+            ("wynik-zasadzka-przegrana", "Wynik - Zasadzka przegrana", "ambush", lost,
+             [{"kind": "shards", "n": 1}, {"kind": "ambush", "won": False, "target_id": OTHER_PLAYER_ID,
+                                            "target": OTHER_PLAYER_NAME, "target_pet": "Azor", "scrolls": 1,
+                                            "points": 0}], 0),
+            ("wynik-zwiady", "Wynik - Zwiady (raport w prywatnej wiadomości)", "scout", scout,
+             [{"kind": "scout", "report": report, "dm": True}], None),
+            ("wynik-zwiady-bez-dm", "Wynik - Zwiady, prywatna wiadomość nie doszła (przycisk Wyślij raport)",
+             "scout", scout, [{"kind": "scout", "report": report, "dm": False}], None),
+            ("wynik-rozbudowa", "Wynik - Rozbudowa stajni (postęp 3/5)", "stable", stable,
+             [{"kind": "stable", "progress": 3, "of": 5}], None),
+            ("wynik-rozbudowa-koniec", "Wynik - Rozbudowa stajni zakończona (nowe miejsce)", "stable", stable,
+             [{"kind": "stable", "progress": 5, "of": 5, "places": 6}], None),
+            ("wynik-informacje", "Wynik - Zebranie informacji (ciekawostka)", "tips", tip,
+             [{"kind": "tip", "id": "x", "text": tip_text}], None),
+        )
+        for key, name, kind, outcome, lines, chance in results:
+            pet_id = P_ISKRA if kind == "scout" else P_MRUCZEK
+            row = self.mission_row(self.special(kind), pet_id, 0, status="paid", elapsed=1.1, outcome=outcome,
+                                   lines=lines, chance=chance)
+            self.add(key, name, await self.panel(missions.Look(missions.RESULT, row), has_board=False))
+        pair = (missionspecials._side(won["attacker"]), missionspecials._side(won["target"]))
+        sparring, winner = missionspecials.ambush_fight(won)
+        replay = missionspecials.MSG_REPLAY.format(first=pair[0].shown, second=pair[1].shown)
+        self.add("powtorka-zasadzki", "Odtwórz walkę - pierwsza i ostatnia klatka",
+                 message_of(replay, {"embed": training.fight_embed(pair, sparring, 0)}),
+                 message_of(replay, {"embed": training.fight_embed(pair, sparring, len(sparring.blows),
+                                                                   winner=winner)}))
+        dms = [missionspecials.report_text(report), missionspecials.MSG_REPORT_NONE,
+               missionspecials.MSG_TARGET_WON.format(attacker=PLAYER_NAME, pet="Azor", lost=
+                                                     missionspecials.MSG_TARGET_TOOK.format(what="3 zwoje "
+                                                                                            "odrodzenia i 2 pkt rankingu")),
+               missionspecials.MSG_TARGET_LOST.format(attacker=PLAYER_NAME, pet="Azor", got=
+                                                      missionspecials.MSG_TARGET_GOT.format(what="1 zwój odrodzenia")),
+               missionspecials.MSG_TARGET_WON.format(attacker=PLAYER_NAME, pet="Azor",
+                                                     lost=missionspecials.MSG_TARGET_NOTHING)]
+        self.add("zlecenia-specjalne-dm", "Zlecenia specjalne - prywatne wiadomości (raport, napadnięty gracz)",
+                 *map(self.notice, dms))
+        f = {"player_id": self.pid}
+        notes = [self.addressed(missions.MSG_SEND_NO_TARGET.format(**f)),
+                 self.addressed(missions.MSG_SCOUT_NO_PET.format(**f)),
+                 self.addressed(missionspecials.MSG_REPORT_SENT), self.addressed(missionspecials.MSG_REPORT_FAILED),
+                 self.addressed(missionspecials.MSG_REPLAY_RUNNING), self.addressed(missionspecials.MSG_REPLAY_GONE)]
+        self.add("zlecenia-specjalne-komunikaty", "Zlecenia specjalne - komunikaty (tekst)", *map(self.notice, notes))
 
     async def reassign_answers(self) -> list[str]:
         """``!ReassignPet`` (owner) driven for real: its refusal names a pet "na zleceniu" (an inline f-string)."""

@@ -656,6 +656,7 @@ REVIEWED: dict[tuple[str, str], str] = {
     ("features/pets.py", "take_scrolls_in"): "a counter",
     ("features/pets.py", "_level_note"): "runs only after a level that was granted",
     ("features/training.py", "_SQL_SNAPSHOT"): "formatted with pets.sql_not_away in _snapshot",
+    ("features/missionspecials.py", "_SQL_TARGETS"): "formatted with pets.sql_not_away in targets (read-only)",
     ("features/skills.py", "assign_skill"): "the gem column",
     ("features/skills.py", "_choose"): "the gem column",
     ("features/events.py", "_hazard_bet"): "the scroll counter",

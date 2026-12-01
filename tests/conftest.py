@@ -390,6 +390,21 @@ def _no_void_dimension(monkeypatch):
     monkeypatch.setattr(voiddim, "roll", lambda: False)
 
 
+@pytest.fixture(autouse=True)
+def _no_special_missions(monkeypatch):
+    """No special mission comes onto a board unless a test asks for one (features/missionspecials.py).
+
+    Its roll (``missionspecials.roll``, 20 % of the new boards) would replace
+    the first offer now and then in the many tests that know the board they
+    rigged.  Every test starts with a roll that never hits and with no replay
+    of an earlier test; a test of the special missions replaces it.
+    """
+    from altermmo.features import missionspecials
+
+    monkeypatch.setattr(missionspecials, "roll", lambda chance: False)
+    missionspecials._replaying.clear()
+
+
 #: The ``bossVariants.json`` of ``special_bosses``: every boss is special, one variant ("mgla"),
 #: the first picture of every rarity has it, repeats 1..5 for rarity 0..4.
 SPECIAL_BOSSES = {

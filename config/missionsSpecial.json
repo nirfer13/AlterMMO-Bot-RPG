@@ -1,0 +1,25 @@
+{
+  "_opis": "Zlecenia specjalne na tablicy zlecen (owner, 2026-12-01). chance: szansa, ze nowa tablica (takze po Nowych zleceniach) dostanie jedno zlecenie specjalne w miejsce zwyklego zlecenia z pierwszego miejsca. missions: kazde zlecenie specjalne - weight (waga losowania, 0 = nigdy; losowane tylko sposrod tych, ktore gracz moze teraz wziac), tier (zwykle/rzadkie/epickie: wzor szansy i fragmenty za porazke z missionsConfig.json), hours, needs (kolumny PETS jak w missionsConfig.json; zasadzka: pusta lista - decyduje walka; zwiady: musi miec DETECTION), emoji, name, flavour, success (linia sukcesu). ambush: active_days (atakowany gracz byl aktywny w tylu ostatnich dniach), scrolls_percent_min..max (czesc zwojow odrodzenia przegranego, losowana przy wyslaniu), scrolls_max, points_percent i points_max (punkty rankingu sezonu). stable: series (tyle udanych Rozbudow stajni daje jedno miejsce w stajni; potem to zlecenie juz sie nie losuje). Plik jest czytany przy kazdym losowaniu tablicy, wyslaniu i odbiorze - zmiany dzialaja bez restartu; bledny plik wylacza tylko zlecenia specjalne.",
+  "chance": 0.2,
+  "missions": {
+    "ambush": {"key": "zasadzka", "weight": 3, "tier": "zwykle", "hours": 3, "needs": [], "emoji": "🗡️",
+               "name": "Zasadzka",
+               "flavour": "Na leśnym trakcie czai się cudzy towarzysz. Kto uderzy pierwszy, ten zgarnie łup.",
+               "success": "Zasadzka się udała - łup zmienił właściciela."},
+    "scout": {"key": "zwiady", "weight": 3, "tier": "zwykle", "hours": 1, "needs": ["DETECTION"], "emoji": "🔭",
+              "name": "Zwiady",
+              "flavour": "Za horyzontem zbiera się coś wielkiego. Twój towarzysz potrafi to wyczuć.",
+              "success": "Wrócił z nosem pełnym wiatru - i wie, co nadciąga."},
+    "stable": {"key": "stajnia", "weight": 2, "tier": "rzadkie", "hours": 6, "needs": ["DEF_PERC", "REPLACE_PERC"],
+               "emoji": "🔨", "name": "Rozbudowa stajni",
+               "flavour": "Cieśla z Dolnej Wsi dobuduje przegrodę, jeśli ktoś pomoże mu nosić belki z lasu.",
+               "success": "Kolejne belki leżą przy stajni - cieśla jest zadowolony."},
+    "tips": {"key": "informacje", "weight": 4, "tier": "zwykle", "hours": 2, "needs": ["DROP_PERC", "REPLACE_PERC"],
+             "emoji": "📖", "name": "Zebranie informacji",
+             "flavour": "W karczmie pod Złotym Kuflem wędrowcy plotkują o tajemnicach Wordianu. Ktoś musi ich posłuchać.",
+             "success": "Wrócił z głową pełną plotek - a jedna z nich okazała się prawdziwa."}
+  },
+  "ambush": {"active_days": 7, "scrolls_percent_min": 10, "scrolls_percent_max": 20, "scrolls_max": 15,
+             "points_percent": 10, "points_max": 10},
+  "stable": {"series": 5}
+}
