@@ -305,6 +305,32 @@ def _no_pet_powers_without_a_database(monkeypatch):
     monkeypatch.setattr(pets, "fight_ability", fight_ability)
 
 
+@pytest.fixture(autouse=True)
+def _no_pace_database(monkeypatch):
+    """The event pace (features/pace.py) neither writes nor reads its table unless a test asks.
+
+    Every game command and click on the boss channel notes its player
+    (``AlterBot.on_command`` / ``on_interaction``) and the event loop reads the
+    table before its first pause; against the ``game`` fixture's database both
+    would sit out the database layer's retries, and a write left running would
+    outlive a ``game_db`` test.  The moments in memory are kept as in
+    production (per bot); a test of the table puts the real functions back
+    (``pace._real_write`` / ``pace._real_load``).
+    """
+    from altermmo.features import pace
+
+    async def write(bot, player_id, when):
+        return False
+
+    async def load(bot, since):
+        return []
+
+    monkeypatch.setattr(pace, "_real_write", pace._write, raising=False)
+    monkeypatch.setattr(pace, "_real_load", pace._load, raising=False)
+    monkeypatch.setattr(pace, "_write", write)
+    monkeypatch.setattr(pace, "_load", load)
+
+
 #: The ``bossVariants.json`` of ``special_bosses``: every boss is special, one variant ("mgla"),
 #: the first picture of every rarity has it, repeats 1..5 for rarity 0..4.
 SPECIAL_BOSSES = {
