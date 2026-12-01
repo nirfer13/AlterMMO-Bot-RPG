@@ -52,7 +52,13 @@ rolled keeps its snapshot):
   wskrzeszenia, the Lina sztygara, the Klucz do wieży and - very rarely - the
   Nieuchwytny pył; owner: "make sure missions drop other items than scrolls
   and fragments").  The Pióro Żar-ptaka, Dova's prizes, the Obol, the
-  Gałązka, the wine, the ash and the god items never come from a mission.
+  Gałązka, the wine, the ash and the god items never come from a mission;
+* since 2026-12-01 (evening) a new board sometimes has a special mission in
+  place of its zwykłe offer - the Zasadzka, the Zwiady, the Rozbudowa stajni,
+  the Zebranie informacji (``features/missionspecials.py``: their rules, their
+  config ``config/missionsSpecial.json``; owner: "nowe zlecenia, które będą
+  się losowały i będą się pojawiały czasami w puli").  Their outcome is drawn
+  at the send and paid at the claim like every other one.
 
 What the player sees (§8): ONE panel (:class:`MissionPanel`, posted by
 :func:`show_board` - the hub's "Zlecenia" button, ``!zlecenia`` and the button
@@ -109,7 +115,7 @@ from ..core import challenge, clock, io, ui
 from ..core.db import DatabaseUnavailable
 from ..core.state import BossPhase, EventType
 from ..settings import ASSETS_DIR, CONFIG_DIR
-from . import auras, daily, items, pets, shortcuts, shrineperks
+from . import auras, daily, items, missionspecials as specials, pets, shortcuts, shrineperks
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -213,6 +219,8 @@ USED, POOR = "used", "poor"
 #: ... also: the board was rerolled since the panel showed it (``stale``), a boss fight runs (``boss``:
 #: a fight reads the pet's stats before its countdown), the reroll's price is not the one shown (``price``).
 STALE, BOSS, PRICE = "stale", "boss", "price"
+#: ... a Zasadzka found nobody to attack (``missionspecials.at_send``).
+NO_TARGET = specials.NO_TARGET
 #: ``RESULT`` of a recalled mission.
 RECALLED_RESULT = {"recalled": True}
 #: News of a paid mission older than this is marked announced without a post (§7.8).
@@ -520,7 +528,11 @@ def mission_name(key: Any) -> str:
         mission = find_mission(load_config(), key)
     except Exception:  # noqa: BLE001 - a text: the key is enough
         mission = None
-    return mission.name if mission is not None else str(key)
+    if mission is None:  # (a special mission: its own config)
+        special_config = specials.config_quietly()
+        special = special_config.by_key(key) if special_config is not None else None
+        return special.name if special is not None else str(key)
+    return mission.name
 
 
 def picture(name: str) -> Path | None:
@@ -653,7 +665,8 @@ def chance_of(offer: Mapping[str, Any], pet: Any) -> int:
 
     ``floor(base + talent * min(PET_SKILLS, 9) + span * fit + 1/2)``, cut to
     ``min .. max`` - computed with fractions, so no float decides a percent.
-    A NULL stat or talent counts as 0, a NULL detection as none.
+    A NULL stat or talent counts as 0, a NULL detection as none.  A Zasadzka
+    (``missionspecials.AMBUSH``) has no chance: its fight decides (0).
 
     Then the pet's "Zaradność w zleceniach" (owner, 2026-11-26) is added AFTER
     that cut: ``min(MAX_CHANCE, cut + MISSION_PERC)`` - it always helps (it is
@@ -661,6 +674,8 @@ def chance_of(offer: Mapping[str, Any], pet: Any) -> int:
     absolute ceiling: a mission is never certain.  A pet without it keeps the
     cut as it is.
     """
+    if specials.kind_of(offer) == specials.AMBUSH:
+        return 0
     talent = min(max(pets._int(_value(pet, "pet_skills")), 0), MAX_TALENT)
     raw = (_exact(offer["base"]) + _exact(offer["talent"]) * talent + _exact(offer["span"]) * fit_of(offer, pet)
            + Fraction(1, 2))
@@ -824,6 +839,7 @@ async def roll_board(bot: "AlterBot", player_id: Any) -> Any:
         await pets._lock_player(con, player_id)
         await con.execute(_SQL_EXPIRE, player_id, period)
         offers = roll_offers(config, pity=await _pity(con, player_id, period, config))
+        offers = await specials.with_special(con, bot, player_id, config, offers)
         row = await con.fetchrow(_SQL_ROLL, player_id, period, _dump(offers))
     if row is not None:
         log.info("Missions: player %s got the board %s (%s).", player_id, row["mission_id"],
@@ -867,6 +883,7 @@ async def reroll(bot: "AlterBot", member: Any, mission_id: int, *, rerolls: int 
         async with bot.db.transaction() as con:
             await pets._lock_player(con, player_id)
             offers = roll_offers(config, pity=await _pity(con, player_id, period, config))
+            offers = await specials.with_special(con, bot, player_id, config, offers)
             row = await con.fetchrow(_SQL_REROLL, mission_id, period, _dump(offers), player_id,
                                      config.rerolls_per_period, rerolls)
             if row is None:
@@ -926,7 +943,10 @@ async def send(bot: "AlterBot", member: Any, mission_id: int, choice: int, pet_k
     answers ``changed`` (the double click).  ``rerolls``: the reroll count of
     the board the panel showed - a board rerolled since (another panel) has
     other offers under the same id: ``stale``.  While a boss fight runs
-    nothing is sent (``boss``, :func:`_boss_fight`).
+    nothing is sent (``boss``, :func:`_boss_fight`).  A special offer draws
+    its own outcome (``missionspecials.at_send``: the Zasadzka's target and
+    fight - ``no_target`` when nobody may be attacked now -, the Zwiady only
+    with a pet that detects bosses - else ``changed`` -, the tip).
     """
     player_id = pets._pid(member)
     if not await ready(bot):
@@ -956,8 +976,15 @@ async def send(bot: "AlterBot", member: Any, mission_id: int, choice: int, pet_k
                 return Sent(CHANCE_CHANGED, chance)
             if _boss_fight(bot):  # (as late as it can be: the attack may have come during the locks)
                 return Sent(BOSS)
-            outcome = roll_outcome(config, offer, chance, level=pets._int(pet["pet_lvl"]),
-                                   level_factor=pets.level_chance_factor(pet))
+            if specials.kind_of(offer) is not None:
+                special = await specials.at_send(con, bot, member, player_id, config, offer, pet, chance,
+                                                 rng=random)
+                if isinstance(special, str):
+                    return Sent(special)
+                outcome = special
+            else:
+                outcome = roll_outcome(config, offer, chance, level=pets._int(pet["pet_lvl"]),
+                                       level_factor=pets.level_chance_factor(pet))
             sent = await con.fetchrow(_SQL_SEND, mission_id, choice, pet["pet_id"], place, _dump(snapshot(pet)),
                                       chance, outcome["roll"], _dump(outcome), int(offer["hours"]))
     except asyncpg.UniqueViolationError:  # (PET_MISSIONS_ONE_AWAY_IDX: impossible under the lock)
@@ -1023,19 +1050,28 @@ async def claim(scene: "Scene", player_id: Any, mission_id: int, *, announce: bo
     # (Asked before the transaction: a statement against a missing table would abort it.)
     items_ok = await items.table_ready(bot)
     async with bot.db.transaction() as con:
-        await pets._lock_player(con, player_id)
+        # (A Zasadzka moves scrolls and points of a second player: both are locked, in the order of their
+        # lock keys - two claimed at once never wait for each other in a circle.)
+        others = await specials.locks_of(con, mission_id, player_id)
+        for locked in sorted({player_id, *others}, key=lambda pid: pid % 2_000_000_000):
+            await pets._lock_player(con, locked)
         row = await con.fetchrow(_SQL_CLAIM, mission_id, player_id, bool(shown))
         if row is None:
             return None
         granted = await _grant(con, bot, member, player_id, row, config, upgrades=upgrades, big=big,
                                cosmetics=cosmetics, frames=frames, items_ok=items_ok)
+        outcome = _load(row["outcome"]) or {}
+        if specials.kind_of(outcome) is not None:
+            granted.lines.extend(await specials.grant_in(con, bot, player_id, row, outcome, config,
+                                                         upgrades=upgrades))
         await con.execute(_SQL_RESULT, mission_id, _dump({"lines": granted.lines, "notes": []}))
     log.info("Missions: mission %s of player %s paid: %s.", mission_id, player_id,
              ", ".join(line.get("kind", "?") + ("*" if "comp" in line else "") for line in granted.lines) or "nothing")
     notes: list[str] = []
     await _after_claim(scene, member, player_id, granted, cosmetics=cosmetics, frames=frames, announce=announce,
                        notes=notes)
-    if notes:  # best effort: the album notes are kept for a later redraw
+    changed = await specials.after_claim(bot, player_id, row, granted.lines)  # (the DMs; never raises)
+    if notes or changed:  # best effort: the album notes (and whether a report reached him) are kept
         try:
             await bot.db.execute(_SQL_RESULT, mission_id, _dump({"lines": granted.lines, "notes": notes}),
                                  idempotent=True)
@@ -1550,6 +1586,8 @@ MSG_PROGRESS = ("Twój towarzysz **{name}** jest na zleceniu {square} **{mission
                 "{bar} **{percent}%**\n"
                 "⏱️ Wraca {when_r} (o {when_t}) · 🎯 szansa powodzenia {chance}%\n"
                 "*{stage}*")
+#: The chance's part of :data:`MSG_PROGRESS` (a Zasadzka says that its fight decides instead).
+MSG_PROGRESS_CHANCE = "🎯 szansa powodzenia {chance}%"
 MSG_AWAY_ACTIVE = "Dopóki nie wróci, walczysz bez niego, a jego miejsca przy Tobie nie zajmie nikt inny."
 MSG_AWAY_STABLE = "Dopóki nie wróci, nie wyjmiesz go ze stajni."
 
@@ -1618,6 +1656,12 @@ MSG_SEND_CHANCE = ("Szansa towarzysza **{name}** zmieniła się (teraz **{chance
 MSG_SEND_EXPIRED = "Te zlecenia już wygasły, <@{player_id}> - oto nowa tablica."
 MSG_SEND_GONE = "Dzisiejsze zlecenie jest już wybrane, <@{player_id}>."
 MSG_NOT_CHOSEN = "Najpierw wybierz towarzysza z listy, <@{player_id}>."
+#: A Zasadzka found nobody to attack (nobody active with a pet at his side): another offer, or later.
+MSG_SEND_NO_TARGET = ("Nie ma teraz nikogo, na kogo można by urządzić zasadzkę, <@{player_id}> - wybierz inne "
+                      "zlecenie albo spróbuj później.")
+#: The Zwiady: none of his pets detects bosses (any more).
+MSG_SCOUT_NO_PET = ("Na zwiady może wyruszyć tylko towarzysz, który wyczuwa bossy, <@{player_id}> - "
+                    "żaden z Twoich teraz tego nie potrafi.")
 MSG_SEND_BOSS = ("Trwa walka z bossem, <@{player_id}> - towarzysz wyruszy, gdy się skończy. Kliknij wtedy "
                  "**Wyślij** jeszcze raz.")
 #: The list shows another pet than the panel holds (a pick that was refused - busy, a fight): it is shown first.
@@ -1704,10 +1748,24 @@ def _tier_of(offer: Mapping[str, Any]) -> int:
 
 def _looks(config: Config | None, offer: Mapping[str, Any]) -> tuple[str, str, str]:
     """``(emoji, name, flavour)`` of an offer's mission (the key and no flavour when the config lost it)."""
+    if specials.kind_of(offer) is not None:
+        special_config = specials.config_quietly()
+        special = special_config.by_key(offer.get("key")) if special_config is not None else None
+        if special is None:
+            return "🧭", str(offer.get("key") or "zlecenie"), ""
+        return special.emoji, special.name, special.flavour
     mission = find_mission(config, offer.get("key")) if config is not None else None
     if mission is None:
         return "🧭", str(offer.get("key") or "zlecenie"), ""
     return mission.emoji, mission.name, mission.flavour
+
+
+def _mark(offer: Mapping[str, Any]) -> tuple[str, str]:
+    """``(square, word)`` of an offer: its tier's (🟩 zwykłe ...), or ✦ "zlecenie specjalne" of a special one."""
+    if specials.kind_of(offer) is not None:
+        return specials.MARK, specials.WORD
+    tier = _tier_of(offer)
+    return TIER_SQUARE[tier], TIER_WORD[tier]
 
 
 def _needs_text(offer: Mapping[str, Any]) -> str:
@@ -1744,9 +1802,18 @@ def ranked(offer: Mapping[str, Any], candidates: Sequence[pets.MissionPet]) -> l
     """``(chance, pet)`` of every candidate on the offer, the best first.
 
     By chance; on a tie a stabled pet before the one at the player's side
-    (sending it costs him nothing in the fights), then the lower place.
+    (sending it costs him nothing in the fights), then the lower place.  The
+    Zwiady take only a pet that detects bosses; a Zasadzka (no chance: the
+    fight decides) ranks the strongest fighter first
+    (``missionspecials.fight_power``).
     """
+    kind = specials.kind_of(offer)
+    if kind == specials.SCOUT:
+        candidates = [candidate for candidate in candidates if _value(candidate.row, "detection")]
     scored = [(chance_of(offer, candidate.row), candidate) for candidate in candidates]
+    if kind == specials.AMBUSH:
+        return sorted(scored, key=lambda item: (-specials.fight_power(item[1].row), item[1].place == 0,
+                                                item[1].place))
     return sorted(scored, key=lambda item: (-item[0], item[1].place == 0, item[1].place))
 
 
@@ -1830,6 +1897,8 @@ def _thumbnail(lines: Sequence[Mapping[str, Any]]) -> str | None:
             found.add(str(entry.get("class")))
         elif kind in ("summon", "place"):
             found.add(str(kind))
+        elif kind == "stable" and entry.get("places"):  # (the Rozbudowa stajni's last success)
+            found.add("place")
     return next((name for what, name in THUMBNAILS if what in found), None)
 
 
@@ -1894,22 +1963,35 @@ def _result_kind(row: Any) -> str:
 
 
 def board_embed(player_id: int, row: Any, config: Config | None, candidates: Sequence[pets.MissionPet], *,
-                summons: int = 0) -> Shown:
-    """BOARD: the three offers of ``row`` with what they need and bring, and the pet that fits each best."""
+                summons: int = 0, progress: int | None = None) -> Shown:
+    """BOARD: the three offers of ``row`` with what they need and bring, and the pet that fits each best.
+
+    A special offer (``missionspecials``) is marked ✦ and tells its rules
+    instead of its loot (``progress``: where the player is in the Rozbudowa
+    stajni's series).
+    """
     blocks = [MSG_BOARD.format(player_id=player_id)]
+    special_config = specials.config_quietly()
     for number, offer in enumerate(_offers_of(row), start=1):
-        tier = _tier_of(offer)
+        kind = specials.kind_of(offer)
+        square, word = _mark(offer)
         emoji, name, flavour = _looks(config, offer)
-        lines = [MSG_OFFER.format(square=TIER_SQUARE[tier], number=number, emoji=emoji, name=name,
-                                  tier=TIER_WORD[tier], hours=_figure(offer.get("hours")))]
+        lines = [MSG_OFFER.format(square=square, number=number, emoji=emoji, name=name,
+                                  tier=word, hours=_figure(offer.get("hours")))]
         if flavour:
             lines.append(f"*{flavour}*")
-        lines.append(MSG_OFFER_NEEDS.format(needs=_needs_text(offer)))
-        lines.append(_loot_text(config, offer))
+        if kind is not None:
+            lines.append(specials.rules_text(kind, special_config, progress=progress))
+        lines.append(specials.MSG_AMBUSH_NEEDS if kind == specials.AMBUSH
+                     else MSG_OFFER_NEEDS.format(needs=_needs_text(offer)))
+        if kind is None:
+            lines.append(_loot_text(config, offer))
         best = ranked(offer, candidates)
         if best:
             chance, pet = best[0]
-            lines.append(MSG_OFFER_BEST.format(name=pets._called(pet.row), where=_where(pet.place), chance=chance))
+            lines.append(specials.MSG_AMBUSH_BEST.format(name=pets._called(pet.row), where=_where(pet.place))
+                         if kind == specials.AMBUSH else
+                         MSG_OFFER_BEST.format(name=pets._called(pet.row), where=_where(pet.place), chance=chance))
         blocks.append("\n".join(lines))
     blocks.append(MSG_NEXT_BOARD.format(when=ui.when(daily.next_daily_reset())) + _summons_line(summons))
     embed = discord.Embed(title=BOARD_TITLE, description="\n\n".join(blocks)[:4096], color=COLOUR_BOARD)
@@ -1919,15 +2001,24 @@ def board_embed(player_id: int, row: Any, config: Config | None, candidates: Seq
 
 def pick_embed(offer: Mapping[str, Any], config: Config | None, pet: pets.MissionPet, chance: int, *,
                eggs: int = 0, now: datetime | None = None) -> Shown:
-    """PICK: the chosen offer and how the chosen pet meets each of its needs, with the chance."""
+    """PICK: the chosen offer and how the chosen pet meets each of its needs, with the chance.
+
+    A Zasadzka shows the pet's fighting stats and that the fight decides (it has no chance).
+    """
     tier = _tier_of(offer)
+    kind = specials.kind_of(offer)
+    square, word = _mark(offer)
     emoji, name, flavour = _looks(config, offer)
     hours = pets._int(offer.get("hours"))
     back = (clock.utcnow() if now is None else now) + timedelta(hours=hours)
-    lines = [MSG_PICK.format(flavour=flavour or name, tier=TIER_WORD[tier], hours=hours, when_t=ui.when(back, "t"),
+    lines = [MSG_PICK.format(flavour=flavour or name, tier=word, hours=hours, when_t=ui.when(back, "t"),
                              when_r=ui.when(back)), "",
-             MSG_PICK_PET.format(pet=pets._pet_line(pet.row), where=_where(pet.place)),
-             MSG_PICK_TALENT.format(talent=min(pets._int(_value(pet.row, "pet_skills")), MAX_TALENT))]
+             MSG_PICK_PET.format(pet=pets._pet_line(pet.row), where=_where(pet.place))]
+    if kind == specials.AMBUSH:
+        for stat, look_emoji in specials.FIGHT_STATS:
+            lines.append(f"{look_emoji} {NEED_LABELS.get(stat, stat)}: {_figure(pets._num(_value(pet.row, stat.lower())))}%")
+    else:
+        lines.append(MSG_PICK_TALENT.format(talent=min(pets._int(_value(pet.row, "pet_skills")), MAX_TALENT)))
     for stat, target in offer.get("needs") or ():
         part = _part(stat, target, pet.row)
         mark = MARK_FULL if part >= 1 else MARK_PART if part > 0 else MARK_NONE
@@ -1938,17 +2029,20 @@ def pick_embed(offer: Mapping[str, Any], config: Config | None, pet: pets.Missio
             lines.append(MSG_PICK_NEED.format(mark=mark, emoji=look_emoji, label=NEED_LABELS.get(stat, stat),
                                               value=_figure(pets._num(_value(pet.row, stat.lower()))),
                                               target=_figure(target)))
-    if (resourceful := resourcefulness_of(pet.row)) > 0:
-        lines.append(MSG_PICK_RESOURCEFUL.format(value=resourceful))
-    lines.append(MSG_PICK_CHANCE.format(chance=chance))
+    if kind == specials.AMBUSH:
+        lines.append(specials.MSG_AMBUSH_PICK)
+    else:
+        if (resourceful := resourcefulness_of(pet.row)) > 0:
+            lines.append(MSG_PICK_RESOURCEFUL.format(value=resourceful))
+        lines.append(MSG_PICK_CHANCE.format(chance=chance))
     lines.append("")
     lines.append(MSG_WARN_ACTIVE.format(hours=hours) if pet.place <= 0
                  else MSG_WARN_STABLE.format(name=pets._called(pet.row)))
     if eggs > 0:
         lines.append(MSG_EGGS_STAY)
-    embed = discord.Embed(title=PICK_TITLE.format(square=TIER_SQUARE[tier], emoji=emoji, name=name)[:256],
+    embed = discord.Embed(title=PICK_TITLE.format(square=square, emoji=emoji, name=name)[:256],
                           description="\n".join(lines)[:4096], color=TIER_COLOURS[tier])
-    return _pictured(embed, TIERS[tier])
+    return _pictured(embed, TIERS[tier], "item-miejsce" if kind == specials.STABLE else None)
 
 
 def progress_embed(player_id: int, row: Any, config: Config | None, *, summons: int = 0, sent: bool = False,
@@ -1956,14 +2050,18 @@ def progress_embed(player_id: int, row: Any, config: Config | None, *, summons: 
     """PROGRESS: where the pet that is away is on its way (``sent``: it has just left)."""
     offer = _chosen_of(row)
     tier = _tier_of(offer)
+    square, word = _mark(offer)
     _emoji, mission, _flavour = _looks(config, offer)
     sent_at, ends_at = row["sent_at"], row["ends_at"]
     bar, percent, share = progress(sent_at, ends_at, now)
     name = _pet_name(row)
-    text = MSG_PROGRESS.format(name=name, square=TIER_SQUARE[tier], mission=mission, tier=TIER_WORD[tier],
+    text = MSG_PROGRESS.format(name=name, square=square, mission=mission, tier=word,
                                player_id=player_id, bar=bar, percent=percent, when_r=ui.when(ends_at),
                                when_t=ui.when(ends_at, "t"), chance=pets._int(row["chance"]),
                                stage=stage_of(share, due=due))
+    if specials.kind_of(offer) == specials.AMBUSH:  # (no chance: the fight decides)
+        text = text.replace(MSG_PROGRESS_CHANCE.format(chance=pets._int(row["chance"])),
+                            specials.MSG_AMBUSH_PROGRESS)
     text += "\n" + (MSG_AWAY_ACTIVE if pets._int(_value(row, "pet_place")) <= 0 else MSG_AWAY_STABLE)
     text += _summons_line(summons)
     if sent:
@@ -1982,19 +2080,38 @@ def result_embed(player_id: int, row: Any, config: Config | None = None, *, next
     """
     kind = _result_kind(row)
     offer = _chosen_of(row)
-    tier = _tier_of(offer)
+    square, _word = _mark(offer)
     _emoji, mission, _flavour = _looks(config, offer)
     name = _pet_name(row)
     outcome = _load(_value(row, "outcome"))
     outcome = outcome if isinstance(outcome, dict) else {}
     result = _load(_value(row, "result"))
     result = result if isinstance(result, dict) else {}
-    entries = [entry for entry in result.get("lines") or () if isinstance(entry, dict)]
-    text = RESULT_TEXTS[kind].format(player_id=player_id, square=TIER_SQUARE[tier], mission=mission,
-                                     chance=pets._int(_value(row, "chance")), name=name)
+    all_entries = [entry for entry in result.get("lines") or () if isinstance(entry, dict)]
+    special = specials.kind_of(outcome) if kind != "recalled" else None
+    title = RESULT_TITLES[kind]
+    chance = pets._int(_value(row, "chance"))
+    if special == specials.AMBUSH:
+        target = outcome.get("target") if isinstance(outcome.get("target"), dict) else {}
+        text = specials.MSG_RESULT_AMBUSH.format(player_id=player_id, mark=square, mission=mission,
+                                                 pet=specials.safe(target.get("pet")),
+                                                 target=specials.safe(target.get("owner")))
+        title = specials.RESULT_TITLES["lost" if kind == FAIL else "won"]
+    elif special is not None:
+        text = (specials.MSG_RESULT_FAIL if kind == FAIL else specials.MSG_RESULT_SUCCESS).format(
+            player_id=player_id, mark=square, mission=mission, chance=chance)
+    else:
+        text = RESULT_TEXTS[kind].format(player_id=player_id, square=square, mission=mission, chance=chance,
+                                         name=name)
     line = str(outcome.get("line") or "") if kind != "recalled" else ""
     if line:
         text += f"\n*{line}*"
+    # A special mission's own lines (what it found or moved) come first, as a paragraph of their own.
+    told = [told_line for told_line in (specials.result_line(entry) for entry in all_entries
+                                        if entry.get("kind") in specials.LINE_KINDS) if told_line]
+    if told and kind != "recalled":
+        text += "\n\n" + "\n".join(told)
+    entries = [entry for entry in all_entries if entry.get("kind") not in specials.LINE_KINDS]
     got = [GOT_MARK + text_line for text_line in map(result_line, entries) if text_line]
     if got and kind != "recalled":
         text += "\n\n" + (MSG_GOT_FAIL if kind == FAIL else MSG_GOT) + "\n" + "\n".join(got)
@@ -2005,8 +2122,8 @@ def result_embed(player_id: int, row: Any, config: Config | None = None, *, next
         text += "\n\n" + "\n\n".join(shown_notes)
     text += "\n\n" + (MSG_NEXT_LATER.format(when=ui.when(daily.next_daily_reset())) if next_board else MSG_NEXT_NOW)
     colour = {SUCCESS: COLOUR_SUCCESS, GREAT: COLOUR_GREAT, FAIL: COLOUR_FAIL}.get(kind, COLOUR_RECALLED)
-    embed = discord.Embed(title=RESULT_TITLES[kind].format(name=name)[:256], description=text[:4096], color=colour)
-    return _pictured(embed, PICTURE_RESULTS[kind], _thumbnail(entries) if kind != "recalled" else None)
+    embed = discord.Embed(title=title.format(name=name)[:256], description=text[:4096], color=colour)
+    return _pictured(embed, PICTURE_RESULTS[kind], _thumbnail(all_entries) if kind != "recalled" else None)
 
 
 def done_embed(player_id: int, row: Any, config: Config | None = None, *, summons: int = 0) -> Shown:
@@ -2016,7 +2133,7 @@ def done_embed(player_id: int, row: Any, config: Config | None = None, *, summon
         offer = _chosen_of(row)
         _emoji, mission, _flavour = _looks(config, offer)
         text += "\n\n" + MSG_DONE_LAST.format(mark=RESULT_MARKS[_result_kind(row)], name=_pet_name(row),
-                                              square=TIER_SQUARE[_tier_of(offer)], mission=mission)
+                                              square=_mark(offer)[0], mission=mission)
     text += _summons_line(summons)
     embed = discord.Embed(title=BOARD_TITLE, description=text[:4096], color=COLOUR_BOARD)
     embed.set_footer(text=BOARD_FOOTER)
@@ -2291,15 +2408,20 @@ class MissionPanel(ui.PanelView):
         if state == PICK:
             shown, notice = await self._pick(bot, row, config, player_id)
             if shown is None:  # nobody can go any more: back to the board
-                state, notice = BOARD, self._text(MSG_NO_PET)
+                state, notice = BOARD, notice or self._text(MSG_NO_PET)
                 self.choice, self.pet_key, self.shown_chance = None, None, 0
         if state == BOARD:
             candidates, _eggs = await pets.mission_pets(bot, player_id)
-            shown = board_embed(player_id, row, config, candidates, summons=summons)
-            for index, offer in enumerate(_offers_of(row)[:3]):
+            offers = _offers_of(row)
+            progress = None
+            if any(specials.kind_of(offer) == specials.STABLE for offer in offers):
+                progress = await specials.stable_progress(bot.db, player_id)
+            shown = board_embed(player_id, row, config, candidates, summons=summons, progress=progress)
+            for index, offer in enumerate(offers[:3]):
                 emoji, name, _flavour = _looks(config, offer)
                 self._button(f"offer:{index}", f"{index + 1}. {name}", emoji=emoji, row=0,
-                             style=discord.ButtonStyle.primary, handler=functools.partial(self._offer, index))
+                             style=discord.ButtonStyle.success if specials.kind_of(offer) is not None
+                             else discord.ButtonStyle.primary, handler=functools.partial(self._offer, index))
             if config is not None and config.reroll_price > 0 and \
                     pets._int(row["rerolls"]) < config.rerolls_per_period and row["status"] == "offered":
                 self._button("reroll", LABEL_REROLL.format(price=pets._scrolls(config.reroll_price)), emoji="🎲",
@@ -2318,14 +2440,26 @@ class MissionPanel(ui.PanelView):
             self._button("board", LABEL_BOARD if fresh else LABEL_NEXT, emoji="🧭",
                          style=discord.ButtonStyle.primary if fresh else discord.ButtonStyle.secondary,
                          handler=self._board)
+            self._special_buttons(row)
             self._close_and_summon(summons, 0)
         elif state == DONE:
             shown = done_embed(player_id, row, config, summons=summons)
+            self._special_buttons(row)
             self._close_and_summon(summons, 0)
         self.state = state
         self.mission_id = pets._int(row["mission_id"]) if row is not None else None
         self.rerolls = pets._int(_value(row, "rerolls"))
         return shown, notice
+
+    def _special_buttons(self, row: Any) -> None:
+        """"Odtwórz walkę" under a Zasadzka, "Wyślij raport" under Zwiady whose report did not reach him."""
+        if row is None:
+            return
+        if specials.replayable(row):
+            self._button("replay", specials.LABEL_REPLAY, emoji="🎬", handler=self._replay)
+        if specials.report_pending(row):
+            self._button("report", specials.LABEL_REPORT, emoji="📨", style=discord.ButtonStyle.primary,
+                         handler=self._report)
 
     async def _pick(self, bot: "AlterBot", row: Any, config: Config | None,
                     player_id: int) -> tuple[Shown | None, str | None]:
@@ -2336,8 +2470,8 @@ class MissionPanel(ui.PanelView):
         offer = offers[self.choice]
         candidates, eggs = await pets.mission_pets(bot, player_id)
         scored = ranked(offer, candidates)
-        if not scored:
-            return None, None
+        if not scored:  # (the Zwiady: nobody who detects bosses any more)
+            return None, (self._text(MSG_SCOUT_NO_PET) if candidates else None)
         notice = None
         chosen = next(((chance, pet) for chance, pet in scored if pet.key == self.pet_key), None)
         if chosen is None:
@@ -2346,12 +2480,19 @@ class MissionPanel(ui.PanelView):
             chosen = scored[0]
         chance, pet = chosen
         self.pet_key, self.shown_chance = pet.key, chance
+        fight = specials.kind_of(offer) == specials.AMBUSH
+
+        def described(option_chance: int, option: pets.MissionPet) -> str:
+            if fight:
+                return specials.MSG_OPTION_FIGHT.format(where=_where(option.place))
+            return (MSG_OPTION_ACTIVE.format(chance=option_chance) if option.place <= 0 else
+                    MSG_OPTION_STABLE.format(chance=option_chance, place=option.place))
+
         select: discord.ui.Select = discord.ui.Select(
             custom_id=FLOW + "pet", placeholder=PET_PLACEHOLDER, min_values=1, max_values=1, row=0,
             options=[discord.SelectOption(
                 label=pets._pet_brief(option.row)[:100], value=option.key,
-                description=(MSG_OPTION_ACTIVE.format(chance=option_chance) if option.place <= 0 else
-                             MSG_OPTION_STABLE.format(chance=option_chance, place=option.place))[:100],
+                description=described(option_chance, option)[:100],
                 emoji="🐾" if option.place <= 0 else "🐴", default=option.key == pet.key)
                 for option_chance, option in scored[:25]])
         select.callback = self._pet_chosen  # type: ignore[method-assign]
@@ -2540,6 +2681,9 @@ class MissionPanel(ui.PanelView):
             if sent.status == OFF:
                 await self._show(interaction, Look(OFF))
                 return
+            if sent.status == NO_TARGET:  # (the view stays: another offer can still be chosen)
+                await ui.reply(interaction, self._text(MSG_SEND_NO_TARGET))
+                return
             if sent.status == CHANCE_CHANGED:
                 notice = self._text(MSG_SEND_CHANCE, name=self._chosen_name(), chance=sent.chance)
             else:
@@ -2670,6 +2814,27 @@ class MissionPanel(ui.PanelView):
 
         await self._run(interaction, work)
 
+    async def _replay(self, interaction: Any) -> None:
+        """"Odtwórz walkę": the Zasadzka's fight, posted on the channel (not under the panel's lock: it takes
+        a while; the panel itself does not change)."""
+        if not await self._view_gate(interaction) or self.mission_id is None:
+            return
+        await specials.replay_clicked(interaction, self.mission_id, gated=True)
+
+    async def _report(self, interaction: Any) -> None:
+        """"Wyślij raport": the Zwiady's report by DM once more; the panel then drops the button."""
+        drawn = self.drawn
+        if not await self._view_gate(interaction) or self.mission_id is None:
+            return
+
+        async def work() -> None:
+            if await specials.report_clicked(interaction, self.mission_id, gated=True):
+                row = await interaction.client.db.fetchrow(_SQL_ROW, self.mission_id, self.owner_id or 0)
+                if row is not None and self.state in (RESULT, DONE):
+                    await self._show(interaction, Look(self.state, row))
+
+        await self._run(interaction, work, drawn=drawn)
+
     async def _close(self, interaction: Any) -> None:
         await ui.ack(interaction)
         await self.finish()
@@ -2780,9 +2945,11 @@ async def _announce(bot: "AlterBot", mission_id: int) -> bool:
     player_id = pets._pid(row["player_id"])
     try:
         shown = result_embed(player_id, row, _config_or_none(), next_board=await _has_board(bot, player_id))
+        view = shortcuts.missions_view(player_id, mission_id)
+        for item in specials.post_items(row):  # ("Odtwórz walkę", "Wyślij raport": they work after a restart)
+            view.add_item(item)
         await io.send(bot.boss_channel, MSG_RETURN_PING.format(player_id=player_id),
-                      view=shortcuts.missions_view(player_id, mission_id), allowed_mentions=_mention_of(player_id),
-                      **shown.send_kwargs())
+                      view=view, allowed_mentions=_mention_of(player_id), **shown.send_kwargs())
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001 - told at a later tick

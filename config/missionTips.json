@@ -1,0 +1,7 @@
+[
+  {"id": "mission-max-chance", "text": "Szansa powodzenia zlecenia nigdy nie przekracza 98% - nawet gdy towarzysz ma dużo Zaradności w zleceniach."},
+  {"id": "mission-great-success", "text": "Wielki sukces na zleceniu podwaja zwoje odrodzenia i fragmenty zwoju, które przynosi towarzysz. Trafia się, gdy rzut wypadnie poniżej jednej dziesiątej szansy powodzenia."},
+  {"id": "mission-summon-scroll", "text": "Ze zleceń Zwój przywołania przynoszą tylko epickie zlecenia trwające 18 albo 24 godziny - z 24-godzinnego dwa razy częściej."},
+  {"id": "mission-epic-pity", "text": "Jeśli przez cztery tablice zleceń z rzędu nie trafiło się żadne epickie zlecenie, na następnej trzecie miejsce na pewno zajmie epickie."},
+  {"id": "training-slow-power", "text": "W treningu towarzyszy Spowolnienie przeciwnika działa jak siła ciosu: każdy jego procent to procent mocniejszego uderzenia."}
+]

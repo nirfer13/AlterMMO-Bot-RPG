@@ -26,7 +26,7 @@ from discord.ext import commands
 
 from ..core import guards, io
 from ..core.scene import Scene
-from ..features import missions, pets
+from ..features import missions, missionspecials, pets
 
 MSG_ENDED = "Zlecenie gracza <@{player_id}> zakończone - towarzysz już wrócił (rozliczy się przy otwarciu tablicy)."
 MSG_NOTHING_AWAY = "Gracz <@{player_id}> nie ma towarzysza na zleceniu."
@@ -40,6 +40,7 @@ class MissionsCog(commands.Cog, name="Zlecenia"):
 
     async def cog_load(self) -> None:
         missions.resolve_summon_marker(self.bot)  # never raises
+        missionspecials.register(self.bot)  # "Odtwórz walkę" / "Wyślij raport" under old posts; never raises
         self.bot.supervisor.start(missions.WATCH_NAME, lambda: missions.watch(self.bot))
 
     async def cog_unload(self) -> None:
