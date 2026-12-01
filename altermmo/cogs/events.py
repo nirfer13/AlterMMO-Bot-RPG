@@ -64,7 +64,7 @@ EVENT_ORDER = (EventType.SHRINE, EventType.CHEST, EventType.INVASION, EventType.
                EventType.MEMORY, EventType.HUNTING, EventType.HAZARD, EventType.DUEL,
                EventType.TRAINING, EventType.MERCHANT, EventType.DUNGEON, EventType.STORY,
                EventType.RITUAL)
-#: Evenings (18-21) and weekends: more multiplayer events.  The ritual (last
+#: Evenings (18:00-22:59 - until 23 since the owner's word of 2026-12-01) and weekends: more multiplayer events.  The ritual (last
 #: place) was switched off in the old bot (weight 0); the owner enabled it in v2.
 #: The companion training has the weights of the duel; it is left out of the draw
 #: until the owner has supplied its picture (``EventsCog.not_drawable``).  The wandering
@@ -81,7 +81,7 @@ PEAK_WEIGHTS = (1, 1, 2, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1)
 #: the party, the duel and the training stay evening/weekend events.
 OFF_PEAK_WEIGHTS = (1, 1, 1, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1)
 DEBUG_WEIGHTS = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)
-PEAK_HOURS = range(18, 22)
+PEAK_HOURS = range(18, 23)
 #: A ritual is not started when the scheduled boss is due sooner than the
 #: ritual lasts plus this margin (seconds): its boss could not be summoned.
 RITUAL_MARGIN, RITUAL_MARGIN_DEBUG = 180.0, 10.0

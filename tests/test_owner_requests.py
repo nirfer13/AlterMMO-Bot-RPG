@@ -746,3 +746,23 @@ def test_off_peak_every_drawable_event_has_the_same_chance():
     drawable = {event: weight for event, weight in zip(events_cog.EVENT_ORDER, events_cog.OFF_PEAK_WEIGHTS) if weight}
     assert set(drawable.values()) == {1} and len(drawable) == 10
     assert not {EventType.PARTY, EventType.DUEL, EventType.TRAINING} & set(drawable)
+
+
+def test_the_evening_lasts_until_23():
+    """Owner, 2026-12-01: "Wieczory niech trwają do 23" - 22:59 is evening, 23:00 is not."""
+    from datetime import datetime
+
+    from altermmo.cogs import events as events_cog
+
+    tuesday = datetime(2026, 12, 1)
+    assert 17 not in events_cog.PEAK_HOURS and 18 in events_cog.PEAK_HOURS
+    assert 22 in events_cog.PEAK_HOURS and 23 not in events_cog.PEAK_HOURS
+    seen = []
+    original = events_cog.random.choices
+    try:
+        events_cog.random.choices = lambda order, weights: seen.append(tuple(weights)) or [order[0]]
+        events_cog.pick_event(tuesday.replace(hour=22, minute=59), debug=False)
+        events_cog.pick_event(tuesday.replace(hour=23), debug=False)
+    finally:
+        events_cog.random.choices = original
+    assert seen == [events_cog.PEAK_WEIGHTS, events_cog.OFF_PEAK_WEIGHTS]
