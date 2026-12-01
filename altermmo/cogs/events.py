@@ -218,12 +218,13 @@ class EventsCog(commands.Cog, name="Events"):
         bot = self.bot
         await bot.wait_until_ready()
         log.info("Event loop started.")
-        from ..features import story
+        from ..features import pace, story
 
         await story.after_restart(bot)  # (a story's payment the previous run of the bot left unfinished)
         while True:
             timings = bot.timings
-            gap = random.uniform(timings.event_gap_min, timings.event_gap_max)
+            # (Today's draw, quickened when more players play - features/pace.py; never raises.)
+            gap = await pace.paced_gap(bot, random.uniform(timings.event_gap_min, timings.event_gap_max))
             self.next_event_at = clock.utcnow() + timedelta(seconds=gap)
             await self.tell_closing_time()
             # (Until the moment that was told - telling it took a moment itself.)

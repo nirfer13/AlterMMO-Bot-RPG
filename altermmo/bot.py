@@ -22,7 +22,7 @@ from .core.scene import Scene
 from .core.state import GameState
 from .core.storage import IdListFile, JsonFile, migrate_legacy_file
 from .core.supervisor import Supervisor
-from .features import boss_cycle, feedback, petcards
+from .features import boss_cycle, feedback, pace, petcards
 from .features.boss_cycle import BossCycle
 from .settings import COMMAND_PREFIX, COMMAND_PREFIXES, PROJECT_ROOT, Ids, Settings, Timings
 
@@ -557,6 +557,14 @@ class AlterBot(commands.Bot):
         fightlog.heard(message)
         feedback.heard(self, message)  # (a line in logs/feedback; never raises)
         await self.process_commands(message)
+
+    async def on_command(self, ctx: commands.Context) -> None:
+        """A game command on the boss channel makes its player active (features/pace.py; never raises)."""
+        await pace.heard_command(self, ctx)
+
+    async def on_interaction(self, interaction: discord.Interaction) -> None:
+        """A click on the boss channel makes its player active (features/pace.py; never raises)."""
+        await pace.heard_interaction(self, interaction)
 
     async def close(self) -> None:
         log.info("Shutting down...")
