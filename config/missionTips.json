@@ -433,7 +433,7 @@
   },
   {
     "id": "kapliczka-rzadkie-perki",
-    "text": "Trzy rzadkie perki kapliczki, każdy trzy razy rzadszy od zwykłego: pewne jajko albo awans dla zwycięzcy, utrata 1–20 zwojów odrodzenia dla przegranego i ranny towarzysz przegranego na 24 godziny."
+    "text": "Trzy rzadkie perki kapliczki, każdy trzy razy rzadszy od zwykłego: pewne jajko albo awans dla zwycięzcy, utrata części zwojów odrodzenia dla przegranego i ranny towarzysz przegranego na 24 godziny."
   },
   {
     "id": "kapliczka-kilka-perkow",
@@ -557,7 +557,7 @@
   },
   {
     "id": "zlecenia-nowa-tablica",
-    "text": "„Nowe zlecenia” kosztują 5 zwojów i można je wziąć raz na okres. Po 4 tablicach z rzędu bez epickiego zlecenia trzecie jest na pewno epickie."
+    "text": "„Nowe zlecenia” kosztują 5 zwojów i można je wziąć raz na okres. Gdy 4 tablice z rzędu nie miały zlecenia epickiego, na następnej trzecie zlecenie jest na pewno epickie."
   },
   {
     "id": "zniwiarz-szansa",

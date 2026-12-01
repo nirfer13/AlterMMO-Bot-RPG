@@ -238,7 +238,7 @@ def test_the_scout_report_in_words():
     text = specials.report_text({"at": moment.isoformat(), "rarity": 4})
     hour = moment.astimezone(clock.WARSAW).strftime("%H:%M")
     assert f"około **{hour}**" in text and "🟥 **mityczny**" in text and "jeśli nic się nie zmieni" in text
-    assert f"<t:{int(moment.timestamp())}:t>" in text
+    assert f"<t:{int(moment.timestamp())}:t>" not in text and f"<t:{int(moment.timestamp())}:R>" in text  # (the hour once)
     assert specials.report_text({}) == specials.MSG_REPORT_NONE
 
 

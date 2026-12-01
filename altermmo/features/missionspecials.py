@@ -734,7 +734,7 @@ async def scout_report(bot: "AlterBot") -> dict[str, Any]:
         return {}
 
 
-MSG_REPORT = ("🔭 **Raport ze zwiadów**\nNastępny boss nadciągnie około **{hour}** ({when_t}, {when_r}) - "
+MSG_REPORT = ("🔭 **Raport ze zwiadów**\nNastępny boss nadciągnie około **{hour}** ({when_r}) - "
               "będzie to boss {square} **{rarity}**, jeśli nic się nie zmieni.")
 MSG_REPORT_NONE = ("🔭 **Raport ze zwiadów**\nTwój towarzysz nie wypatrzył bossa na horyzoncie - któryś stoi już "
                    "na kanale albo nikt jeszcze nie wie, kiedy przyjdzie następny.")
