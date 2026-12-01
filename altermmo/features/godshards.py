@@ -95,10 +95,15 @@ MSG_JOINED = ("✴️ Fragmenty stapiają się w jedno. <@{player_id}> trzyma w 
               "po drugiej stronie właśnie otworzyło oczy. Użyj jej: **!czastka**.")
 #: No fragment at all - vague on purpose (the command is not in the help).
 MSG_NONE = "Nie masz czego złożyć, <@{player_id}>."
-#: Some, not all (``{missing}``: :data:`MISSING_WORDS`) - no names: the player knows the ones he has.
-MSG_MISSING = ("Brakuje Ci jeszcze {missing} z trzech fragmentów, <@{player_id}>. *Pozostałe skrywają inne z "
-               "najpotężniejszych istot tego uniwersum.*")
+#: Some, not all (``{missing}``: :data:`MISSING_WORDS`, ``{where}``: :data:`MISSING_WHERE`) - no names: the
+#: player knows the ones he has.
+MSG_MISSING = "Brakuje Ci jeszcze {missing} z trzech fragmentów, <@{player_id}>. {where}"
 MISSING_WORDS: dict[int, str] = {1: "jednego", 2: "dwóch"}
+#: The hint after :data:`MSG_MISSING` - one missing fragment is no "pozostałe" (plural).
+MISSING_WHERE: dict[int, str] = {
+    1: "*Brakujący fragment skrywa któraś z najpotężniejszych istot tego uniwersum.*",
+    2: "*Pozostałe skrywają inne z najpotężniejszych istot tego uniwersum.*",
+}
 #: A fragment went missing between the minigame and the join: nothing was taken.
 MSG_GONE = ("Jednego z fragmentów nie ma już w Twojej sakwie, <@{player_id}> - nic nie zostało złączone ani "
             "zabrane.")
@@ -250,7 +255,14 @@ async def combine(scene: "Scene") -> bool:
 
 
 async def _say(scene: "Scene", member: Any, text: str) -> None:
-    """A line of the joining for ``member`` (only he is pinged).  Never raises."""
+    """A line of the joining for ``member`` (only he is pinged).  Never raises.
+
+    Left out while a typed fight is on the channel (owner's rule: nothing
+    between a fight's prompts) - one may start while the database is asked.
+    """
+    if challenge.fight_on(scene.channel):
+        log.info("God fragments: a fight is on - the line for %s is left out.", getattr(member, "id", member))
+        return
     try:
         await scene.send(text.format(player_id=int(member.id)), allowed_mentions=_mentions(member))
     except asyncio.CancelledError:
@@ -274,7 +286,8 @@ async def _combine(scene: "Scene", member: Any, player_id: int) -> bool:
         await _say(scene, member, MSG_NONE)
         return False
     if missing:
-        await _say(scene, member, MSG_MISSING.replace("{missing}", MISSING_WORDS[missing]))
+        await _say(scene, member, MSG_MISSING.replace("{missing}", MISSING_WORDS[missing])
+                   .replace("{where}", MISSING_WHERE[missing]))
         return False
     try:
         solved = await _play(scene, member, *draw_order())
@@ -313,6 +326,8 @@ async def _play(scene: "Scene", member: Any, order: tuple[str, ...], shown: tupl
     emoji = {key: items.BY_KEY[key].emoji for key in items.GOD_FRAGMENTS}
     choices = [ui.Choice(key, emoji=emoji[key]) for key in shown]
     text = MSG_ORDER.format(player_id=int(member.id), order=ORDER_ARROW.join(emoji[key] for key in order))
+    if challenge.fight_on(scene.channel):  # (one started while the fragments were counted: nothing posted)
+        return False
     async with ui.ClickView(choices, only=[member]) as view:
         await view.send(scene.channel, text, allowed_mentions=_mentions(member))
         for expected in order:
@@ -327,6 +342,7 @@ async def _play(scene: "Scene", member: Any, order: tuple[str, ...], shown: tupl
             # Switched off right here (no await since next() returned it): a second click on it,
             # queued or still on its way, is skipped by view.next().
             view.relabel(click.key, disabled=True, style=discord.ButtonStyle.success)
-            await view.refresh()
+            if expected != order[-1]:  # (after the last one the closing edit below shows it)
+                await view.refresh()
         await view.close(keep_buttons=True)
     return True

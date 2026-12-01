@@ -312,8 +312,8 @@ async def test_too_slow_takes_nothing(game_db, monkeypatch, short_timeouts):
     ((), "Nie masz czego złożyć, <@{id}>."),
     ((WRATH,), "Brakuje Ci jeszcze dwóch z trzech fragmentów, <@{id}>. *Pozostałe skrywają inne z "
                "najpotężniejszych istot tego uniwersum.*"),
-    ((WRATH, DEATH), "Brakuje Ci jeszcze jednego z trzech fragmentów, <@{id}>. *Pozostałe skrywają inne z "
-                     "najpotężniejszych istot tego uniwersum.*"),
+    ((WRATH, DEATH), "Brakuje Ci jeszcze jednego z trzech fragmentów, <@{id}>. *Brakujący fragment skrywa któraś "
+                     "z najpotężniejszych istot tego uniwersum.*"),
 ])
 async def test_without_all_three_there_is_no_minigame(game_db, held, text):
     ala = game_db.add_member("Ala")
@@ -402,6 +402,28 @@ async def test_one_minigame_per_player_and_none_during_a_fight(game_db, monkeypa
     monkeypatch.setattr(godshards, "_play", play)
     assert await godshards.combine(game_db.scene(ala)) is False
     assert len(game_db.channel.sent) == before
+    assert await counts(game_db, ala) == {WRATH: 1, ETERNITY: 1, DEATH: 1, PARTICLE: 0}
+    assert ala.id not in godshards._combining
+
+
+async def test_a_fight_that_starts_while_the_fragments_are_counted_hears_nothing(game_db, monkeypatch):
+    """The owner's rule (nothing between a fight's prompts) also for the moment the database is asked:
+    neither the refusal nor the minigame is posted into a fight that started meanwhile."""
+    ala = game_db.add_member("Ala")
+    real_held = godshards.held
+    monkeypatch.setattr(challenge, "FIGHT_LINGER", 60.0)        # (tests/conftest.py: 0 - on only during a round)
+
+    async def held(bot, player_id):
+        challenge._mark_fight(game_db.channel)
+        return await real_held(bot, player_id)
+
+    monkeypatch.setattr(godshards, "held", held)
+    assert await godshards.combine(game_db.scene(ala)) is False             # (no fragment: the refusal)
+    await give(game_db, ala, WRATH)
+    assert await godshards.combine(game_db.scene(ala)) is False             # (one: the "missing" line)
+    await give(game_db, ala, ETERNITY, DEATH)
+    assert await godshards.combine(game_db.scene(ala)) is False             # (all three: the minigame)
+    assert game_db.channel.sent == [] and no_live_buttons(game_db)
     assert await counts(game_db, ala) == {WRATH: 1, ETERNITY: 1, DEATH: 1, PARTICLE: 0}
     assert ala.id not in godshards._combining
 
