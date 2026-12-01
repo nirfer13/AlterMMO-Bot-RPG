@@ -260,7 +260,7 @@ async def test_three_perks_at_once_with_a_rare_one_and_a_rest(game, monkeypatch,
     assert embed.description.splitlines() == [
         "✨ **Kapliczka jest dziś hojna - aż 3 perki!**",
         "*Poświęcenie odmieniło następnego bossa:*",
-        "🔺 Wszyscy bohaterowie są wypoczęci i mogą wyruszyć na polowanie!",
+        "✅ Wszyscy bohaterowie są wypoczęci i mogą wyruszyć na polowanie!",          # (a good one: not red)
         "🤕 Przegrany straci towarzysza na jeden dzień - towarzysz będzie ranny (nie dotyczy potworów)",
         "🔻 Przegrany zostanie zbanowany"]
 
@@ -396,6 +396,52 @@ async def test_a_lost_fight_injures_the_companion_for_a_day(game_db, monkeypatch
     assert (await owner_row(db, ala.id))["pet_id"] == 5 and (await pet_row(db, 5))["pet_lvl"] == 1
 
 
+@pytest.mark.parametrize("fight", ["single", "group", "deity"])
+async def test_the_injured_companion_still_gets_the_shared_day_of_the_lost_fight(game_db, monkeypatch, deity_loot,
+                                                                               fight):
+    """Review 2026-12-01: the injury came before the fight's bond day - the pet that fought lost the day."""
+    from altermmo.features import bond
+
+    bot, db = game_db.bot, game_db.bot.db
+    monkeypatch.setattr(boss, "_roll", lambda chance: False)
+    await modifiers.modify_modifiers(bot, INJURY, 1)
+    if fight == "single":
+        party = [await hatched(game_db)]
+        await lose_single(game_db, party[0])
+    elif fight == "group":
+        party = [await hatched(game_db, name, pet_id=index) for index, name in enumerate(("Ala", "Ola"), start=5)]
+        monkeypatch.setattr(boss, "random_boss_hp", lambda rarity: 9)
+        team_answers(game_db, party, wrong_rounds={1, 2})
+        assert not (await boss.group_fight(game_db.scene(party[0]), party, False, None)).won
+    else:
+        party = [await hatched(game_db)]
+        deity_writes(game_db, party[0], wrong_on=1)
+        assert not (await deity.fight(game_db.scene(party[0]), party[0],
+                                      BossInfo(rarity=4, origin="deity", deity="kronikarz"))).won
+    assert await injury_rows(db) == [(5 + index, member.id) for index, member in enumerate(party)]
+    assert [await bond.days_of(bot, member.id, 5 + index) for index, member in enumerate(party)] == [1] * len(party)
+
+
+async def test_a_pets_name_pings_nobody_in_the_loss(game_db, monkeypatch):
+    """Review 2026-12-01: a pet named ``@everyone`` went into the loss text sent with the default mentions."""
+    bot = game_db.bot
+    ala = await hatched(game_db, pet_name="@everyone")
+    monkeypatch.setattr(boss, "_roll", lambda chance: False)
+    await modifiers.modify_modifiers(bot, INJURY, 1)
+    sent = []
+    send = game_db.channel.send
+
+    async def recording(*args, **kwargs):
+        sent.append(kwargs.get("allowed_mentions"))
+        return await send(*args, **kwargs)
+
+    monkeypatch.setattr(game_db.channel, "send", recording)
+    text = await lose_single(game_db, ala)
+    assert "**@​everyone**" in text and "@everyone" not in text          # (escaped at the source)
+    mentions = sent[-1]
+    assert mentions is not None and not mentions.everyone and not mentions.roles and mentions.users is True
+
+
 async def test_an_injured_companion_brings_no_power_no_aura_and_goes_on_no_mission(game_db):
     bot, db = game_db.bot, game_db.bot.db
     ala = await hatched(game_db, pet_lvl=3, shiny=True, ultra_shiny=True, mythic=True, type=PetType.VOID.value,
@@ -475,7 +521,10 @@ async def test_the_pet_window_says_when_it_is_back(game_db):
     _name, until = await shrineperks.injure(bot, ala.id)
     await pets.show_pet(game_db.scene(ala), ala, buttons=False)
     description = game_db.channel.messages[-1].embeds[0].description
-    assert description.endswith(f"\n🤕 **Ranny** - wraca do walki <t:{int(until.timestamp())}:R>")
+    # (screenshots 2026-12-01: a paragraph of its own, not inside "📜 ZWOJE"; the stats do not count meanwhile)
+    assert description.endswith(f"\n\n🤕 **Ranny** - wraca do walki <t:{int(until.timestamp())}:R> (do tego czasu "
+                                "nie pomaga w walkach).")
+    assert "Fragmenty zwojów: 0\n\n🤕" in description
 
 
 async def test_an_injured_companion_is_refused_at_the_training_sign_up(game_db):
@@ -645,7 +694,7 @@ async def test_a_lost_deity_fight_pays_the_loss_perks(game_db, deity_loot, no_ra
     assert not result.won and result.losers_to_ban == [ala]
     last = game_db.channel.sent[-1]
     lines = last.content.splitlines()
-    assert lines[0].startswith("📜 Kronikarz Wszechświata zapisuje Twoje imię") and len(lines) == 4
+    assert lines[0].startswith(f"📜 Kronikarz Wszechświata zapisuje imię <@{ala.id}>") and len(lines) == 4
     assert lines[2] == f"📜 Kapliczka zabiera <@{ala.id}> **7 zwojów odrodzenia**."
     assert lines[3].startswith(f"🤕 Towarzysz <@{ala.id}>, **Burek**, jest ranny - wraca do walki <t:")
     assert deity_has_panel(last)                                              # (still under the last message)

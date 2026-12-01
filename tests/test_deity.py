@@ -197,6 +197,31 @@ def test_a_broken_quotes_file_still_gives_sentences(monkeypatch, tmp_path):
     assert deity.quotes() == deity.FALLBACK_QUOTES
 
 
+@pytest.mark.parametrize("shape", [None, 5, True, "kronikarz", {"id": "kronikarz"}, ["kronikarz", 7, None, []]])
+def test_a_registry_of_a_wrong_shape_never_raises(monkeypatch, tmp_path, shape):
+    """Review 2026-12-01: ``"deities": null`` made every reader raise - and the leaving deity with it."""
+    broken = tmp_path / "deities.json"
+    broken.write_text(json.dumps({"deities": shape}), encoding="utf-8")
+    monkeypatch.setattr(deity, "CONFIG_FILE", broken)
+    assert deity.deities() == () and deity.draw_deity() is None and deity.find("kronikarz") is None
+    assert deity.name_of("kronikarz") == deity.UNKNOWN_NAME
+    quotes = tmp_path / "quotes.json"
+    quotes.write_text(json.dumps({"quotes": shape} if shape is not None else [shape, 5, "x"]), encoding="utf-8")
+    monkeypatch.setattr(deity, "QUOTES_FILE", quotes)
+    assert deity.quotes() == deity.FALLBACK_QUOTES
+
+
+def test_a_registry_saved_with_a_bom_is_read(monkeypatch, tmp_path):
+    registry, quotes = tmp_path / "deities.json", tmp_path / "quotes.json"
+    registry.write_text(json.dumps({"deities": [{"id": "kronikarz", "name": KRONIKARZ}]}), encoding="utf-8-sig")
+    quotes.write_text(json.dumps([{"text": "Panta rhei - wszystko płynie.", "author": "Heraklit"}]),
+                      encoding="utf-8-sig")
+    monkeypatch.setattr(deity, "CONFIG_FILE", registry)
+    monkeypatch.setattr(deity, "QUOTES_FILE", quotes)
+    assert [entry.id for entry in deity.deities()] == ["kronikarz"]
+    assert deity.quotes() == (deity.Quote("Panta rhei - wszystko płynie.", "Heraklit"),)
+
+
 def test_the_shown_sentence_cannot_be_copied():
     quote = deity.Quote("Wiem, że nic nie wiem.", "Sokrates")
     shown = deity.prompt_text(3, quote)
@@ -265,6 +290,9 @@ async def test_a_won_fight(game_db, loot, monkeypatch):
     assert embed.description.startswith("*„Wszystko, co kiedykolwiek pomyślano, zapisałem. Udowodnij, że "
                                         "pamiętasz.”*\n\n✍️ **Przepisz** każde zdanie")
     assert len(embed.description.splitlines()) == 10
+    # (screenshots 2026-12-01: the dark ❗ nearly vanished on Discord's dark theme)
+    assert "\n✏️ Przecinki, kropki i cudzysłowy **możesz pominąć**.\n" in embed.description
+    assert "❗" not in embed.description
     # The end: the words, the ranking of a mythic boss, the mythic loot; the panel under the last message.
     assert channel.contains(f"🌌 **{KRONIKARZ}** zamyka księgę. „Zapisano: <@{ala.id}> pamiętał.”")
     assert await bot.db.fetchval("SELECT POINTS FROM RANKING WHERE ID = $1", str(ala.id)) == 12
@@ -290,8 +318,9 @@ async def test_a_wrong_sentence_loses_and_shows_what_was_written(game_db, loot):
     expected = sentence_in(asked(game_db.channel)[1])
     quote = next(quote for quote in deity.quotes() if quote.text == expected)
     last = game_db.channel.sent[-1]
-    assert last.content == (f"📜 {KRONIKARZ} zapisuje Twoje imię na marginesie... i odchodzi. <@{ala.id}> nie "
-                            f"pamiętał.\nW księdze zapisano: *„{quote.text}”* - {quote.author}")
+    # (screenshots 2026-12-01: one person throughout - it mixed "Twoje imię" with "@X nie pamiętał")
+    assert last.content == (f"📜 {KRONIKARZ} zapisuje imię <@{ala.id}> na marginesie... i odchodzi. „Nie "
+                            f"pamiętał.”\nW księdze zapisano: *„{quote.text}”* - {quote.author}")
     assert has_panel(last) and loot.calls == []
     assert await bot.db.fetchval("SELECT COUNT(*) FROM RANKING") == 0
     assert bot.owner_log == [f"Ala przegrał z bóstwem {KRONIKARZ}."]
@@ -414,10 +443,13 @@ async def test_pani_martwych_wod_chooses_the_winner(game_db, loot, monkeypatch):
     assert (await deity.fight(game_db.scene(ala), ala, None)).won
     egg = await pet_row(db, (await owner_row(db, ala.id))["pet_id"])
     assert (egg["type"], egg["mythic"], egg["pet_lvl"]) == (PetType.NERETH.value, True, 0)
-    last = game_db.channel.sent[-1]
-    assert last.content == f"🌊 Z kart księgi wypływa czarna woda... <@{ala.id}> - **Pani martwych wód** wybrała Ciebie."
-    assert has_panel(last) and sum(1 for message in game_db.channel.sent if has_panel(message)) == 1
-    assert game_db.channel.contains(f"Łowca <@{ala.id}> zdobył mitycznego towarzysza!")
+    sent = game_db.channel.sent
+    reveal = next(index for index, message in enumerate(sent) if message.content == (
+        f"🌊 Z kart księgi wypływa czarna woda... <@{ala.id}> - **Pani martwych wód** wybrała Ciebie."))
+    won = next(index for index, message in enumerate(sent) if f"Łowca <@{ala.id}> zdobył mitycznego towarzysza!"
+               in message.text)
+    assert reveal < won                     # (screenshots 2026-12-01: the reveal first, then the egg's own news)
+    assert has_panel(sent[-1]) and sum(1 for message in sent if has_panel(message)) == 1
 
 
 async def test_without_room_the_owner_gives_her_by_hand(game_db, loot, monkeypatch):
@@ -431,9 +463,10 @@ async def test_without_room_the_owner_gives_her_by_hand(game_db, loot, monkeypat
     writes(game_db, ala)
     assert (await deity.fight(game_db.scene(ala), ala, None)).won
     assert await db.fetchval("SELECT COUNT(*) FROM PETS") == before
-    assert game_db.channel.sent[-1].content.startswith(f"🌊 Z kart księgi wypływa czarna woda... <@{ala.id}> - "
-                                                       "**Pani martwych wód** wybrała Ciebie, ale nie ma dla niej "
-                                                       "miejsca: ani przy Tobie")
+    assert [message.content for message in game_db.channel.sent[-2:]] == [
+        f"🌊 Z kart księgi wypływa czarna woda... <@{ala.id}> - **Pani martwych wód** wybrała Ciebie.",
+        f"Nie ma jednak dla niej miejsca, <@{ala.id}>: ani przy Tobie, ani w sakwie, ani w stajni. Administracja "
+        "już wie i odda Ci ją, gdy zrobisz miejsce."]
     assert deity.LOG_PET_NO_ROOM.format(player_id=ala.id) in bot.owner_log
     assert "`!DajMitycznegoTowarzysza @gracz Nereth`" in deity.LOG_PET_NO_ROOM
 
@@ -542,6 +575,79 @@ async def test_the_particle_calls_a_deity(game_db, summons):
     assert game_db.channel.contains(deity.MSG_RELEASED.format(player_id=ala.id))
     assert game_db.channel.contains("Czy na pewno chcesz uwolnić moc **Cząstki Boga**")
     assert game_db.channel.contains("Przybędzie jedno z bóstw - a ono nie wybacza.")
+
+
+async def test_a_crash_marker_is_kept_while_the_deity_comes(game_db, summons, monkeypatch):
+    """Review 2026-12-01: between the taken Cząstka and the noted deity a marker is kept (as the scroll's)."""
+    ala = await holder(game_db)
+    confirms(game_db, ala)
+    seen = []
+    summon = game_db.bot.boss_cycle.summon
+
+    async def watched(scene, rarity, **kwargs):
+        seen.append(game_db.bot.store.runtime_get(deity.PARTICLE_MARKER))
+        return await summon(scene, rarity, **kwargs)
+
+    monkeypatch.setattr(game_db.bot.boss_cycle, "summon", watched)
+    assert await deity.use_particle(game_db.scene(ala)) is True
+    assert seen[0]["player"] == ala.id and seen[0]["deity"] == "kronikarz" and seen[0]["at"]
+    assert game_db.bot.store.runtime_get(deity.PARTICLE_MARKER) is None
+
+
+async def test_a_shutdown_after_the_deity_was_noted_gives_no_particle_back(game_db, monkeypatch):
+    """Review 2026-12-01: cancelled after the deity's note (it comes back at the start) - no refund as well."""
+    bot = game_db.bot
+    ala = await holder(game_db)
+    confirms(game_db, ala)
+
+    async def noted_then_cancelled(scene, rarity, **kwargs):
+        bot.store.runtime_set(boss_cycle._KEY_SUMMONED_INFO, {"origin": "deity", "deity": kwargs["deity"]})
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(bot.boss_cycle, "summon", noted_then_cancelled)
+    with pytest.raises(asyncio.CancelledError):
+        await deity.use_particle(game_db.scene(ala))
+    assert await particles_of(game_db, ala) == 0
+    assert bot.store.runtime_get(deity.PARTICLE_MARKER) is None
+    # Cancelled before any note: the Cząstka goes back as before.
+    bot.store.runtime_set(boss_cycle._KEY_SUMMONED_INFO, None)
+    await items.grant(bot, ala.id, PARTICLE)
+
+    async def cancelled(scene, rarity, **kwargs):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(bot.boss_cycle, "summon", cancelled)
+    confirms(game_db, ala)
+    with pytest.raises(asyncio.CancelledError):
+        await deity.use_particle(game_db.scene(ala))
+    assert await particles_of(game_db, ala) == 1
+
+
+async def test_a_marker_found_at_the_start_is_told_to_the_owner(game, monkeypatch):
+    bot = game.bot
+    assert deity.resolve_particle_marker(bot) is False
+    bot.store.runtime_set(deity.PARTICLE_MARKER, {"player": 42, "at": "2026-12-01T20:00:00+00:00",
+                                                  "deity": "kronikarz"})
+    bot._ready.clear()                                                         # still starting: a start-up note
+    bot._startup_notes = []
+    assert deity.resolve_particle_marker(bot) is True
+    assert len(bot._startup_notes) == 1 and "<@42>" in bot._startup_notes[0]
+    assert "`!DajPrzedmiot @gracz god_particle 1`" in bot._startup_notes[0]
+    assert bot.store.runtime_get(deity.PARTICLE_MARKER) is None
+    # The deity was noted (it comes back - or the cycle owes its Cząstka back): nothing to tell.
+    bot.store.runtime_set(boss_cycle._KEY_SUMMONED_INFO, {"origin": "deity", "deity": "kronikarz", "by": 43})
+    bot.store.runtime_set(deity.PARTICLE_MARKER, {"player": 43, "at": "x", "deity": "kronikarz"})
+    assert deity.resolve_particle_marker(bot) is True and len(bot._startup_notes) == 1
+    bot.store.runtime_set(boss_cycle._KEY_SUMMONED_INFO, None)
+    bot.store.runtime_set(boss_cycle.KEY_REFUND_DUE, {"by": 44, "origin": "deity", "why": "x"})
+    bot.store.runtime_set(deity.PARTICLE_MARKER, {"player": 44, "at": "x", "deity": "kronikarz"})
+    assert deity.resolve_particle_marker(bot) is True and len(bot._startup_notes) == 1
+    bot._ready.set()                                                           # a reload on a running bot
+    bot.store.runtime_set(deity.PARTICLE_MARKER, {"player": 45, "at": "nonsense"})
+    assert deity.resolve_particle_marker(bot) is True
+    for _ in range(20):
+        await asyncio.sleep(0)
+    assert game.log_channel.contains("<@45>") and len(bot._startup_notes) == 1
 
 
 async def test_a_deity_that_does_not_come_gives_the_particle_back(game_db, summons):
@@ -738,6 +844,33 @@ async def test_an_unattacked_deity_leaves_with_its_own_words_and_the_particle_is
     assert await particles_of(game_db, ala) == 0 and stub.refunds == []
     await cycle.disable()
     assert await particles_of(game_db, ala) == 0
+
+
+@pytest.mark.parametrize("broken", ["null registry", "name lookup raises"])
+async def test_a_deity_leaves_even_when_the_registry_broke_meanwhile(game_db, cycle, stub, monkeypatch, tmp_path,
+                                                                     broken):
+    """Review 2026-12-01: a registry edited to ``"deities": null`` made the leave raise before its ``try`` -
+    the phase stayed ENGAGED for hours.  It leaves (under an unknown name at worst) and the phase moves on."""
+    bot = game_db.bot
+    bot.timings = dataclasses.replace(SLOW_RESPAWN, scroll_boss_stay=0.3)
+    ala = game_db.add_member("Ala")
+    cycle.start()
+    await wait_phase(bot, BossPhase.WAITING)
+    assert await cycle.summon(game_db.scene(ala), 4, origin="deity", deity="kronikarz")
+    if broken == "null registry":
+        registry = tmp_path / "deities.json"
+        registry.write_text(json.dumps({"deities": None}), encoding="utf-8")
+        monkeypatch.setattr(deity, "CONFIG_FILE", registry)
+    else:
+        def name_of(deity_id):
+            raise TypeError("test: a broken registry")
+
+        monkeypatch.setattr(deity, "name_of", name_of)
+    left = boss_cycle.MSG_DEITY_LEFT.format(name=deity.UNKNOWN_NAME)
+    await _eventually(lambda: game_db.channel.ever_sent(left))
+    await wait_phase(bot, BossPhase.WAITING)
+    assert bot.state.boss.deity == "" and note(bot) is None
+    await cycle.disable()
 
 
 @pytest.mark.parametrize("claimed", [False, True])

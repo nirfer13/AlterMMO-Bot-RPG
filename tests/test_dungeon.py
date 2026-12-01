@@ -396,8 +396,13 @@ def test_the_announcement_is_a_short_introduction_with_the_rule_and_the_warning(
     assert embed.title == dungeon.TITLE and embed.image.url == "attachment://00.jpg"
     assert text.split("\n\n") == [
         dungeon.INTRO, dungeon.RULES,
-        dungeon.WARNING.format(latest=dungeon.LATEST.format(when="<t:1:R>")) + " " + dungeon.WARNING_HOW,
+        dungeon.WARNING.format(latest=dungeon.LATEST.format(when="<t:1:R>")) + "\n" + dungeon.WARNING_HOW,
         dungeon.MSG_ONE_ENTRANCE]
+    # (screenshots 2026-12-01: the closing rule in short lines, not one long bold paragraph; a bright emoji)
+    assert dungeon.WARNING.splitlines() == [
+        "⚠️ Kopalnia **zamyka się**, gdy nadejdzie następne wydarzenie albo boss{latest}.",
+        "💀 Kto do tej chwili nie zabierze łupu, **traci wszystko z tej wyprawy**."]
+    assert "🕳" not in dungeon.RULES and "💥 Nieudane zejście" in dungeon.RULES
     assert text.startswith("Od trzydziestu lat nad szybem wisiała zgaszona lampa.")       # the package, verbatim
     assert LOST_ALL in text and "następne wydarzenie albo boss - najpóźniej <t:1:R>" in text
     for chamber in config.chambers:                                            # nothing of the table

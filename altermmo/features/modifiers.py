@@ -198,8 +198,9 @@ VALUE_RANGES: dict[str, tuple[int, int]] = {
     "points_boost": (1, 5),
 }
 #: The line of a drawn ``reset_cd`` in the style of the boss embed's "Dodatkowe statystyki"
-#: (:func:`describe_modifiers`; it is never stored, so the file cannot show it).
-RESET_CD_LINE = "\n🔺 Wszyscy bohaterowie są wypoczęci i mogą wyruszyć na polowanie!"
+#: (:func:`describe_modifiers`; it is never stored, so the file cannot show it).  A plain "good" marker:
+#: the red 🔺 read as a curse beside the 🔻 of a multi-perk list (screenshots, 2026-12-01).
+RESET_CD_LINE = "\n✅ Wszyscy bohaterowie są wypoczęci i mogą wyruszyć na polowanie!"
 
 SHRINE_IMAGES = 4  # assets/events/shrines/0.png .. 3.png
 SHRINE_COLOR = 0x609AF7

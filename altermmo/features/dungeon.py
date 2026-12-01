@@ -180,11 +180,12 @@ RULES = ("⬇️ Schodzisz w głąb kopalni **komora po komorze**.\n"
          "💰 W każdej widzisz **łup**, który wyniesiesz, jeśli wrócisz teraz.\n"
          "🎲 Widzisz też **szansę** na zejście niżej.\n"
          "💎 Im głębiej, tym **cenniejszy** łup.\n"
-         "🕳️ Nieudane zejście to powrót **z pustymi rękami**.")
-#: On the announcement and on every page of a running expedition.
-WARNING = ("⚠️ **Kopalnia zamyka się, gdy nadejdzie następne wydarzenie albo boss{latest}. Kto do tej chwili "
-           "nie zabierze łupu, traci wszystko z tej wyprawy.**")
-WARNING_HOW = "Łup zabierasz przyciskiem „Wracam z łupem” (w skarbcu „Odbierz łup”)."
+         "💥 Nieudane zejście to powrót **z pustymi rękami**.")
+#: On the announcement and on every page of a running expedition (short lines, one rule each - the readable
+#: style of 2026-12-01; it was one long bold paragraph).
+WARNING = ("⚠️ Kopalnia **zamyka się**, gdy nadejdzie następne wydarzenie albo boss{latest}.\n"
+           "💀 Kto do tej chwili nie zabierze łupu, **traci wszystko z tej wyprawy**.")
+WARNING_HOW = "🎒 Łup zabierasz przyciskiem „Wracam z łupem” (w skarbcu „Odbierz łup”)."
 LATEST = " - najpóźniej {when}"
 #: The last line of the announcement: before anybody went down, once somebody did, after the closing.
 MSG_ONE_ENTRANCE = "⛏️ **Wejście jest tylko jedno - schodzi ten, kto pierwszy kliknie „Wejdź do kopalni”.**"
@@ -741,7 +742,7 @@ def announcement_embed(config: Config, *, went_down: str = "", latest: str = "",
         warning = []
     else:
         status = [MSG_WENT_DOWN.format(mention=went_down) if went_down else MSG_ONE_ENTRANCE]
-        warning = [WARNING.format(latest=latest) + " " + WARNING_HOW]
+        warning = [WARNING.format(latest=latest) + "\n" + WARNING_HOW]
     parts = [INTRO, RULES, *warning, "\n".join(status)]
     embed = discord.Embed(title=TITLE, description="\n\n".join(parts), color=COLOUR)
     if picture_name is not None:

@@ -76,6 +76,9 @@ class ItemsCog(commands.Cog, name="Przedmioty"):
     def __init__(self, bot) -> None:
         self.bot = bot
 
+    async def cog_load(self) -> None:
+        deity.resolve_particle_marker(self.bot)  # never raises (a crash between a Cząstka and its deity)
+
     @commands.command(name="przedmioty", aliases=["ekwipunek", "eq", "plecak", "ekw"],
                       brief="Show the player's items.")
     @guards.not_during_fight()

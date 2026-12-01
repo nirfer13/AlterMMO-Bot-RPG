@@ -599,6 +599,77 @@ async def test_the_reactions_never_hold_the_channel_long(game_db, rules, quick, 
     await until(lambda: hosts(game) == [])                  # the placed ones are taken back
 
 
+@pytest.mark.parametrize("attack", ["typed fight", "boss attacked"])
+async def test_a_fight_begun_while_the_emojis_were_placed_gets_no_announcement(game_db, rules, quick, monkeypatch,
+                                                                               attack):
+    """Review 2026-12-01: an unclaimed boss may be attacked during the (rate-limited) placing - the event
+    must not post its announcement into the fight; the emojis go."""
+    game = game_db
+    state = game.bot.state
+    await state.set_boss_phase(BossPhase.VISIBLE)                # (a boss stands unclaimed: the event may start)
+    original = FakeMessage.add_reaction
+    placed = []
+
+    async def reaction(message, emoji):
+        await original(message, emoji)
+        placed.append(message)
+        if len(placed) == 5:                                     # the last emoji: the summoner attacks now
+            if attack == "typed fight":
+                challenge._rounds_running[game.channel.id] = 1
+            else:
+                await state.set_boss_phase(BossPhase.ENGAGED)
+
+    monkeypatch.setattr(FakeMessage, "add_reaction", reaction)
+    four = players(game, 4)
+    for index in range(8):
+        post(game, four[index % 4], f"w {index}", dispatch=False)
+    try:
+        reason = await echoes.start(game.bot, forced=True)
+        assert reason == (echoes.WHY_FIGHT if attack == "typed fight" else echoes.WHY_BOSS)
+        assert not game.channel.ever_sent(echoes.TITLE) and echoes.current() is None
+        assert not state.event_alive and state.busy_owner != echoes.BUSY_OWNER
+        await until(lambda: hosts(game) == [])                   # the placed ones are taken back
+    finally:
+        challenge._rounds_running.pop(game.channel.id, None)
+        challenge._fight_seen.pop(game.channel.id, None)
+
+
+async def test_a_retried_last_line_waits_for_a_fight_begun_meanwhile(game_db, cog, rules, quick, monkeypatch):
+    """Review 2026-12-01: the channel is given back before the last line - a retry after a Discord error
+    must not land between the prompts of a fight that began meanwhile."""
+    game = game_db
+    event = await started(game)
+    send = io.send
+    tries = []
+
+    async def flaky(destination, content=None, **kwargs):
+        if destination is game.channel and "Echa ucichły" in str(content):
+            tries.append(challenge.fight_on(game.channel))
+            if len(tries) == 1:                                  # Discord fails once; a hunt starts meanwhile
+                challenge._rounds_running[game.channel.id] = 1
+                raise discord.DiscordServerError(FakeResponse(503), "test: Discord down")
+        return await send(destination, content, **kwargs)
+
+    class FakeResponse:
+        def __init__(self, status):
+            self.status, self.reason = status, "x"
+
+    monkeypatch.setattr(io, "send", flaky)
+    monkeypatch.setattr(echoes, "POST_PATIENCE", 30.0)
+    game.channel.dispatch_deletes = True
+    try:
+        await io.clear_channel(game.channel)                     # the event fails: "🔮 Echa ucichły..."
+        await until(lambda: len(tries) == 1)
+        await asyncio.sleep(1.3)                                 # (the retry's first pause is a second)
+        assert len(tries) == 1 and not game.channel.ever_sent("Echa ucichły")
+    finally:
+        challenge._rounds_running.pop(game.channel.id, None)
+        challenge._fight_seen.pop(game.channel.id, None)
+    await until(lambda: echoes.current() is None)
+    assert tries == [False, False] and game.channel.sent[-1].content.startswith("🔮 Echa ucichły")
+    assert not event.granted
+
+
 async def test_a_slow_announcement_shows_its_end_again(game_db, rules, quick, monkeypatch):
     game = game_db
     monkeypatch.setattr(echoes, "RESTAMP_AFTER", 0.03)
@@ -764,6 +835,7 @@ async def test_one_player_may_take_them_all(game_db, cog, rules, quick):
     assert all(echo.claimer is ala for echo in event.echoes)
     lines = game.channel.sent[-1].embeds[0].description.split("\n")
     assert f"<@{ala.id}> - 📜 Zwój odrodzenia ×5" in lines
+    assert lines[-1] == items.DROP_HINT                                     # (one player: "Twoje przedmioty")
     assert (await owner_row(game.bot.db, ala.id))["reroll_scroll"] == 5
 
 
@@ -808,14 +880,14 @@ async def test_all_found_grants_everything_once_and_says_so(game_db, cog, rules,
         row = await owner_row(game.bot.db, player.id) or {"reroll_scroll": 0, "reroll_scroll_shard": 0}
         baits = await stored(game.bot.db, player.id, items.BAIT) or 0
         assert (row["reroll_scroll"], row["reroll_scroll_shard"], baits) == expected[player.id]
-    # The summary: one line per player, the item hint, "Wróć do Panelu gry".
+    # The summary: one line per player, the item hint (several players: the plural), "Wróć do Panelu gry".
     summary = game.channel.sent[-1]
     embed = summary.embeds[0]
     assert embed.title == "🔮 Echa rozmów ucichły"
     assert embed.description.startswith("*Wszystkie echa odnalezione. Słowa wracają do tych, którzy ich słuchali.*")
     for player in (ala, ola):
         assert f"<@{player.id}> - " in embed.description
-    assert embed.description.rstrip().endswith(items.DROP_HINT)
+    assert embed.description.rstrip().endswith("\n\nSwoje przedmioty zobaczycie w **!przedmioty**.")
     assert [button.label for button in summary.view.children] == [shortcuts.PANEL_LABEL]
     # The announcement shows the end; the event is closed and forgotten.
     final = announcement(game).embeds[0]

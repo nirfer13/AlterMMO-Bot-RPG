@@ -55,12 +55,13 @@ import logging
 import random
 import time
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterator, Sequence
 
 import discord
 
-from ..core import challenge, fightlog, timing
+from ..core import challenge, clock, fightlog, timing, ui
 from ..core.challenge import Outcome
 from ..core.scene import Scene
 from ..core.state import BossInfo, EventType
@@ -122,18 +123,27 @@ _rng = random.Random()
 
 
 def deities() -> tuple[Deity, ...]:
-    """Every deity of the registry with a fight that exists (read now; () when it cannot be read)."""
+    """Every deity of the registry with a fight that exists (read now; () when it cannot be read).  Never raises.
+
+    The owner edits the file live: any shape that is not ``{"deities": [...]}``
+    (``null``, a number, a broken entry) is logged and read as no deity, so
+    a leaving deity or a fight never fails on it; a BOM is allowed.
+    """
     try:
-        raw = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        raw = json.loads(CONFIG_FILE.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError, RecursionError):
         log.exception("The deities could not be read from %s.", CONFIG_FILE)
         return ()
+    entries = raw.get("deities") if isinstance(raw, dict) else None
+    if not isinstance(entries, list):
+        log.warning("%s: \"deities\" is no list (%s) - no deity can come.", CONFIG_FILE, type(entries).__name__)
+        return ()
     found: list[Deity] = []
-    for entry in raw.get("deities", []) if isinstance(raw, dict) else []:
+    for entry in entries:
         try:
             deity = Deity(str(entry["id"]).strip().lower(), str(entry["name"]).strip(),
                           str(entry.get("fight") or FIGHT_SENTENCES), str(entry.get("description") or "").strip())
-        except (KeyError, TypeError, AttributeError):
+        except (KeyError, TypeError, AttributeError, IndexError, ValueError):
             log.warning("A deity of %s cannot be read: %r", CONFIG_FILE, entry)
             continue
         if deity.id and deity.name and deity.fight in FIGHTS:
@@ -172,17 +182,17 @@ def picture_of(deity_id: Any) -> Path | None:
 
 
 def quotes() -> tuple[Quote, ...]:
-    """The Kronikarz's sentences (read now; :data:`FALLBACK_QUOTES` when none can be read)."""
+    """The Kronikarz's sentences (read now; :data:`FALLBACK_QUOTES` when none can be read).  Never raises."""
     try:
-        raw = json.loads(QUOTES_FILE.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        raw = json.loads(QUOTES_FILE.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError, RecursionError):
         log.exception("The Kronikarz's sentences could not be read from %s.", QUOTES_FILE)
         return FALLBACK_QUOTES
     found = []
     for entry in raw if isinstance(raw, list) else []:
         try:
             quote = Quote(" ".join(str(entry["text"]).split()), " ".join(str(entry["author"]).split()))
-        except (KeyError, TypeError):
+        except (KeyError, TypeError, IndexError, ValueError):
             continue
         if challenge.sentence_key(quote.text) and not challenge.has_invisible(quote.text) and quote.author:
             found.append(quote)
@@ -333,7 +343,7 @@ RULES = ("*„Wszystko, co kiedykolwiek pomyślano, zapisałem. Udowodnij, że p
          "👤 **Autora** nie przepisuj - tylko samo zdanie.\n"
          "🔤 Wielkość liter **nie ma znaczenia**.\n"
          "🇵🇱 Polskie znaki **nie są wymagane** (ą = a, ł = l).\n"
-         "❗ Przecinki, kropki i cudzysłowy **możesz pominąć**.\n"
+         "✏️ Przecinki, kropki i cudzysłowy **możesz pominąć**.\n"
          "📝 Każde **słowo** musi się zgadzać.\n"
          "🚫 **Kopiuj-wklej nie działa** - Kronikarz to wyczuje.\n"
          "⏳ Im dłuższe zdanie, tym **więcej czasu**.")
@@ -342,15 +352,14 @@ RULES_HEAD = "<@{player_id}>"
 #: The pet "recites" the sentence instead of its owner (its attack).
 MSG_PET_RECITES = "Twój towarzysz recytuje to zdanie za Ciebie!"
 MSG_WON = "🌌 **{name}** zamyka księgę. „Zapisano: <@{player_id}> pamiętał.”"
-MSG_LOST = "📜 {name} zapisuje Twoje imię na marginesie... i odchodzi. <@{player_id}> nie pamiętał."
+MSG_LOST = "📜 {name} zapisuje imię <@{player_id}> na marginesie... i odchodzi. „Nie pamiętał.”"
 #: Under the loss: the sentence he should have written (the clean one, so that he learns it).
 MSG_LOST_WRONG = "W księdze zapisano: *„{text}”* - {author}"
 MSG_LOST_SLOW = "Czas minął. W księdze zapisano: *„{text}”* - {author}"
-#: Pani martwych wód (the egg is placed first; then one of these).
+#: Pani martwych wód: the reveal comes first, then the egg (its own announcement), then - without room - the last.
 MSG_PET = "🌊 Z kart księgi wypływa czarna woda... <@{player_id}> - **Pani martwych wód** wybrała Ciebie."
-MSG_PET_NO_ROOM = ("🌊 Z kart księgi wypływa czarna woda... <@{player_id}> - **Pani martwych wód** wybrała Ciebie, "
-                   "ale nie ma dla niej miejsca: ani przy Tobie, ani w sakwie, ani w stajni. Administracja już wie "
-                   "i odda Ci ją, gdy zrobisz miejsce.")
+MSG_PET_NO_ROOM = ("Nie ma jednak dla niej miejsca, <@{player_id}>: ani przy Tobie, ani w sakwie, ani w stajni. "
+                   "Administracja już wie i odda Ci ją, gdy zrobisz miejsce.")
 LOG_PET_NO_ROOM = ("Pani martwych wód (mityczne jajko Nereth) wybrała gracza <@{player_id}> po walce z bóstwem, ale "
                    "nie trafiła do niego (brak miejsca albo błąd bazy) - daj mu ją, gdy zrobi miejsce: "
                    "`!DajMitycznegoTowarzysza @gracz Nereth`")
@@ -452,6 +461,8 @@ async def _lost(scene: _Tracked, hunter: Any, deity: Deity, quote: Quote, dust: 
     if not test:
         await boss._decided(bot, lost)
         await items.settle_dust(bot, dust)
+        # (the shared day first: an injury of the loss perks must not take the day of this fight)
+        await bond.credit_fighters(scene, [hunter])
         shrine = await shrineperks.after_loss(bot, [hunter], mods or {})
     scene.sent.clear()  # (the panel goes under what is said from here on)
     lines = [MSG_LOST.format(name=deity.name, player_id=int(hunter.id)),
@@ -468,7 +479,7 @@ async def _lost(scene: _Tracked, hunter: Any, deity: Deity, quote: Quote, dust: 
              else "mistake")
     if not test:
         await bot.log_to_owner(LOG_LOST.format(name=hunter.name, deity=deity.name))
-        await bond.after_fight(scene, [hunter])
+        await bond.after_fight(scene, [hunter], credited=True)
     await _with_panel(scene)
     return lost
 
@@ -509,8 +520,13 @@ async def _won(scene: _Tracked, hunter: Any, deity: Deity, mods: dict[str, Any],
 
 
 async def _gift(scene: Scene, hunter: Any) -> bool:
-    """Pani martwych wód chose ``hunter``: her mythic egg (``pets.give_mythic_egg``), or the owner is told.  Never raises."""
+    """Pani martwych wód chose ``hunter``: her mythic egg (``pets.give_mythic_egg``), or the owner is told.  Never raises.
+
+    The reveal (:data:`MSG_PET`) comes first, before the egg's own announcement.
+    """
     bot, player_id = scene.bot, int(hunter.id)
+    with contextlib.suppress(Exception):
+        await scene.send(MSG_PET.format(player_id=player_id), allowed_mentions=_mentions(hunter))
     placed = False
     try:
         placed = await pets.give_mythic_egg(scene, hunter, PET_SPECIES)
@@ -518,10 +534,9 @@ async def _gift(scene: Scene, hunter: Any) -> bool:
         raise
     except Exception:  # noqa: BLE001 - nothing was placed: the owner gives it
         log.exception("Deity: the egg of Pani martwych wód for %s failed.", player_id)
-    with contextlib.suppress(Exception):
-        await scene.send((MSG_PET if placed else MSG_PET_NO_ROOM).format(player_id=player_id),
-                         allowed_mentions=_mentions(hunter))
     if not placed:
+        with contextlib.suppress(Exception):
+            await scene.send(MSG_PET_NO_ROOM.format(player_id=player_id), allowed_mentions=_mentions(hunter))
         with contextlib.suppress(Exception):
             await bot.log_to_owner(LOG_PET_NO_ROOM.format(player_id=player_id), ping=True)
     log.info("Deity: Pani martwych wód chose %s (egg placed: %s).", player_id, placed)
@@ -553,6 +568,12 @@ LOG_UNSURE = ("Nie wiadomo, czy Cząstka Boga gracza <@{player_id}> została zab
               "`!DajPrzedmiot @gracz god_particle 1`")
 LOG_NOT_RETURNED = ("Cząstka Boga gracza <@{player_id}> nie wróciła, choć żadne bóstwo nie przybyło (`{error}`) - "
                     "oddaj ją: `!DajPrzedmiot @gracz god_particle 1`")
+#: ``runtime.json``: a Cząstka was taken and its deity is being called (a crash in between: the owner is told at
+#: the next start - :func:`resolve_particle_marker`; as the Zwój przywołania's ``missions.SUMMON_MARKER``).
+PARTICLE_MARKER = "deity_summon_pending"
+LOG_INTERRUPTED = ("Bot wyłączył się w trakcie uwalniania Cząstki Boga gracza <@{player_id}> ({at}), a żadne bóstwo "
+                   "nie zostało zapisane. Jeśli bóstwo się nie pojawiło, oddaj Cząstkę: "
+                   "`!DajPrzedmiot @gracz god_particle 1`")
 
 
 def _refusal(bot: "AlterBot", channel: Any) -> str | None:
@@ -632,18 +653,84 @@ async def _release(scene: Scene, player_id: int, say: Any) -> bool:
         return False
     if not await _take(bot, player_id, say):
         return False
-    summoned = False
+    summoned = cancelled = False
     try:
+        _mark(bot, {"player": player_id, "at": clock.utcnow().isoformat(), "deity": chosen.id})
         await say(MSG_RELEASED)
         summoned = bool(await bot.boss_cycle.summon(scene, DEITY_RARITY, origin="deity", deity=chosen.id))
+    except asyncio.CancelledError:
+        cancelled = True
+        raise
     finally:
-        if not summoned:
+        # (a shutdown after the deity was noted: the next start brings it back - the Cząstka is spent)
+        if not summoned and not (cancelled and _noted(bot, chosen.id)):
             if await _give_back(bot, player_id):
                 with contextlib.suppress(Exception):
                     await say(MSG_GIVEN_BACK)
+        _mark(bot, None)
     if summoned:
         log.info("Deity: %s used a Cząstka Boga - %s came.", player_id, chosen.id)
     return summoned
+
+
+def _mark(bot: "AlterBot", value: Any) -> None:
+    """Keep (or clear) :data:`PARTICLE_MARKER`.  Never raises (the call goes on without it)."""
+    try:
+        bot.store.runtime_set(PARTICLE_MARKER, value)
+    except Exception:  # noqa: BLE001 - only tells the owner about a crash
+        log.exception("Deity: the marker of the Cząstka could not be %s.", "kept" if value else "cleared")
+
+
+def _noted(bot: "AlterBot", deity_id: str) -> bool:
+    """True when ``runtime.json`` notes the deity ``deity_id`` on the channel (it comes back after a restart)."""
+    from . import boss_cycle
+
+    try:
+        info = bot.store.runtime_get(boss_cycle._KEY_SUMMONED_INFO)
+    except Exception:  # noqa: BLE001
+        log.exception("Deity: the note of the summoned deity could not be read.")
+        return False
+    return isinstance(info, dict) and info.get("deity") == deity_id
+
+
+def resolve_particle_marker(bot: "AlterBot") -> bool:
+    """At the start: a :data:`PARTICLE_MARKER` left behind means a crash between the Cząstka and its deity.
+
+    Nothing is given back on its own (nothing is ever paid twice).  When
+    ``runtime.json`` notes the deity (it comes back - or its Cząstka is owed
+    back by the boss cycle) nothing is said; otherwise the owner is told -
+    through the start-up notes before the bot is ready, else with a message of
+    its own.  The marker is cleared.  True when there was one.  Never raises.
+    """
+    from . import boss_cycle
+
+    try:
+        marker = bot.store.runtime_get(PARTICLE_MARKER)
+        if not marker:
+            return False
+        bot.store.runtime_set(PARTICLE_MARKER, None)
+        marker = marker if isinstance(marker, dict) else {"player": marker}
+        player_id = marker.get("player")
+        due = bot.store.runtime_get(boss_cycle.KEY_REFUND_DUE)
+        if _noted(bot, str(marker.get("deity") or "")) or (
+                isinstance(due, dict) and due.get("origin") == "deity" and str(due.get("by")) == str(player_id)):
+            log.info("Deity: a call of %s was interrupted after its deity was noted - the cycle takes it on.",
+                     player_id)
+            return True
+        try:
+            at = ui.when(datetime.fromisoformat(str(marker.get("at"))))
+        except (TypeError, ValueError):
+            at = str(marker.get("at") or "?")
+        note = LOG_INTERRUPTED.format(player_id=player_id, at=at)
+        log.warning("Deity: %s", note)
+        if bot.is_ready():
+            asyncio.get_running_loop().create_task(bot.log_to_owner(note, ping=True))
+        else:
+            bot._startup_notes.append(note)
+        return True
+    except Exception:  # noqa: BLE001 - a start must never fail on this
+        log.exception("Deity: the marker of the Cząstka could not be resolved.")
+        return False
 
 
 async def _take(bot: "AlterBot", player_id: int, say: Any) -> bool:

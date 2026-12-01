@@ -642,6 +642,19 @@ def test_anything_wrong_sets_the_whole_file_aside(data, expected):
     assert any(expected in problem for problem in problems), problems
 
 
+@pytest.mark.parametrize("data, missing", [
+    (_broken(base_minutes=...), "base_minutes"),
+    (_broken(levels=[{"minutes": 35}]), "levels[1].players"),
+    (_broken(live={"minutes": 60, "players": 2}), "live.factor"),
+])
+def test_a_missing_key_is_reported_once(data, missing):
+    """Screenshots 2026-12-01: "brak `base_minutes`; `base_minutes`: None (dozwolone 1-600)" said it twice."""
+    _config, problems = pace.parse(data)
+    assert problems == [f"brak `{missing}`"]
+    _config, problems = pace.parse({**data, "base_minutes": None})          # (a null that is there: its value)
+    assert "`base_minutes`: None (dozwolone 1-600)" in problems
+
+
 def test_comments_are_allowed_anywhere():
     data = _broken(_note="x", live={**SHIPPED["live"], "_why": "y"})
     data["levels"][0]["_note"] = "z"

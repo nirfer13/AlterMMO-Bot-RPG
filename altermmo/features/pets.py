@@ -1220,13 +1220,13 @@ async def _present_pet(bot: "AlterBot", q: Any, player_id: int) -> Any:
 
 
 def _called(pet: Any) -> str:
-    """How a refusal names the pet: its name, or its species when it was never named (markdown-safe)."""
+    """How a refusal names the pet: its name, or its species when it was never named (markdown- and mention-safe)."""
     if pet is None:
         return DEFAULT_NAME
     name = str(pet["pet_name"] or "").strip()
     if not name or name == DEFAULT_NAME:
         name = POLISH_TYPES.get(str(pet["type"]), "") or DEFAULT_NAME
-    return discord.utils.escape_markdown(name[:60])
+    return discord.utils.escape_mentions(discord.utils.escape_markdown(name[:60]))
 
 
 def _away_message(player_id: int, name: str, ends_at: datetime) -> str:

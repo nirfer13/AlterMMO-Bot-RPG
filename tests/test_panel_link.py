@@ -544,6 +544,47 @@ async def test_a_bond_day_is_credited_once_per_fight(game_db, monkeypatch, won):
     assert credited == [hunter.id]
 
 
+async def test_a_tournaments_drawn_duel_still_credits_the_bond_day(game_db, monkeypatch, short_timeouts):
+    """Review 2026-12-01: a draw without the panel (the tournament) skipped ``_closing`` - and the day with it."""
+    ala, ola = game_db.add_member("Ala"), game_db.add_member("Ola")
+    credited: list[int] = []
+
+    async def credit(bot, player_id, **kwargs):
+        credited.append(int(player_id))
+        return None
+
+    monkeypatch.setattr(bond, "credit", credit)
+    monkeypatch.setattr(boss, "DUEL_MAX_TURNS", 3)                     # (nobody types: three turns, a draw)
+    assert await boss.duel_fight(game_db.scene(), [ala, ola], False, panel=False) == (False, None)
+    assert sorted(credited) == sorted([ala.id, ola.id])
+
+
+async def test_an_obols_notice_after_a_lost_duel_comes_before_the_link(game_db, known):
+    """Review 2026-12-01: the loser's Obol spoke after the winner's drop - the link was not on the last message."""
+    remember(game_db, known)
+    ala, ola = game_db.add_member("Ala"), game_db.add_member("Ola")
+    await items.grant(game_db.bot, ola.id, items.OBOL)
+    duel_setup(game_db, ala, ola, starter=ala, wrong_rounds=set(range(2, 200, 2)))     # Ola never hits
+    assert await boss.duel_fight(game_db.scene(), [ala, ola]) == (True, ala)
+    assert closing(game_db, known).embeds[0].title == "Boss Drop - Ala"
+    assert game_db.channel.contains("dostrzega **Obol ostatniego kursu**")
+    assert await items.count(game_db.bot, ola.id, items.OBOL) == 0
+
+
+async def test_an_obols_notice_after_a_lost_hunt_comes_before_the_link(game_db, known, monkeypatch):
+    from altermmo.features import modifiers
+
+    remember(game_db, known)
+    hunter = game_db.add_member("Ala")
+    await items.grant(game_db.bot, hunter.id, items.OBOL)
+    await modifiers.modify_modifiers(game_db.bot, "ban_loser", 1)
+    monkeypatch.setattr(daily, "random_boss_hp", lambda rarity: 3)
+    game_db.auto_answer(hunter, wrong_on_round=2)
+    assert await daily.hunt_mobs(game_db.scene(hunter), 0, False, None) is False
+    assert closing(game_db, known).content == daily.MSG_MISTAKE_LOST
+    assert game_db.channel.contains("dostrzega **Obol ostatniego kursu**")
+
+
 # -- the endings a fight or an event reaches less often (review) ------------------------------------------
 
 async def test_a_drawn_duel_ends_with_the_link_under_the_draw(game_db, known, monkeypatch, short_timeouts):

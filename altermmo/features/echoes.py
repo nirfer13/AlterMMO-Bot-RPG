@@ -141,6 +141,8 @@ FOOTER = "Znalezione: {found}/{total}"
 SUMMARY_TITLE = "🔮 Echa rozmów ucichły"
 SUMMARY_FLAVOUR = "*Wszystkie echa odnalezione. Słowa wracają do tych, którzy ich słuchali.*"
 SUMMARY_LINE = "<@{player_id}> - {rewards}"
+#: The summary's item hint when it names several players (one player: ``items.DROP_HINT``).
+SUMMARY_HINT_MANY = "Swoje przedmioty zobaczycie w **!przedmioty**."
 MSG_FAILED = ("🔮 Echa ucichły, zanim wszystkie zostały odnalezione (znalezione: {found}/{total}). "
               "Tym razem nikt nic nie dostaje.")
 MSG_GRANT_FAILED = ("⚠️ Coś poszło nie tak przy wydawaniu nagród <:Sadge:936907659142111273> "
@@ -785,6 +787,12 @@ async def start(bot: "AlterBot", *, forced: bool = False, authors: int | None = 
             shown = picture()
             event.picture_name = None if shown is None else shown.name
             extra = {} if shown is None else {"file_path": shown}
+            # The placing took a while: a boss attacked meanwhile (an unclaimed one may be) or a typed
+            # fight began - nothing is posted into it; the emojis go (no await between this and the send).
+            if challenge.fight_on(channel) or state.boss_phase not in FREE_PHASES:
+                log.info("Echoes: a fight began while the emojis were placed - the event does not start.")
+                _spawn(_take_back(event, event.echoes), "echoes-take-back")
+                return WHY_FIGHT if challenge.fight_on(channel) else WHY_BOSS
             sending = time.monotonic()
             try:
                 event.announcement = await io.send(channel, embed=_announcement(event), **extra)
@@ -1049,20 +1057,45 @@ async def _grant(event: Event) -> bool:
 async def _post_summary(event: Event, failed_grant: bool) -> None:
     lines = [SUMMARY_LINE.format(player_id=player_id, rewards=rewards_text(rewards))
              for player_id, rewards in winnings(event).items()]
-    tail = MSG_GRANT_FAILED if failed_grant else items.DROP_HINT
+    tail = MSG_GRANT_FAILED if failed_grant else SUMMARY_HINT_MANY if len(lines) > 1 else items.DROP_HINT
     embed = discord.Embed(title=SUMMARY_TITLE, description=f"{SUMMARY_FLAVOUR}\n\n" + "\n".join(lines)
                           + f"\n\n{tail}", color=COLOUR)
     await _post(event, embed=embed)
 
 
+#: How long the event's last message keeps being tried on a Discord outage (as ``io.send_patient``).
+POST_PATIENCE = 900.0
+
+
 async def _post(event: Event, content: str | None = None, **kwargs: Any) -> None:
-    """The event's last message, with "Wróć do Panelu gry".  Never raises."""
+    """The event's last message, with "Wróć do Panelu gry".  Never raises (but a cancel).
+
+    Like ``io.send_patient``, but every attempt waits first until no typed
+    fight (nor a boss's arrival) holds the channel: the channel was given back
+    before this message, and a retry must not land between a fight's prompts.
+    """
     from . import shortcuts
 
     view = shortcuts.with_panel(event.bot, event.channel)
     if view is not None:
         kwargs["view"] = view
-    await io.send_patient(event.channel, content, allowed_mentions=discord.AllowedMentions.none(), **kwargs)
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + POST_PATIENCE
+    delay = 1.0
+    while True:
+        await _wait_for_the_fight(event)
+        try:
+            await io.send(event.channel, content, attempts=1, allowed_mentions=discord.AllowedMentions.none(),
+                          **kwargs)
+            return
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            if not io.is_transient(exc) or loop.time() + delay >= deadline:
+                log.error("Echoes: the last message could not be sent (%s: %s).", type(exc).__name__, exc)
+                return
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 60.0)
 
 
 # -- what Discord tells ----------------------------------------------------------------------

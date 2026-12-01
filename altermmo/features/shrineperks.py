@@ -96,8 +96,9 @@ MSG_SCROLLS_TAKEN = "📜 Kapliczka zabiera <@{player_id}> **{count}**."
 MSG_NO_SCROLLS = "📜 Kapliczka sięga po zwoje <@{player_id}>, ale nie znajduje żadnego."
 #: Under the loss message: the companion at the loser's side is injured (``when``: Discord's relative time).
 MSG_INJURED = "🤕 Towarzysz <@{player_id}>, **{name}**, jest ranny - wraca do walki {when}."
-#: The pet's window while it is injured (``when``: Discord's relative time).
-MSG_SHOWN_INJURED = "\n🤕 **Ranny** - wraca do walki {when}"
+#: The pet's window while it is injured (``when``: Discord's relative time): a paragraph of its
+#: own under the scrolls; its stats stay listed, so it says they do not count meanwhile.
+MSG_SHOWN_INJURED = "\n\n🤕 **Ranny** - wraca do walki {when} (do tego czasu nie pomaga w walkach)."
 #: The owner's log when a perk could not be applied (the fight stays lost).
 LOG_FAILED = ("Kapliczka: nie udało się {what} graczowi <@{player_id}> po przegranej z bossem "
               "(`{error}`). Walka jest przegrana - zrób to ręcznie, jeśli trzeba.")

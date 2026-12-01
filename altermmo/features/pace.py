@@ -180,6 +180,7 @@ def parse(raw: Any) -> tuple[Config | None, list[str]]:
     Keys starting with ``_`` are comments.
     """
     problems: list[str] = []
+    absent: set[str] = set()  # (a missing key is reported once: "brak `x`", not its value as well)
     if not isinstance(raw, dict):
         return None, ["plik musi zawierać obiekt JSON"]
 
@@ -191,6 +192,8 @@ def parse(raw: Any) -> tuple[Config | None, list[str]]:
     def ranged(where: str, value: Any, limit: str, *, whole: bool = False) -> float:
         number = _number(value)
         low, high = LIMITS[limit]
+        if value is None and where in absent:
+            return 0.0
         if number is None or not low <= number <= high or (whole and not number.is_integer()):
             problems.append(f"`{where}`: {value!r} (dozwolone {low:g}-{high:g}{', liczba całkowita' if whole else ''})")
             return 0.0
@@ -199,6 +202,7 @@ def parse(raw: Any) -> tuple[Config | None, list[str]]:
     def required(section: dict, key: str, where: str) -> Any:
         if key not in section:
             problems.append(f"brak `{where}{key}`")
+            absent.add(f"{where}{key}")
             return None
         return section[key]
 

@@ -556,6 +556,10 @@ async def _decided(bot: "AlterBot", result: "fight_types.FightResult") -> None:
         await cycle.mark_decided(result)
 
 
+#: A loss pings only the players it names (a pet's name in the shrine's lines is the players' own text).
+_LOSS_MENTIONS = discord.AllowedMentions(everyone=False, roles=False, users=True)
+
+
 async def _say_lost(scene: "Scene", text: str, *, view: Any = None) -> None:
     """Tell the channel the fight is lost; a message that cannot be sent changes nothing.
 
@@ -563,7 +567,7 @@ async def _say_lost(scene: "Scene", text: str, *, view: Any = None) -> None:
     (``shortcuts.with_panel``).
     """
     try:
-        await scene.send(text, **({"view": view} if view is not None else {}))
+        await scene.send(text, allowed_mentions=_LOSS_MENTIONS, **({"view": view} if view is not None else {}))
     except asyncio.CancelledError:
         raise
     except Exception:  # noqa: BLE001 - the fight stays lost (it used to become "interrupted": a second go)
@@ -1511,8 +1515,9 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
         lost = fight_types.FightResult(won=False, losers_to_ban=banned)
         await _decided(bot, lost)
         await items.settle_dust(bot, dust)
-        shrine = await shrineperks.after_loss(bot, [hunter], mods)  # (the shrine's loss perks: once, here)
+        # (the shared day first: an injury of the loss perks must not take the day of this fight)
         closing = await _closing(scene, [hunter])  # (the fight's last message: "Wróć do Panelu gry")
+        shrine = await shrineperks.after_loss(bot, [hunter], mods)  # (the shrine's loss perks: once, here)
         if timed_out:
             await _say_lost(scene, MSG_TOO_SLOW_LOST + shrine, view=closing)
             line = hunter.name + " nie zdążył wpisać komend i boss uciekł."
@@ -1655,7 +1660,8 @@ async def duel_fight(scene: "Scene", participants: Sequence[Any], ban: bool = Tr
             closing = await _closing(scene, duelers) if panel else None
             await scene.send(MSG_DUEL_DRAW, **({"view": closing} if closing is not None else {}))
             log.info("Duel %s vs %s: draw after %d turns.", first, second, DUEL_MAX_TURNS)
-            await bond.after_fight(scene, duelers, credited=True,  # (played to its end: features/bond.py)
+            # (played to its end: features/bond.py; a tournament's duel - no panel - is credited here)
+            await bond.after_fight(scene, duelers, credited=panel,
                                    view=shortcuts.panel_view(bot, channel) if panel else None)
             return False, None
 
@@ -1731,14 +1737,14 @@ async def duel_fight(scene: "Scene", participants: Sequence[Any], ban: bool = Tr
         await _guarded(bot, "punkty zwycięzcy pojedynku",
                        database.update_ranking_table(bot, fighter.id, DUEL_RARITY, 0))
         await bond.credit_fighters(scene, duelers)  # (the loser's news would come after the winner's drop)
+        if ban:  # (before the drop: an Obol's notice must not come after "Wróć do Panelu gry")
+            await set_dead_players(bot, loser)
         with items.loot_source(items.SOURCE_DUEL):  # (the duel event and the tournament: features/items.py)
             await _guarded(bot, "łup zwycięzcy pojedynku", rand_loot(
                 scene, DUEL_RARITY, fighter, pet["DROP_PERC"],
                 panel=panel and not bond.news_waiting(bot, [loser])))
         await _guarded(bot, "punkty przegranego pojedynku",
                        database.update_ranking_table(bot, loser.id, DUEL_RARITY, DUEL_LOSER_POINTS))
-        if ban:
-            await set_dead_players(bot, loser)
         await bond.after_fight(scene, duelers, credited=True,
                                view=shortcuts.panel_view(bot, channel) if panel else None)
         return True, fighter
@@ -2122,9 +2128,10 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
         lost = fight_types.FightResult(won=False, losers_to_ban=banned)
         await _decided(bot, lost)
         await items.settle_dust(bot, dust)
+        # (the shared day first: an injury of the loss perks must not take the day of this fight)
+        closing = await _closing(scene, players)  # (the fight's last message)
         shrine = await shrineperks.after_loss(bot, players, mods)  # (every member: the ban's scope)
-        await _say_lost(scene, (MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST) + shrine,
-                        view=await _closing(scene, players))  # (the fight's last message)
+        await _say_lost(scene, (MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST) + shrine, view=closing)
         await _report_lost_fight(bot, party + " pomyliło się i nie zabili bossa.", players, rarity,
                                  is_player_boss, player_boss)
         log.info("Group boss fight lost by %s in turn %s.", party, turn)

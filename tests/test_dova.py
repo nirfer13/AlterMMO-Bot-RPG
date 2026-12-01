@@ -484,7 +484,7 @@ async def test_a_boss_without_perks_gets_one_and_a_drawn_rest_resets_the_hunts(g
     # A rest is no perk of the boss: the card says what it brought instead.
     assert last(game_db).embeds[0].description == (
         f"<@{ala.id}> tasuje **Kartę Dovy**... Następny boss nadal nie ma żadnych perków - zamiast nich karta "
-        "przynosi wszystkim chwilę wytchnienia:\n🔺 Wszyscy bohaterowie są wypoczęci i mogą wyruszyć na polowanie!")
+        "przynosi wszystkim chwilę wytchnienia:\n✅ Wszyscy bohaterowie są wypoczęci i mogą wyruszyć na polowanie!")
 
     async def broken(bot_):
         raise OSError("disk full")
@@ -510,7 +510,7 @@ async def test_a_card_that_took_the_perks_and_drew_only_a_rest_says_so(game_db, 
     assert modifiers.current_modifiers(bot) == modifiers.INIT_MODIFIERS
     assert last(game_db).embeds[0].description == (
         f"<@{ala.id}> tasuje **Kartę Dovy**... Stare błogosławieństwa i klątwy następnego bossa rozwiewają się, a "
-        "zamiast nowych karta przynosi wszystkim chwilę wytchnienia:\n🔺 Wszyscy bohaterowie są wypoczęci i mogą "
+        "zamiast nowych karta przynosi wszystkim chwilę wytchnienia:\n✅ Wszyscy bohaterowie są wypoczęci i mogą "
         "wyruszyć na polowanie!")
 
     # On the boss on the channel: it loses its perk and is shown anew without it...

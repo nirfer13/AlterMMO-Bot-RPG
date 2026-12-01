@@ -948,10 +948,11 @@ async def hunt_mobs(scene: "Scene", rarity: int, is_player_boss: bool, player_bo
         if progress is not None:
             progress["decided"] = True
         await items.settle_dust(bot, dust)  # (not under "progress": the Mroczny las passes none)
-        await say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST,
-                       view=await boss._closing(scene, hunters))  # (the hunt's last message)
-        log.info("Hunt lost by %s (%s) in turn %s.", hunter, "timeout" if timed_out else "mistake", turn)
+        closing = await boss._closing(scene, hunters)  # (the hunt's last message)
+        # (the bans before it: an Obol's notice must not come after "Wróć do Panelu gry")
         await _settle_lost_hunt(scene, hunters, rarity, mods["ban_loser"] > 0, is_player_boss, player_boss)
+        await say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST, view=closing)
+        log.info("Hunt lost by %s (%s) in turn %s.", hunter, "timeout" if timed_out else "mistake", turn)
         # (a shared day with the pet at one's side: features/bond.py; credited by boss._closing)
         await bond.after_fight(scene, hunters, credited=True, view=shortcuts.panel_view(bot, channel))
         return False

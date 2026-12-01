@@ -1238,7 +1238,12 @@ class BossCycle:
         if getattr(bot.state.boss, "deity", ""):
             from . import deity as deities
 
-            left = MSG_DEITY_LEFT.format(name=deities.name_of(bot.state.boss.deity))
+            try:  # (a registry the owner broke must never keep the phase stuck in ENGAGED)
+                name = deities.name_of(bot.state.boss.deity)
+            except Exception:  # noqa: BLE001
+                log.exception("The leaving deity's name could not be read.")
+                name = deities.UNKNOWN_NAME
+            left = MSG_DEITY_LEFT.format(name=name)
         log.info("Nobody attacked the summoned boss (rarity %s, %s); it leaves.", bot.state.boss.rarity,
                  "its half hour is over" if scroll else "the scheduled boss is due")
         self._encounters += 1  # the boss is gone: a late "still here" notice is out of date
