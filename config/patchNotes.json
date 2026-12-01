@@ -243,5 +243,22 @@
             "💀 Poświęcenie towarzysza nie zawsze przechodzi bez echa - podobno ktoś czasem przychodzi po jego duszę. Kto ma bystre oko, może na tym zyskać.",
             "👑 Rzeźnik Potworów może podać kolor swojej rangi zwyczajnie po polsku, np. **!kolor czerwony** (zapis hex wciąż działa), a bot potwierdza zmianę."
         ]
+    },
+    {
+        "id": 24,
+        "date": "2026-12-01",
+        "title": "Wordian",
+        "changes": [
+            "🎮 Gra ma nową nazwę: **Wordian**!",
+            "🌌 Najpotężniejsze istoty tego świata skrywają coś więcej niż zwykłe łupy. Kto zbierze komplet, może obudzić coś, co od wieków spisuje każde Wasze słowo.",
+            "🔮 Mityczni towarzysze zyskali coś wyjątkowego - zajrzyjcie do ich opisu w **!towarzysz**. Krążą też słuchy o mitycznym towarzyszu, którego nie da się wykluć ze zwykłego jajka.",
+            "⛩️ Kapliczka zna nowe, rzadkie błogosławieństwa i klątwy - a czasem bywa hojniejsza niż zwykle.",
+            "🗣️ Gdy na kanale gry robi się gwarno, może wydarzyć się coś niezwykłego. Miejcie oczy szeroko otwarte!",
+            "⏳ Im więcej osób gra, tym częściej przychodzą wydarzenia. W ciągu dnia każde wydarzenie wypada równie często, a wieczory z wydarzeniami dla wielu graczy trwają godzinę dłużej.",
+            "🎒 Pod **!przedmioty** są przyciski - przedmiotu użyjesz jednym kliknięciem, bez wpisywania komendy. Okno towarzysza (**!towarzysz**) pokazuje teraz tylko zwoje, resztę znajdziecie w **!przedmioty**.",
+            "🧭 Zlecenia przynoszą teraz także inne przedmioty.",
+            "⬆️ Po każdej walce i wydarzeniu pojawia się przycisk **Wróć do Panelu gry** - jedno kliknięcie i jesteście z powrotem na górze kanału.",
+            "📋 Zasady przed walkami i wydarzeniami są krótsze i czytelniejsze."
+        ]
     }
 ]
