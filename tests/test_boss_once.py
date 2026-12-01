@@ -191,7 +191,7 @@ async def die_during_the_rewards(game, monkeypatch, hunter) -> None:
     """The process dies while the loot is handed out: the attack task is cancelled right there."""
     reached = asyncio.Event()
 
-    async def loot_of_a_dying_process(scene, rarity, hunter_, boost):
+    async def loot_of_a_dying_process(scene, rarity, hunter_, boost, **kwargs):
         reached.set()
         await asyncio.Event().wait()
 
@@ -271,7 +271,7 @@ async def test_time_limit_during_the_rewards_ends_the_encounter_for_good(game_db
     bot.settings = dataclasses.replace(bot.settings, boss_fight_time_limit=1.5)
     looted = []
 
-    async def endless_loot(scene, rarity, hunter_, boost):
+    async def endless_loot(scene, rarity, hunter_, boost, **kwargs):
         looted.append(hunter_.name)
         await asyncio.Event().wait()                           # Discord hangs while the drop is posted
 

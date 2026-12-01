@@ -44,7 +44,7 @@ import discord
 
 from ..core import challenge, io, timing, ui
 from ..settings import ASSETS_DIR
-from . import boss, bossvariants, daily, database, dova, items, modifiers, obol, patrons, wine
+from . import boss, bossvariants, daily, database, dova, items, modifiers, obol, patrons, shortcuts, wine
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -162,7 +162,9 @@ PARTY_DESCR = ('Witam <@&985071779787730944>! Tutaj Wasz serwerowy Bard, Stasiek
                '**To co? Za zdrowie {name}! Zapraszam do zabawy.**'
                '\n\n*Kliknij „Dołącz” pod postem, jeśli chcesz wziąć udział.*')
 MSG_PARTY_START = ("No dobra, to zaczynamy imprezę <:Drink:912798939542061086>! Przygotujcie się, zaraz podam "
-                   "toast! Wpiszcie go bez spacji, wielkość liter nie ma znaczenia!")
+                   "toast!\n"
+                   "🚫 Wpiszcie go **bez spacji**.\n"
+                   "🔤 Wielkość liter **nie ma znaczenia**.")
 MSG_PARTY_ROUND = "**KOLEJKA {round}!**"
 MSG_PARTY_BRAVO = "Brawo {name}!"
 MSG_PARTY_NOBODY = "Pfff... Miernoty. Nie wiecie jak się pije."
@@ -270,9 +272,19 @@ def _wait(bot: "AlterBot", seconds: tuple[int, int]) -> float:
     return timing.timeout(seconds[1] if bot.debug else seconds[0])
 
 
-async def _send_image(scene: "Scene", *parts: str) -> Any:
-    """Post a picture from ``assets/events``."""
-    return await scene.send(file_path=EVENTS_DIR.joinpath(*parts))
+async def _send_image(scene: "Scene", *parts: str, **extra: Any) -> Any:
+    """Post a picture from ``assets/events`` (``extra``: e.g. the ``view`` of :func:`_closing`)."""
+    return await scene.send(file_path=EVENTS_DIR.joinpath(*parts), **extra)
+
+
+def _closing(scene: "Scene") -> dict[str, Any]:
+    """``view=`` with "Wróć do Panelu gry" for an event's LAST message ({} when no panel is known).
+
+    Owner, 2026-12-01: "Na koniec walk, eventów dawaj również przycisk wróć do
+    panelu gry" (``shortcuts.panel_view``).
+    """
+    view = shortcuts.panel_view(scene.bot, scene.channel)
+    return {} if view is None else {"view": view}
 
 
 def _embed(title: str, description: str, color: int, thumbnail: str | None = None) -> discord.Embed:
@@ -469,7 +481,7 @@ async def open_chest(scene: "Scene") -> None:
     """``scene.author`` opens the chest and gets monster loot."""
     rarity = _chest_rarity(90)
     boost_percent = random.randint(0, 25)
-    await daily.rand_loot(scene, rarity, scene.author, boost_percent)
+    await daily.rand_loot(scene, rarity, scene.author, boost_percent, panel=True)
 
 
 # -- invasion ------------------------------------------------------------------------
@@ -520,12 +532,12 @@ async def spawn_invasion(scene: "Scene") -> None:
     if users and chance <= invasion_threshold(len(users)):
         boost_percent = len(users) * 10
         log.info("Invasion repelled by %d players (loot boost %d%%).", len(users), boost_percent)
-        for user in users:
-            await daily.rand_loot(scene, _chest_rarity(90), user, boost_percent)
+        for number, user in enumerate(users, start=1):
+            await daily.rand_loot(scene, _chest_rarity(90), user, boost_percent, panel=number == len(users))
     else:
         log.info("Invasion lost (%d defenders).", len(users))
         await _send_image(scene, "invasion", "5.png")
-        await scene.send(MSG_INVASION_LOST)
+        await scene.send(MSG_INVASION_LOST, **_closing(scene))
 
 
 # -- party ---------------------------------------------------------------------------
@@ -608,7 +620,7 @@ async def spawn_party(scene: "Scene") -> None:
 
     if len(users) < PARTY_MIN_PLAYERS:
         await _send_image(scene, "party", "0.png")
-        await scene.send(MSG_PARTY_ALONE.format(name=honoured))
+        await scene.send(MSG_PARTY_ALONE.format(name=honoured), **_closing(scene))
         return
 
     async with io.safe_typing(channel):
@@ -624,7 +636,9 @@ async def spawn_party(scene: "Scene") -> None:
         await challenge.countdown(channel)
         drinker = await _toast_round(scene, toast)
         if drinker is None:
-            await scene.send(MSG_PARTY_NOBODY)
+            # (Nobody in the last round and nobody before: the party ends here.)
+            last = round_no == PARTY_ROUNDS and not ranking
+            await scene.send(MSG_PARTY_NOBODY, **(_closing(scene) if last else {}))
             continue
         await scene.send(MSG_PARTY_BRAVO.format(name=drinker.name))
         ranking[drinker.id] = ranking.get(drinker.id, 0) + 1
@@ -650,11 +664,13 @@ async def spawn_party(scene: "Scene") -> None:
     if winner is None:
         log.info("Party winner %s left the server; no loot.", winner_id)
         return
-    await daily.rand_loot(scene, 2, winner, boost_percent)
-    prize = await wine.party_prize(bot, winner)  # (Stasiek's bottle, rolled on its own: features/wine.py)
+    # Stasiek's bottle (rolled on its own: features/wine.py) is decided before the drop and told after
+    # it, as always: the party's last message - the drop or the bottle's line - gets "Wróć do Panelu gry".
+    prize = await wine.party_prize(bot, winner)
+    await daily.rand_loot(scene, 2, winner, boost_percent, panel=not prize)
     if prize:
         await scene.send(prize, allowed_mentions=discord.AllowedMentions(everyone=False, roles=False,
-                                                                         users=[winner]))
+                                                                         users=[winner]), **_closing(scene))
 
 
 # -- memory --------------------------------------------------------------------------
@@ -663,7 +679,7 @@ async def _memory_failed(scene: "Scene", text: str, *, pause: float = 0) -> bool
     await scene.send(text)
     if pause:
         await timing.pause(pause)
-    await _send_image(scene, "memory", "1.png")
+    await _send_image(scene, "memory", "1.png", **_closing(scene))  # (the event's last message)
     return False
 
 
@@ -728,7 +744,7 @@ async def spawn_memory(scene: "Scene") -> bool:
     boost_percent = random.randint(0, 25)
     await _send_image(scene, "memory", "2.png")
     await scene.send(MSG_MEMORY_DONE)
-    await daily.rand_loot(scene, rarity, player, boost_percent)
+    await daily.rand_loot(scene, rarity, player, boost_percent, panel=True)
     return True
 
 
@@ -787,16 +803,16 @@ async def spawn_hazard(scene: "Scene") -> bool:
             break
 
     if player is None:
-        await scene.send(MSG_HAZARD_NOBODY)
+        await scene.send(MSG_HAZARD_NOBODY, **_closing(scene))
         return False
     log.info("Hazard: %s %s %d scrolls.", player, "won" if won else "lost", HAZARD_STAKE)
     if not won:
-        await scene.send(MSG_HAZARD_LOST)
+        await scene.send(MSG_HAZARD_LOST, **_closing(scene))
         return False
     prizes = await dova.roll_prizes(bot, player)  # (stored first; never raises)
     await scene.send(MSG_HAZARD_WON + (f"\n{prizes}" if prizes else ""))
     boost_percent = random.randint(20, 55)
-    await daily.rand_loot(scene, 2, player, boost_percent)
+    await daily.rand_loot(scene, 2, player, boost_percent, panel=True)
     return True
 
 
@@ -825,7 +841,7 @@ async def spawn_hunting(scene: "Scene") -> bool:
 
     if player is None:
         await scene.send(MSG_HUNTING_NOBODY)
-        await _send_image(scene, "hunting", "1.png")
+        await _send_image(scene, "hunting", "1.png", **_closing(scene))
         return False
 
     rarity = 1 if 0 <= random.randint(0, 100) <= 96 else 2
@@ -867,7 +883,7 @@ async def spawn_duel(scene: "Scene") -> bool:
             with items.loot_source(items.SOURCE_DUEL):  # (a walkover is a duel's loot: features/items.py)
                 await daily.rand_loot(scene, 2, challenger, 0)
         await scene.send(MSG_DUEL_NOBODY)
-        await _send_image(scene, "pvp", "0.png")
+        await _send_image(scene, "pvp", "0.png", **_closing(scene))
         return False
 
     # The sign-up left the channel free, so a hunt or a tower run may be going on:
@@ -981,7 +997,7 @@ async def spawn_pvp_tournament(scene: "Scene") -> Any:
     log.info("PvP tournament players: %s", [str(member) for member in participants])
 
     if not participants:
-        await scene.send(MSG_TOURNAMENT_CANCELLED)
+        await scene.send(MSG_TOURNAMENT_CANCELLED, **_closing(scene))
         return None
     if len(participants) == 1:
         with items.loot_source(items.SOURCE_DUEL):  # (the lone player's loot is a duel's: features/items.py)
@@ -1001,7 +1017,7 @@ async def spawn_pvp_tournament(scene: "Scene") -> Any:
 
         for i in range(0, len(participants), 2):
             player_1, player_2 = participants[i], participants[i + 1]
-            _finished, winner = await boss.duel_fight(scene, [player_1, player_2], False)
+            _finished, winner = await boss.duel_fight(scene, [player_1, player_2], False, panel=False)
             if winner is None:
                 winner = random.choice([player_1, player_2])
                 await scene.send(MSG_TOURNAMENT_DRAW.format(mention=winner.mention))
@@ -1013,7 +1029,7 @@ async def spawn_pvp_tournament(scene: "Scene") -> Any:
 
     tournament_winner = participants[0]
     await _send_image(scene, "tournament", "1.gif")
-    await scene.send(MSG_TOURNAMENT_WINNER.format(mention=tournament_winner.mention))
+    await scene.send(MSG_TOURNAMENT_WINNER.format(mention=tournament_winner.mention), **_closing(scene))
     log.info("PvP tournament won by %s (%s).", tournament_winner, tournament_winner.id)
     return tournament_winner
 
@@ -1063,7 +1079,7 @@ async def spawn_ritual(scene: "Scene") -> tuple[bool, int, bool, Any, str]:
 
     if not users:
         await _send_image(scene, "ritual", "4.png")
-        await scene.send(MSG_RITUAL_FAILED)
+        await scene.send(MSG_RITUAL_FAILED, **_closing(scene))
         return False, 0, False, None, ""
 
     rarity = ritual_rarity(len(users))
@@ -1075,7 +1091,7 @@ async def spawn_ritual(scene: "Scene") -> tuple[bool, int, bool, Any, str]:
     if not bot.boss_cycle.can_summon():
         log.info("Ritual of %d players ends without a boss: the scheduled one is arriving (phase %s).",
                  len(users), state.boss_phase.name)
-        await scene.send(MSG_RITUAL_OVERTAKEN)
+        await scene.send(MSG_RITUAL_OVERTAKEN, **_closing(scene))
         return False, 0, False, None, ""
     log.info("Ritual of %d players summons a boss of rarity %d.", len(users), rarity)
 
@@ -1086,6 +1102,6 @@ async def spawn_ritual(scene: "Scene") -> tuple[bool, int, bool, Any, str]:
     if not bot.boss_cycle.can_summon():
         # The scheduled boss began to arrive while the picture was being posted.
         log.info("Ritual boss shown, but the scheduled boss is arriving (phase %s).", state.boss_phase.name)
-        await scene.send(MSG_RITUAL_OVERTAKEN)
+        await scene.send(MSG_RITUAL_OVERTAKEN, **_closing(scene))
         return False, 0, False, None, ""
     return True, rarity, is_player_boss, player_boss, bossvariants.variant_of(shown)

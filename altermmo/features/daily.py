@@ -142,12 +142,18 @@ _MOB_KIND_FALLBACK = "UNIKALNY"
 MSG_JOIN_HINT = ("\n\n*Inny gracz może dołączyć do polowania, klikając „Dołącz do polowania” albo wpisując "
                  "natychmiast !polowanie*.")
 
-MSG_SOLO_START = ("Polowanie się rozpoczyna {mentions}<:REEeee:790963160495947856>! Wpisz pojawiające się "
-                  "słowa tak szybko, jak to możliwe! Wielkość liter nie ma znaczenia! Wpisz słowa bez "
-                  "spacji! Przygotuj się!")
-MSG_GROUP_START = ("Rozpoczęliście polowanie {mentions}<:REEeee:790963160495947856>! Wpiszcie **słowa "
-                   "przypisane do Was** tak szybko, jak to możliwe! Wielkość liter nie ma znaczenia! "
-                   "Wpiszcie słowa bez spacji! Przygotujcie się!")
+#: The rules before a hunt: one short line each (owner, 2026-12-01: "w bardziej przystępnej formie").
+MSG_SOLO_START = ("Polowanie się rozpoczyna {mentions}<:REEeee:790963160495947856>!\n"
+                  "⌨️ Wpisuj pojawiające się słowa **jak najszybciej**.\n"
+                  "🔤 Wielkość liter **nie ma znaczenia**.\n"
+                  "🚫 Słowa wpisuj **bez spacji**.\n"
+                  "Przygotuj się!")
+MSG_GROUP_START = ("Rozpoczęliście polowanie {mentions}<:REEeee:790963160495947856>!\n"
+                   "👥 Każdy wpisuje **słowa przypisane do siebie**.\n"
+                   "⌨️ Wpisujcie je **jak najszybciej**.\n"
+                   "🔤 Wielkość liter **nie ma znaczenia**.\n"
+                   "🚫 Słowa wpisujcie **bez spacji**.\n"
+                   "Przygotujcie się!")
 MSG_WON = "Brawo {mentions}<:ok:990161663053422592> Potwór pokonany!"
 MSG_MISTAKE_LOST = ("Pomyliłeś się! <:PepeHands:783992337377918986> Spróbuj ponownie jutro lub poczekaj na "
                     "modlitwę wspierających! <:RIP:912797982917816341>\n\n"
@@ -253,13 +259,15 @@ def fight_time_message(fight_time: timedelta, hp: int) -> str:
             f"Jedna tura zajęła średnio {round(turn_time.total_seconds(), 2):.2f} sekundy!")
 
 
-async def say_lost(scene: "Scene", text: str) -> None:
+async def say_lost(scene: "Scene", text: str, *, view: Any = None) -> None:
     """Tell the channel a fight is lost; a message that cannot be sent changes nothing.
 
     (Only logged: the owner has no reward to hand out by hand after a lost fight.)
+    ``view``: the buttons of the message - the fight's last one gets "Wróć do Panelu gry"
+    (``shortcuts.with_panel``).
     """
     try:
-        await scene.send(text)
+        await scene.send(text, **({"view": view} if view is not None else {}))
     except asyncio.CancelledError:
         raise
     except Exception:  # noqa: BLE001 - the fight stays lost
@@ -380,7 +388,7 @@ async def _drop(scene: "Scene", hunter: Any, loot: dict[str, Any], *, bonus: boo
     return line
 
 
-async def rand_loot(scene: "Scene", rarity: int, hunter: Any, boost_percent: float) -> str:
+async def rand_loot(scene: "Scene", rarity: int, hunter: Any, boost_percent: float, *, panel: bool = False) -> str:
     """Draw the loot of a monster of ``rarity`` for ``hunter``, grant it and post the drop embed.
 
     ``boost_percent`` raises every weight; a weight above 100 % is a certain
@@ -402,6 +410,10 @@ async def rand_loot(scene: "Scene", rarity: int, hunter: Any, boost_percent: flo
     and a tournament's lone player) decides which rows may drop, as in
     ``boss.rand_loot`` (``items.loot_weight``: ``"sources"``, ``"boost": false``,
     weight 0 never drops).
+
+    ``panel=True``: this drop closes a fight or an event - its last message (the
+    embed, or a Przysmak's news after it) gets "Wróć do Panelu gry" (owner,
+    2026-12-01; ``boss._closing_drop``).
     """
     bot = scene.bot
     boost = int(boost_percent)
@@ -443,8 +455,12 @@ async def rand_loot(scene: "Scene", rarity: int, hunter: Any, boost_percent: flo
                           description=boss._with_notes("Otrzymałeś:\n" + drop_message, notes), color=0xFCDB03)
     embed.set_thumbnail(url=LOOT_IMAGE)
     embed.set_footer(text="Gratulacje!")
+    embed_panel, _hint, news_panel = boss._closing_drop(scene, hunter, panel)
+    view = shortcuts.pet_view(hunter) if pet_changed else None
+    if embed_panel:
+        view = shortcuts.with_panel(bot, scene.channel, view)
     try:
-        await scene.send(embed=embed, **({"view": shortcuts.pet_view(hunter)} if pet_changed else {}))
+        await scene.send(embed=embed, **({"view": view} if view is not None else {}))
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001 - the loot is already granted
@@ -453,7 +469,8 @@ async def rand_loot(scene: "Scene", rarity: int, hunter: Any, boost_percent: flo
         await bot.log_to_owner(f"Nie udało się pokazać łupu gracza {hunter} na kanale "
                                f"(`{type(exc).__name__}`); łup został przyznany: \n{drop_message}")
     log.info("Monster loot for %s (rarity %s, boost %s%%): %r", hunter, rarity, boost, drop_message)
-    await bond.flush(scene, hunter)  # (a Przysmak's news: after the drop embed)
+    await bond.flush(scene, hunter,  # (a Przysmak's news: after the drop embed)
+                     view=shortcuts.panel_view(bot, scene.channel) if news_panel else None)
     return drop_message
 
 
@@ -928,10 +945,12 @@ async def hunt_mobs(scene: "Scene", rarity: int, is_player_boss: bool, player_bo
         if progress is not None:
             progress["decided"] = True
         await items.settle_dust(bot, dust)  # (not under "progress": the Mroczny las passes none)
-        await say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST)
+        await say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST,
+                       view=await boss._closing(scene, hunters))  # (the hunt's last message)
         log.info("Hunt lost by %s (%s) in turn %s.", hunter, "timeout" if timed_out else "mistake", turn)
         await _settle_lost_hunt(scene, hunters, rarity, mods["ban_loser"] > 0, is_player_boss, player_boss)
-        await bond.after_fight(scene, hunters)  # (a shared day with the pet at one's side: features/bond.py)
+        # (a shared day with the pet at one's side: features/bond.py; credited by boss._closing)
+        await bond.after_fight(scene, hunters, credited=True, view=shortcuts.panel_view(bot, channel))
         return False
 
     # -- the monster is dead: from here on nothing may turn the victory into a failure --
@@ -945,13 +964,16 @@ async def hunt_mobs(scene: "Scene", rarity: int, is_player_boss: bool, player_bo
     await guarded(bot, "czas polowania", scene.send(fight_time_message(fight_time, shown_hp)))
 
     party_boost = PARTY_DROP_BOOST * (len(hunters) - 1)
-    for hunter in hunters:
+    await bond.credit_fighters(scene, hunters)  # (each one's news comes after his drop embed: rand_loot)
+    for number, hunter in enumerate(hunters, start=1):
         await guarded(bot, f"punkty rankingowe <@{hunter.id}>",
                       database.update_ranking_table(bot, hunter.id, rarity, 0))
         await guarded(bot, f"licznik polowań <@{hunter.id}>", achievements.add_hunts(scene, hunter))
         drop_boost = mods["drop_boost_perc"] + pets[hunter.id]["DROP_PERC"] + party_boost
-        await guarded(bot, f"łup <@{hunter.id}>", rand_loot(scene, rarity, hunter, drop_boost))
-    await bond.after_fight(scene, hunters)
+        # (the last hunter's drop closes the hunt: "Wróć do Panelu gry")
+        await guarded(bot, f"łup <@{hunter.id}>", rand_loot(scene, rarity, hunter, drop_boost,
+                                                             panel=number == len(hunters)))
+    await bond.after_fight(scene, hunters, credited=True, view=shortcuts.panel_view(bot, channel))
     return True
 
 

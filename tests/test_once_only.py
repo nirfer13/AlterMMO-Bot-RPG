@@ -54,7 +54,7 @@ def loot(monkeypatch):
     """Record the chest loot handed out; the hand-out takes a moment (other clicks come in meanwhile)."""
     calls: list = []
 
-    async def rand_loot(scene, rarity, hunter, boost_percent):
+    async def rand_loot(scene, rarity, hunter, boost_percent, **kwargs):
         calls.append(hunter)
         await asyncio.sleep(0)
         return ""
@@ -69,10 +69,10 @@ def blessings(monkeypatch):
     calls: list = []
     real = modifiers.random_modifiers
 
-    async def random_modifiers(scene, msg=True, sacrefice=False):
+    async def random_modifiers(scene, msg=True, sacrefice=False, **kwargs):
         calls.append(scene.author)
         await asyncio.sleep(0)
-        return await real(scene, msg, sacrefice)
+        return await real(scene, msg, sacrefice, **kwargs)
 
     monkeypatch.setattr(modifiers, "random_modifiers", random_modifiers)
     return calls
@@ -141,7 +141,7 @@ async def test_chest_whose_opening_is_cancelled_half_way_is_not_put_back(game, c
     handed: list = []
     never = asyncio.Event()
 
-    async def rand_loot(scene, rarity, hunter, boost_percent):
+    async def rand_loot(scene, rarity, hunter, boost_percent, **kwargs):
         handed.append(hunter)
         await never.wait()
 

@@ -27,7 +27,7 @@ def quick(monkeypatch):
 def loot(monkeypatch):
     calls: list[tuple] = []
 
-    async def rand_loot(scene, rarity, hunter, boost_percent):
+    async def rand_loot(scene, rarity, hunter, boost_percent, **kwargs):
         calls.append((rarity, hunter, boost_percent))
         return ""
 
@@ -288,7 +288,7 @@ async def test_chest_whose_reward_fails_is_used_up(game, cog, monkeypatch):
     chest = game.channel.messages[-1]
     handed: list = []
 
-    async def broken(scene, rarity, hunter, boost):
+    async def broken(scene, rarity, hunter, boost, **kwargs):
         handed.append(hunter)
         raise RuntimeError("database on fire")
 
@@ -336,7 +336,7 @@ async def test_shrine_whose_blessing_fails_is_used_up(game, cog, monkeypatch, ty
     shrine = game.channel.messages[-1]
     drawn: list = []
 
-    async def broken(scene, msg=True, sacrefice=False):
+    async def broken(scene, msg=True, sacrefice=False, **kwargs):
         drawn.append(scene.author)
         raise RuntimeError("modifiers file locked")
 
@@ -550,7 +550,7 @@ async def test_sign_up_clicks_during_a_typed_fight_post_nothing_but_count(game, 
 
 
 async def test_tournament_sign_up_panel(game, loot, quick, monkeypatch):
-    async def duel_fight(scene, participants, ban=True):
+    async def duel_fight(scene, participants, ban=True, **kwargs):
         return True, participants[0]
 
     monkeypatch.setattr(events.boss, "duel_fight", duel_fight)
@@ -568,7 +568,7 @@ async def test_duel_challenger_gives_the_others_more_time(game, loot, monkeypatc
     monkeypatch.setattr(timing, "TIMEOUT_SCALE", 0.04)                  # debug 15 s -> 0.6 s
     fights = []
 
-    async def duel_fight(scene, participants, ban=True):
+    async def duel_fight(scene, participants, ban=True, **kwargs):
         fights.append((list(participants), game.bot.state.busy_owner))
         return True, participants[0]
 
@@ -592,7 +592,7 @@ async def test_duel_waits_for_a_running_hunt_before_the_fight(game, loot, monkey
     ala, ola = game.add_member("Ala"), game.add_member("Ola")
     order = []
 
-    async def duel_fight(scene, participants, ban=True):
+    async def duel_fight(scene, participants, ban=True, **kwargs):
         order.append("fight")
         return True, participants[0]
 

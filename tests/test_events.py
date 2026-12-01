@@ -73,7 +73,7 @@ def loot(monkeypatch):
     """Record ``daily.rand_loot`` calls instead of granting loot."""
     calls: list[tuple] = []
 
-    async def rand_loot(scene, rarity, hunter, boost_percent):
+    async def rand_loot(scene, rarity, hunter, boost_percent, **kwargs):
         calls.append((rarity, hunter, boost_percent))
         return ""
 
@@ -87,7 +87,7 @@ def loot_sources(loot, monkeypatch):
     sources: list = []
     recorded = events.daily.rand_loot
 
-    async def rand_loot(scene, rarity, hunter, boost_percent):
+    async def rand_loot(scene, rarity, hunter, boost_percent, **kwargs):
         sources.append(items.LOOT_SOURCE.get())
         return await recorded(scene, rarity, hunter, boost_percent)
 
@@ -651,7 +651,7 @@ def duels(monkeypatch):
     """Scripted ``boss.duel_fight``: the first fighter wins unless ``duels.results`` says otherwise."""
     record = SimpleNamespace(calls=[], results=[])
 
-    async def duel_fight(scene, participants, ban=True):
+    async def duel_fight(scene, participants, ban=True, **kwargs):
         record.calls.append((list(participants), ban))
         if record.results:
             return record.results.pop(0)

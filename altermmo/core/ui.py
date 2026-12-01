@@ -290,11 +290,17 @@ async def update(interaction: Any, **kwargs: Any) -> bool:
 
 
 async def retire(message: Any, **kwargs: Any) -> bool:
-    """Take the buttons off ``message`` (``content=`` / ``embed=`` may be changed too).  Never raises."""
+    """Take the buttons off ``message`` (``content=`` / ``embed=`` may be changed too).  Never raises.
+
+    ``view=`` puts other buttons in their place in the same edit - e.g. the
+    "Wróć do Panelu gry" link of a flow's last message (``shortcuts.panel_view``;
+    None, as by default, leaves no buttons).
+    """
     if message is None:
         return False
+    kwargs.setdefault("view", None)
     try:
-        await message.edit(view=None, **kwargs)
+        await message.edit(**kwargs)
         return True
     except asyncio.CancelledError:
         raise

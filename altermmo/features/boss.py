@@ -224,9 +224,13 @@ MSG_SPELL_COMING = '"Pierwszy, który PŁYNNIE wypowie zaklęcie, które zaraz z
 MSG_NOBODY_WORTHY = '"Pfff... Miernoty. Nikt z Was nie jest godzien."'
 LOG_SPELL_TIMEOUT = "Cała grupa nie zdążyła wpisac hasła."
 
-MSG_SINGLE_START = ("Zaatakowałeś bossa <@{user_id}>! <:REEeee:790963160495947856> Wpisz pojawiające się "
-                    "słowa tak szybko, jak to możliwe! Wielkość liter nie ma znaczenia! Wpisz słowa bez "
-                    "spacji! Przygotuj się!")
+#: The rules before a fight: one short line each (owner, 2026-12-01: "w bardziej przystępnej formie, żeby
+#: łatwo to przeczytać").
+MSG_SINGLE_START = ("Zaatakowałeś bossa <@{user_id}>! <:REEeee:790963160495947856>\n"
+                    "⌨️ Wpisuj pojawiające się słowa **jak najszybciej**.\n"
+                    "🔤 Wielkość liter **nie ma znaczenia**.\n"
+                    "🚫 Słowa wpisuj **bez spacji**.\n"
+                    "Przygotuj się!")
 MSG_SINGLE_WON = ("Brawo <@{user_id}>! Pokonałeś bossa! <:POGGIES:790963160491753502>"
                   "<:POGGIES:790963160491753502><:POGGIES:790963160491753502>")
 MSG_SINGLE_RECORD = "Pobiłeś rekord i zgarniasz dodatkowe 1500 doświadczenia na discordzie!"
@@ -239,9 +243,12 @@ MSG_TOO_SLOW_PROTECTED = "Nie zdążyłeś, ale Twój towarzysz Cię chroni!"
 
 MSG_GROUP_LOBBY = ("**Znajdź więcej chętnych do walki. Chyba nie myślisz, że sam dasz radę?...** - "
                    "*słyszysz głos w swojej głowie*... 30...")
-MSG_GROUP_START = ("Zaatakowaliście bossa{mentions}! <:REEeee:790963160495947856> Wpiszcie **słowa "
-                   "przypisane do Was** tak szybko, jak to możliwe! Wielkość liter nie ma znaczenia! "
-                   "Wpiszcie słowa bez spacji! Przygotujcie się!")
+MSG_GROUP_START = ("Zaatakowaliście bossa{mentions}! <:REEeee:790963160495947856>\n"
+                   "👥 Każdy wpisuje **słowa przypisane do siebie**.\n"
+                   "⌨️ Wpisujcie je **jak najszybciej**.\n"
+                   "🔤 Wielkość liter **nie ma znaczenia**.\n"
+                   "🚫 Słowa wpisujcie **bez spacji**.\n"
+                   "Przygotujcie się!")
 MSG_GROUP_WON = ("Wow! Świetnie{mentions}! Pokonaliście legendarnego bossa! <:POGGIES:790963160491753502>"
                  "<:POGGIES:790963160491753502><:POGGIES:790963160491753502>")
 MSG_GROUP_RECORD = "Pobiliście rekord i zgarniacie dodatkowe 1500 doświadczenia na discordzie!"
@@ -544,10 +551,14 @@ async def _decided(bot: "AlterBot", result: "fight_types.FightResult") -> None:
         await cycle.mark_decided(result)
 
 
-async def _say_lost(scene: "Scene", text: str) -> None:
-    """Tell the channel the fight is lost; a message that cannot be sent changes nothing."""
+async def _say_lost(scene: "Scene", text: str, *, view: Any = None) -> None:
+    """Tell the channel the fight is lost; a message that cannot be sent changes nothing.
+
+    ``view``: the buttons of the message - the fight's last one gets "Wróć do Panelu gry"
+    (``shortcuts.with_panel``).
+    """
     try:
-        await scene.send(text)
+        await scene.send(text, **({"view": view} if view is not None else {}))
     except asyncio.CancelledError:
         raise
     except Exception:  # noqa: BLE001 - the fight stays lost (it used to become "interrupted": a second go)
@@ -800,7 +811,7 @@ async def _drop(scene: "Scene", hunter: Any, loot: dict[str, Any], *, bonus: boo
 
 
 async def rand_loot(scene: "Scene", rarity: int, hunter: Any, boost_percent: float, *,
-                    cosmetic_rerolls: int = 0) -> str:
+                    cosmetic_rerolls: int = 0, panel: bool = False) -> str:
     """Draw the loot of a boss of ``rarity`` for ``hunter``, grant it and post the drop embed.
 
     ``boost_percent`` raises every weight; a weight above 100 % is a certain
@@ -823,6 +834,11 @@ async def rand_loot(scene: "Scene", rarity: int, hunter: Any, boost_percent: flo
     (``pets.assign_pet``).  What drops, and how often, is not changed by it.
     Only the two boss fights pass it: the duel, the tower and the admin's
     ``!loot`` roll as always.
+
+    ``panel=True``: this drop closes a fight or an event - its last message
+    gets "Wróć do Panelu gry" (owner, 2026-12-01; ``shortcuts.with_panel``):
+    the drop embed, or what this drop posts after it - the XP theft's hint,
+    a Przysmak's news (:func:`_closing_drop`).
 
     Where the drop comes from (``items.LOOT_SOURCE``, set by the caller's
     context: a summoned boss, a duel, a tower floor; by default a scheduled
@@ -872,8 +888,13 @@ async def rand_loot(scene: "Scene", rarity: int, hunter: Any, boost_percent: flo
                           description=_with_notes("Boss wydropił:\n" + drop_message, notes), color=0xFCDB03)
     embed.set_thumbnail(url=LOOT_IMAGE)
     embed.set_footer(text="Gratulacje!")
+    reminder = len(xpsteal.pending(bot, hunter.id)) > thefts_before
+    embed_panel, reminder_panel, news_panel = _closing_drop(scene, hunter, panel, reminder=reminder)
+    view = shortcuts.pet_view(hunter) if pet_changed else None
+    if embed_panel:
+        view = shortcuts.with_panel(bot, scene.channel, view)
     try:
-        await scene.send(embed=embed, **({"view": shortcuts.pet_view(hunter)} if pet_changed else {}))
+        await scene.send(embed=embed, **({"view": view} if view is not None else {}))
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001 - the loot is already granted; keep the caller's log line
@@ -881,13 +902,44 @@ async def rand_loot(scene: "Scene", rarity: int, hunter: Any, boost_percent: flo
                     hunter, type(exc).__name__, exc)
         await bot.log_to_owner(f"Nie udało się pokazać łupu gracza {hunter} na kanale "
                                f"(`{type(exc).__name__}`); łup został przyznany.")
-    if len(xpsteal.pending(bot, hunter.id)) > thefts_before:
-        await xpsteal.remind(scene, hunter)  # how to use the theft: ping + private message
+    if reminder:  # how to use the theft: ping + private message
+        await xpsteal.remind(scene, hunter, **({"view": shortcuts.panel_view(bot, scene.channel)}
+                                               if reminder_panel else {}))
     log.info("Loot for %s (rarity %s, boost %s%%%s): %r", hunter, rarity, boost,
              f", special boss: up to {cosmetic_rerolls} cosmetic repeat(s) for an egg" if cosmetic_rerolls else "",
              drop_message)
-    await bond.flush(scene, hunter)  # (a Przysmak's news: after the drop embed)
+    await bond.flush(scene, hunter,  # (a Przysmak's news: after the drop embed)
+                     view=shortcuts.panel_view(bot, scene.channel) if news_panel else None)
     return drop_message
+
+
+async def _closing(scene: "Scene", fighters: Sequence[Any]) -> Any:
+    """The view of a fight's closing message (a loss, a draw): "Wróć do Panelu gry" - or None.
+
+    Credits the fighters' shared day first (``bond.credit_fighters``): a new
+    stage's embed then comes after the closing message (``bond.after_fight``
+    with ``credited=True`` and the link) and carries the link instead.  None
+    as well when no panel is known (``shortcuts.with_panel``).
+    """
+    await bond.credit_fighters(scene, fighters)
+    if bond.news_waiting(scene.bot, fighters):
+        return None
+    return shortcuts.with_panel(scene.bot, scene.channel)
+
+
+def _closing_drop(scene: "Scene", hunter: Any, panel: bool, *, reminder: bool = False) -> tuple[bool, bool, bool]:
+    """Which message of a closing drop carries "Wróć do Panelu gry": ``(embed, theft hint, Przysmak news)``.
+
+    The last one the drop posts (``boss.rand_loot`` / ``daily.rand_loot``):
+    a Przysmak's news (``bond.flush``) comes after the XP theft's hint
+    (``reminder``: one was won), which comes after the drop embed.  All
+    False without ``panel``.
+    """
+    if not panel:
+        return False, False, False
+    if bond.has_news(scene.bot, hunter):
+        return False, False, True
+    return not reminder, reminder, False
 
 
 def _with_notes(description: str, notes: Sequence[str]) -> str:
@@ -1201,7 +1253,8 @@ async def single_init(scene: "Scene", rarity: int) -> Any:
                                          timing.timeout(SPELL_TIME))
 
     if winner is None:
-        await scene.send(MSG_NOBODY_WORTHY)
+        closing = shortcuts.with_panel(bot, channel)  # (the boss leaves: the end of this encounter)
+        await scene.send(MSG_NOBODY_WORTHY, **({"view": closing} if closing is not None else {}))
         await bot.log_to_owner(LOG_SPELL_TIMEOUT)
         log.info("Boss fight: nobody typed the spell in time.")
         return None
@@ -1330,15 +1383,17 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
         lost = fight_types.FightResult(won=False, losers_to_ban=banned)
         await _decided(bot, lost)
         await items.settle_dust(bot, dust)
+        closing = await _closing(scene, [hunter])  # (the fight's last message: "Wróć do Panelu gry")
         if timed_out:
-            await _say_lost(scene, MSG_TOO_SLOW_LOST)
+            await _say_lost(scene, MSG_TOO_SLOW_LOST, view=closing)
             line = hunter.name + " nie zdążył wpisać komend i boss uciekł."
         else:
-            await _say_lost(scene, MSG_MISTAKE_LOST)
+            await _say_lost(scene, MSG_MISTAKE_LOST, view=closing)
             line = hunter.name + " pomylił się i nie zabił bossa."
         await _report_lost_fight(bot, line, [hunter], rarity, is_player_boss, player_boss)
         log.info("Single boss fight lost by %s (%s) in turn %s.", hunter, "timeout" if timed_out else "mistake", turn)
-        await bond.after_fight(scene, [hunter])  # (a shared day with the pet at one's side: features/bond.py)
+        # (a shared day with the pet at one's side: features/bond.py; credited by _closing)
+        await bond.after_fight(scene, [hunter], credited=True, view=shortcuts.panel_view(bot, channel))
         return lost
 
     # -- the boss is dead: from here on nothing may turn the victory into a failure --
@@ -1358,28 +1413,47 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
         hunter.name + " otrzymał: 1500 expa za rekord"))
     await _guarded(bot, "punkty rankingowe",
                    database.update_ranking_table(bot, hunter.id, rarity, mods["points_boost"]))
+    # The fight's last message gets "Wróć do Panelu gry" (owner, 2026-12-01): the drop - or what comes
+    # after it: the mythic boss's Fragment Boga (an own roll, never a loot row - features/godshards.py;
+    # stored now, told after the drop) and a supporter's mythic slayer announcement.  A failure of the
+    # supporter question is raised where it always was - after the loot is out and reported.
+    found, slayer, patron_error = None, False, None
+    if rarity == 4:
+        found = await _guarded(bot, "fragment boga", godshards.find_fragment(
+            scene, hunter, godshards.SOURCE_MYTHIC), default=None)
+        try:
+            slayer = bool(patrons.check_if_patron(hunter))
+        except Exception as exc:  # noqa: BLE001 - re-raised below
+            patron_error = exc
+    await bond.credit_fighters(scene, [hunter])  # (its news comes after the drop embed: rand_loot)
     drop = await _guarded(bot, "łup", rand_loot(scene, rarity, hunter,
                                                 mods["drop_boost_perc"] + pet["DROP_PERC"],
-                                                **_special_loot(variant, rarity)), default="")
-    if rarity == 4:  # (the mythic boss's own Fragment Boga: an own roll, never a loot row - features/godshards.py)
-        drop += await _guarded(bot, "fragment boga", godshards.drop_fragment(
-            scene, hunter, godshards.SOURCE_MYTHIC), default="")
+                                                **_special_loot(variant, rarity),
+                                                panel=not slayer and not (found and found.text)), default="")
+    if found is not None:
+        drop += await _guarded(bot, "fragment boga", godshards.tell_fragment(scene, found, panel=not slayer),
+                               default="")
     await bot.log_to_owner(hunter.name + " otrzymał: \n" + drop, ping=True)
-    if rarity == 4 and patrons.check_if_patron(hunter):
-        await _guarded(bot, "rola pogromcy mitycznego bossa", set_mythic_slayer(scene, hunter.id))
+    if patron_error is not None:
+        raise patron_error
+    if slayer:
+        await _guarded(bot, "rola pogromcy mitycznego bossa", set_mythic_slayer(scene, hunter.id, panel=True))
     await _guarded(bot, "licznik zabitych bossów", achievements.add_boss_kill(scene, hunter))
-    await bond.after_fight(scene, [hunter])
+    await bond.after_fight(scene, [hunter], credited=True, view=shortcuts.panel_view(bot, channel))
     return fight_types.FightResult(won=True)
 
 
 # -- duel ----------------------------------------------------------------------------
 
-async def duel_fight(scene: "Scene", participants: Sequence[Any], ban: bool = True) -> tuple[bool, Any]:
+async def duel_fight(scene: "Scene", participants: Sequence[Any], ban: bool = True, *,
+                     panel: bool = True) -> tuple[bool, Any]:
     """Two players fight each other, turn by turn, until one runs out of life.
 
     Returns ``(True, winner)``, or ``(False, None)`` when the duel ended in a
     draw (40 turns without a winner, or repeated connection problems).  With
     ``ban`` the loser gets the "dead hunter" role until the next boss dies.
+    ``panel``: the duel's last message gets "Wróć do Panelu gry" (the arena
+    event; a tournament's duel is not its end - it passes False).
     """
     bot = scene.bot
     channel = scene.channel
@@ -1445,9 +1519,11 @@ async def duel_fight(scene: "Scene", participants: Sequence[Any], ban: bool = Tr
         turn += 1
         if turn > DUEL_MAX_TURNS:
             fightlog.draw(channel)
-            await scene.send(MSG_DUEL_DRAW)
+            closing = await _closing(scene, duelers) if panel else None
+            await scene.send(MSG_DUEL_DRAW, **({"view": closing} if closing is not None else {}))
             log.info("Duel %s vs %s: draw after %d turns.", first, second, DUEL_MAX_TURNS)
-            await bond.after_fight(scene, duelers)  # (played to its end: features/bond.py)
+            await bond.after_fight(scene, duelers, credited=True,  # (played to its end: features/bond.py)
+                                   view=shortcuts.panel_view(bot, channel) if panel else None)
             return False, None
 
         word, prompt = DUEL_ACTIONS[random.randint(0, len(DUEL_ACTIONS) - 1)]
@@ -1521,13 +1597,17 @@ async def duel_fight(scene: "Scene", participants: Sequence[Any], ban: bool = Tr
                        scene.send("**" + str(fighter) + "** wygrał walkę z **" + str(loser) + "**."))
         await _guarded(bot, "punkty zwycięzcy pojedynku",
                        database.update_ranking_table(bot, fighter.id, DUEL_RARITY, 0))
+        await bond.credit_fighters(scene, duelers)  # (the loser's news would come after the winner's drop)
         with items.loot_source(items.SOURCE_DUEL):  # (the duel event and the tournament: features/items.py)
-            await _guarded(bot, "łup zwycięzcy pojedynku", rand_loot(scene, DUEL_RARITY, fighter, pet["DROP_PERC"]))
+            await _guarded(bot, "łup zwycięzcy pojedynku", rand_loot(
+                scene, DUEL_RARITY, fighter, pet["DROP_PERC"],
+                panel=panel and not bond.news_waiting(bot, [loser])))
         await _guarded(bot, "punkty przegranego pojedynku",
                        database.update_ranking_table(bot, loser.id, DUEL_RARITY, DUEL_LOSER_POINTS))
         if ban:
             await set_dead_players(bot, loser)
-        await bond.after_fight(scene, duelers)
+        await bond.after_fight(scene, duelers, credited=True,
+                               view=shortcuts.panel_view(bot, channel) if panel else None)
         return True, fighter
 
 
@@ -1603,7 +1683,9 @@ class _GroupLobby:
                         elif waited == GROUP_LOBBY_STEPS - 1:
                             self.voice = MSG_GROUP_GAVE_UP
                             await self._close(MSG_GROUP_NOT_GATHERED)
-                            await self.scene.send(MSG_GROUP_GAVE_UP)
+                            closing = shortcuts.with_panel(bot, self.channel)  # (the boss leaves: the end)
+                            await self.scene.send(MSG_GROUP_GAVE_UP,
+                                                  **({"view": closing} if closing is not None else {}))
                             log.info("Group boss fight: the party did not gather.")
                             return None
                         continue
@@ -1904,11 +1986,13 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
         lost = fight_types.FightResult(won=False, losers_to_ban=banned)
         await _decided(bot, lost)
         await items.settle_dust(bot, dust)
-        await _say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST)
+        await _say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST,
+                        view=await _closing(scene, players))  # (the fight's last message)
         await _report_lost_fight(bot, party + " pomyliło się i nie zabili bossa.", players, rarity,
                                  is_player_boss, player_boss)
         log.info("Group boss fight lost by %s in turn %s.", party, turn)
-        await bond.after_fight(scene, players)  # (a shared day with the pet at one's side: features/bond.py)
+        # (a shared day with the pet at one's side: features/bond.py; credited by _closing)
+        await bond.after_fight(scene, players, credited=True, view=shortcuts.panel_view(bot, channel))
         return lost
 
     # -- the boss is dead: from here on nothing may turn the victory into a failure --
@@ -1926,17 +2010,24 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
     await _guarded(bot, "rekord", _settle_record(
         scene, players, party, turn_time, MSG_GROUP_RECORD, mentions + " otrzymali: 1500 expa za rekord"))
     special_loot = _special_loot(variant, rarity)  # (read once: the same bonus for the whole party)
-    for hunter in players:
+    await bond.credit_fighters(scene, players)  # (each one's news comes after his drop embed: rand_loot)
+    for number, hunter in enumerate(players, start=1):
         await _guarded(bot, f"punkty rankingowe gracza {hunter}",
                        database.update_ranking_table(bot, hunter.id, rarity, mods["points_boost"]))
+        # (the legendary boss's own Fragment Boga, rolled for every rewarded member: features/godshards.py;
+        # stored now, told after his drop.  The last member's drop - or his fragment - closes the fight
+        # with "Wróć do Panelu gry")
+        last = number == len(players)
+        found = await _guarded(bot, f"fragment boga gracza {hunter}", godshards.find_fragment(
+            scene, hunter, godshards.SOURCE_LEGEND), default=None)
         drop = await _guarded(bot, f"łup gracza {hunter}", rand_loot(
-            scene, rarity, hunter, mods["drop_boost_perc"] + pets[hunter.id]["DROP_PERC"], **special_loot),
-            default="")
-        # (the legendary boss's own Fragment Boga, rolled for every rewarded member: features/godshards.py)
-        drop += await _guarded(bot, f"fragment boga gracza {hunter}", godshards.drop_fragment(
-            scene, hunter, godshards.SOURCE_LEGEND), default="")
+            scene, rarity, hunter, mods["drop_boost_perc"] + pets[hunter.id]["DROP_PERC"], **special_loot,
+            panel=last and not (found and found.text)), default="")
+        if found is not None:
+            drop += await _guarded(bot, f"fragment boga gracza {hunter}",
+                                   godshards.tell_fragment(scene, found, panel=last), default="")
         await bot.log_to_owner(str(hunter) + " otrzymał: " + drop, ping=True)
-    await bond.after_fight(scene, players)
+    await bond.after_fight(scene, players, credited=True, view=shortcuts.panel_view(bot, channel))
     return fight_types.FightResult(won=True)
 
 
@@ -2043,8 +2134,11 @@ async def set_dead_assassin(bot: "AlterBot", member_or_id: Any) -> bool:
     return await _set_dead(bot, member_or_id, "zabójcy")
 
 
-async def set_mythic_slayer(scene: "Scene", user_id: int | str) -> None:
-    """Give the mythic slayer role and tell the hunters how rare the deed is."""
+async def set_mythic_slayer(scene: "Scene", user_id: int | str, *, panel: bool = False) -> None:
+    """Give the mythic slayer role and tell the hunters how rare the deed is.
+
+    ``panel=True``: the announcement closes the fight - "Wróć do Panelu gry" goes under it.
+    """
     bot = scene.bot
     role = bot.role(bot.ids.mythic_slayer_role)
     earlier = len(role.members) if role is not None else 0
@@ -2060,7 +2154,8 @@ async def set_mythic_slayer(scene: "Scene", user_id: int | str) -> None:
         announcement += f"Do tej pory udało się to tylko {earlier} łowcom!"
     else:
         announcement += "Jest to pierwszy łowca, który tego dokonał!"
-    await scene.send(announcement)
+    closing = shortcuts.with_panel(bot, scene.channel) if panel else None
+    await scene.send(announcement, **({"view": closing} if closing is not None else {}))
 
 
 # -- boss slayer perks ---------------------------------------------------------------

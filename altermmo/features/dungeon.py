@@ -175,9 +175,11 @@ INTRO = ("Od trzydziestu lat nad szybem wisiała zgaszona lampa. Dziś znów pł
          "schodzisz, póki widać tory?")
 #: How it works, in short (owner, 2026-11-24: "Zrób tylko wprowadzenie, takie lorowe, krótkie. Wytłumacz, na
 #: czym polega" - no reward table, no chance of reaching the treasury; each chamber shows its own loot).
-RULES = ("Schodzisz w głąb kopalni komora po komorze. W każdej widzisz łup, który wyniesiesz, jeśli wrócisz "
-         "teraz, i szansę na zejście niżej - im głębiej, tym cenniejszy łup. Nieudane zejście to powrót z "
-         "pustymi rękami.")
+#: (One rule a line - owner, 2026-12-01: "w bardziej przystępnej formie, żeby łatwo to przeczytać".)
+RULES = ("⬇️ Schodzisz w głąb kopalni **komora po komorze**.\n"
+         "💰 W każdej widzisz **łup**, który wyniesiesz, jeśli wrócisz teraz, i szansę na zejście niżej.\n"
+         "💎 Im głębiej, tym **cenniejszy** łup.\n"
+         "🕳️ Nieudane zejście to powrót **z pustymi rękami**.")
 #: On the announcement and on every page of a running expedition.
 WARNING = ("⚠️ **Kopalnia zamyka się, gdy nadejdzie następne wydarzenie albo boss{latest}. Kto do tej chwili "
            "nie zabierze łupu, traci wszystko z tej wyprawy.**")
@@ -1145,8 +1147,11 @@ async def _paint(mine: Mine, expedition: Expedition) -> bool:
         over = not buttons and expedition.state not in UNFINISHED
         if not over:
             view.show(buttons)
+        # The page of an expedition its player ended (the loot taken, a failed descent) is the mine's last
+        # message: "Wróć do Panelu gry" (owner, 2026-12-01).  A mine closed by the game ends with its summary.
+        closing = events._closing(Scene(bot=mine.bot, channel=mine.channel)) if over and not mine.closed else {}
         error = await _edit(expedition.message, new_picture=shown != expedition.picture, shown=shown,
-                            embed=embed, view=None if over else view)
+                            embed=embed, view=closing.get("view") if over else view)
         done = error is None
         if not done and not over and not mine.closed:
             done, shown = await _paint_plain(mine, expedition, embed, error), None
@@ -2316,7 +2321,8 @@ async def _afterwards(bot: "AlterBot", job: _Job, *, post: bool = True) -> None:
     try:
         await io.send(bot.boss_channel, embed=discord.Embed(title=SUMMARY_TITLE, description=job.summary,
                                                             color=COLOUR_LOST),
-                      allowed_mentions=discord.AllowedMentions.none())
+                      allowed_mentions=discord.AllowedMentions.none(),
+                      **events._closing(Scene(bot=bot, channel=bot.boss_channel)))  # (the mine's last word)
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001 - everything it reports has happened already

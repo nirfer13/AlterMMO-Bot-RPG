@@ -1290,12 +1290,15 @@ def special(special_bosses):
 
 
 def spy_on_loot(monkeypatch) -> list[tuple[int, int, dict]]:
-    """Record ``(rarity, hunter id, extra keywords)`` of every ``boss.rand_loot`` and let it run."""
+    """Record ``(rarity, hunter id, extra keywords)`` of every ``boss.rand_loot`` and let it run.
+
+    (Without ``panel``, the "Wróć do Panelu gry" of a closing drop: tests/test_panel_link.py.)
+    """
     real_loot = boss.rand_loot
     seen: list[tuple[int, int, dict]] = []
 
     async def rand_loot(scene, rarity, hunter, boost_percent, **extra):
-        seen.append((rarity, hunter.id, extra))
+        seen.append((rarity, hunter.id, {key: value for key, value in extra.items() if key != "panel"}))
         return await real_loot(scene, rarity, hunter, boost_percent, **extra)
 
     monkeypatch.setattr(boss, "rand_loot", rand_loot)

@@ -77,7 +77,7 @@ async def test_duel_volunteers_get_in_while_the_channel_stays_free(game, monkeyp
     ala, ola = game.add_member("Ala"), game.add_member("Ola")
     fights = []
 
-    async def duel_fight(scene, participants, ban=True):
+    async def duel_fight(scene, participants, ban=True, **kwargs):
         fights.append((list(participants), game.bot.state.busy_owner))
         return True, participants[0]
 
@@ -102,7 +102,7 @@ async def test_duel_waits_for_a_running_hunt_before_the_fight(game, monkeypatch)
     ala, ola = game.add_member("Ala"), game.add_member("Ola")
     order = []
 
-    async def duel_fight(scene, participants, ban=True):
+    async def duel_fight(scene, participants, ban=True, **kwargs):
         order.append("fight")
         return True, participants[0]
 

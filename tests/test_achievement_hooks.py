@@ -63,7 +63,7 @@ def no_loot(monkeypatch):
     """Rewards are recorded, not granted (the boss, the hunt, the tower and the events)."""
     calls: list[tuple] = []
 
-    async def rand_loot(scene, rarity, hunter, boost_percent):
+    async def rand_loot(scene, rarity, hunter, boost_percent, **kwargs):
         calls.append((rarity, hunter, boost_percent))
         return ""
 
@@ -77,7 +77,7 @@ def duels(monkeypatch):
     """Scripted ``boss.duel_fight``: the first fighter wins unless ``duels.results`` says otherwise."""
     record = SimpleNamespace(calls=[], results=[])
 
-    async def duel_fight(scene, participants, ban=True):
+    async def duel_fight(scene, participants, ban=True, **kwargs):
         record.calls.append(list(participants))
         if record.results:
             return record.results.pop(0)

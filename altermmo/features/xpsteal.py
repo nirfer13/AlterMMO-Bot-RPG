@@ -385,11 +385,13 @@ def _give_back(bot: "AlterBot", player_id: int | str, amount: int) -> None:
     bot.store.xp_thefts.save(data)
 
 
-async def remind(scene: "Scene", winner: Any) -> None:
+async def remind(scene: "Scene", winner: Any, *, view: Any = None) -> None:
     """Tell ``winner`` how to use the theft right they have just won.  Never raises.
 
     A ping under the drop and - because the boss channel is wiped regularly -
     the same instructions as a private message (closed DMs are simply skipped).
+    ``view``: buttons under the ping (the "Wróć do Panelu gry" of a drop that
+    closes a fight, ``boss.rand_loot(panel=True)``); never in the private message.
     """
     bot = scene.bot
     amounts = pending(bot, winner.id)
@@ -397,7 +399,8 @@ async def remind(scene: "Scene", winner: Any) -> None:
         return
     amount = number(amounts[-1])
     try:
-        await scene.send(MSG_HOW_TO.format(thief=winner.id, amount=amount))
+        await scene.send(MSG_HOW_TO.format(thief=winner.id, amount=amount),
+                         **({"view": view} if view is not None else {}))
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001 - the right is stored; the hint is a courtesy

@@ -398,11 +398,13 @@ def prayer_text(modifier: str, value: int, *, sacrefice: bool = False) -> tuple[
     return title, desc
 
 
-async def announce_modifier(scene: "Scene", modifier: str, value: int, *, sacrefice: bool = False) -> None:
+async def announce_modifier(scene: "Scene", modifier: str, value: int, *, sacrefice: bool = False,
+                            view: Any = None) -> None:
     """Announce a drawn outcome that is already in force (the shrine's embed).  Never raises.
 
     A failed post must not make the caller treat the prayer as "did not
     happen" (and allow a second one): the owner is told what works instead.
+    ``view``: buttons under the embed (the prayer's "Wróć do Panelu gry", :func:`random_modifiers`).
     """
     title, desc = prayer_text(modifier, value, sacrefice=sacrefice)
     embed = discord.Embed(title=title,
@@ -411,7 +413,7 @@ async def announce_modifier(scene: "Scene", modifier: str, value: int, *, sacref
     embed.set_thumbnail(url=SHRINE_THUMBNAIL)
     embed.set_footer(text='Powodzenia!')
     try:
-        await scene.send(embed=embed)
+        await scene.send(embed=embed, **({"view": view} if view is not None else {}))
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001
@@ -421,13 +423,16 @@ async def announce_modifier(scene: "Scene", modifier: str, value: int, *, sacref
                                      f"Modyfikator działa: {desc}")
 
 
-async def random_modifiers(scene: "Scene", msg: bool = True, sacrefice: bool = False) -> str:
+async def random_modifiers(scene: "Scene", msg: bool = True, sacrefice: bool = False, *,
+                           panel: bool = False) -> str:
     """Draw one random modifier for the next boss, save it and (``msg``) announce it.
 
     ``sacrefice`` (legacy spelling) only changes the wording: a pet was
     sacrificed instead of a prayer.  Returns the name of the drawn modifier.
     The draw (:func:`draw_modifier`) and the announcement
     (:func:`announce_modifier`) are shared with the Karta Dovy.
+    ``panel=True`` (the shrine's prayer - the event's end): "Wróć do Panelu gry"
+    under the announcement (``shortcuts.panel_view``).
     """
     bot = scene.bot
     modifier, value = draw_modifier(scene, _read(bot))
@@ -442,5 +447,8 @@ async def random_modifiers(scene: "Scene", msg: bool = True, sacrefice: bool = F
         _apply(bot, modifier, int(value))
 
     if msg:
-        await announce_modifier(scene, modifier, value, sacrefice=sacrefice)
+        from . import shortcuts  # (lazily: the shortcuts reach the hub)
+
+        await announce_modifier(scene, modifier, value, sacrefice=sacrefice,
+                                view=shortcuts.panel_view(bot, scene.channel) if panel else None)
     return modifier
