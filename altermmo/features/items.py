@@ -723,7 +723,8 @@ async def show_items(scene: "Scene", player: Any = None) -> bool:
     """``!przedmioty`` / the hub's "Przedmioty": the player's items on the channel; False when he has none.
 
     Read-only and public (owner: nothing "only for you"); the embed mentions
-    only the player himself.  Works without a pet.
+    only the player himself.  Works without a pet.  Under it: a button for
+    every item he holds and can use (owner, 2026-12-01, ``features/itembuttons.py``).
     """
     player_id = _pid(scene.author if player is None else player)
     lines = await view_lines(scene.bot, player_id)
@@ -733,7 +734,12 @@ async def show_items(scene: "Scene", player: Any = None) -> bool:
         return False
     embed = discord.Embed(title=VIEW_TITLE, description=MSG_VIEW_HEAD.format(player_id=player_id) + "\n\n"
                           + "\n".join(lines), color=VIEW_COLOUR)
-    await scene.send(embed=embed, allowed_mentions=mentions)
+    from . import itembuttons
+
+    view = itembuttons.items_view(player_id, await itembuttons.actions_for(scene.bot, player_id))
+    if view is not None:
+        embed.set_footer(text=itembuttons.HINT)
+    await scene.send(embed=embed, allowed_mentions=mentions, view=view)
     return True
 
 
