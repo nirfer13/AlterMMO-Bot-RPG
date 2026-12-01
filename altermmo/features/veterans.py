@@ -74,6 +74,9 @@ COUNTED_KINDS: frozenset[str] = frozenset({
 #: The ends that count (the archive's ``"end"``): a decided fight, not an interrupted one.
 COUNTED_ENDS: frozenset[str] = frozenset({fightlog.End.WON.value, fightlog.End.LOST.value,
                                           fightlog.End.DRAW.value})
+#: The end of the journal's ``detail`` of the owner's test fight of a deity (``deity.TEST_MARK``, kept
+#: equal by a test): a rehearsal on a private channel, not a fight that makes anybody experienced.
+TEST_MARK = " (test)"
 
 # -- the table ---------------------------------------------------------------------------
 
@@ -222,7 +225,13 @@ def counts(fight: Any) -> bool:
     """True when the journal's ``fight`` is a decided typed fight that counts."""
     end = getattr(fight, "end", None)
     return (getattr(fight, "kind", None) in COUNTED_KINDS
-            and getattr(end, "value", end) in COUNTED_ENDS)
+            and getattr(end, "value", end) in COUNTED_ENDS
+            and not _rehearsal(getattr(fight, "detail", None)))
+
+
+def _rehearsal(detail: Any) -> bool:
+    """True for the ``detail`` of the owner's test fight of a deity (:data:`TEST_MARK`)."""
+    return isinstance(detail, str) and detail.endswith(TEST_MARK)
 
 
 def on_decided(bot: Any, fight: Any) -> None:
@@ -279,6 +288,8 @@ def _count_line(line: str, before: datetime | None, found: dict[int, int]) -> No
         if not isinstance(record, dict):
             return
         if record.get("kind") not in COUNTED_KINDS or record.get("end") not in COUNTED_ENDS:
+            return
+        if _rehearsal(record.get("detail")):
             return
         if before is not None:
             started = _moment(record.get("started_at"))

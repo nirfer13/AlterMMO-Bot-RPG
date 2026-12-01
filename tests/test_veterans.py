@@ -18,7 +18,7 @@ import pytest
 from altermmo import schema
 from altermmo.core import challenge, fightlog, timing
 from altermmo.core.challenge import Outcome, RoundResult
-from altermmo.features import daily, patchnotes, petpowers, tower, veterans, wine
+from altermmo.features import daily, deity, patchnotes, petpowers, tower, veterans, wine
 
 from test_pets import add_owner
 from test_voiddim import COUNTDOWN, fight, notice_of, powers, rolls, skills  # noqa: F401 - fixtures
@@ -128,6 +128,7 @@ def test_the_counted_kinds_are_the_typed_fights():
                                       fightlog.KIND_HUNT, fightlog.KIND_TOWER, fightlog.KIND_DEITY}
     assert fightlog.KIND_REAPER not in veterans.COUNTED_KINDS
     assert veterans.COUNTED_ENDS == {"won", "lost", "draw"}
+    assert veterans.TEST_MARK == deity.TEST_MARK                              # (the owner's rehearsals)
 
 
 def test_the_table_is_made_at_every_start():
@@ -329,6 +330,8 @@ async def test_the_journal_counts_won_lost_and_drawn_fights_but_not_interrupted_
     fightlog.interrupted(channel, "connection")                               # technical: nobody fought it out
     fightlog.begin(channel, fightlog.KIND_REAPER, [ala])
     fightlog.won(channel)                                                     # buttons, not a typed fight
+    fightlog.begin(channel, fightlog.KIND_DEITY, [ala], detail="kronikarz" + deity.TEST_MARK)
+    fightlog.won(channel)                                                     # the owner's rehearsal
     fightlog.begin(channel, fightlog.KIND_BOSS, [ola])                        # never decided (it raised)
     await settled()
     assert await fights_of(db, ala.id) == 4 and await fights_of(db, ola.id) == 4
@@ -412,7 +415,8 @@ def test_the_archive_counts_the_decided_typed_fights_before_the_counter_started(
                        record(kind="reaper", end="won", fighters=(1,)),          # buttons
                        "{not json", "[1, 2]", "",
                        record(fighters=(5, 5)),                                  # (once per fight)
-                       record(fighters=(True, "x", -3, 6))],                     # only the real ids
+                       record(fighters=(True, "x", -3, 6)),                      # only the real ids
+                       record(kind="deity", fighters=(1,), detail="kronikarz (test)")],  # a rehearsal
         "2026-12-01": [record(kind="deity", fighters=(2,), started=SINCE - timedelta(minutes=1)),
                        record(fighters=(2,), started=SINCE),                    # counted by the hook
                        record(fighters=(2,), started=SINCE + timedelta(hours=1))],
