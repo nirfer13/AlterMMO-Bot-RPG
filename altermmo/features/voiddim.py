@@ -77,10 +77,11 @@ VOID_ACTIONS: tuple[tuple[str, str], ...] = (
     ("sen", "Powieki ciążą jak ołów. Wpisz **S E N**"),
 )
 
-#: Before the countdown of a fight in the Wymiar Pustki (owner, 2026-12-01: rules short, one per line).
+#: Before the countdown of a fight in the Wymiar Pustki (owner, 2026-12-01: rules short, one per line; the
+#: rules as "- " bullets, wholly bold, no emoji in front - the owner's evening corrections).
 MSG_NOTICE = ("🌌 **Wymiar Pustki!** Towarzysz <@{player_id}> rozdarł zasłonę.\n"
-              "🔀 Słowa w tej walce są **inne niż zwykle**.\n"
-              f"⏳ Na każde masz **o {TIME_PERC}% więcej czasu**.")
+              "- **Słowa w tej walce są inne niż zwykle**\n"
+              f"- **Na każde masz o {TIME_PERC}% więcej czasu**")
 
 #: The roll's own generator: the game's global ``random`` (which many tests rig) is left alone.
 _rng = random.Random()

@@ -493,12 +493,10 @@ async def test_the_announcement(game_db, rules, quick):
     message = announcement(game)
     embed = message.embeds[0]
     assert embed.title == "🔮 Echa rozmów"
-    assert embed.description.startswith("*Wasze słowa odbiły się echem... i coś w nich utknęło.*\n\n")
-    for line in ("👀 Pod **niektórymi** wcześniejszymi wiadomościami pojawiły się emotki.",
-                 "👆 Kliknij emotkę jako **pierwszy**, żeby ją zgarnąć.",
-                 "🤝 Nagrody dostaniecie, gdy znajdziecie **wszystkie**.",
-                 "⏳ Macie na to **minutę** - koniec <t:"):
-        assert line in embed.description
+    # (Owner, the evening of 2026-12-01: the flavour and ONE line - no eyes, no "first click", no "rewards
+    # when all", no minute, no end time.)
+    assert embed.description == ("*Wasze słowa odbiły się echem... i coś w nich utknęło.*\n\n"
+                                 "Pod niektórymi wcześniejszymi wiadomościami pojawiły się emotki.")
     assert embed.footer.text == "Znalezione: 0/5"
     assert message.files == [] and not embed.image.url
     assert message.view is None
@@ -670,9 +668,8 @@ async def test_a_retried_last_line_waits_for_a_fight_begun_meanwhile(game_db, co
     assert not event.granted
 
 
-async def test_a_slow_announcement_shows_its_end_again(game_db, rules, quick, monkeypatch):
+async def test_a_slow_announcement_starts_the_time_once_it_is_there(game_db, rules, quick, monkeypatch):
     game = game_db
-    monkeypatch.setattr(echoes, "RESTAMP_AFTER", 0.03)
     send = io.send
 
     async def slow_send(*args, **kwargs):
@@ -680,22 +677,12 @@ async def test_a_slow_announcement_shows_its_end_again(game_db, rules, quick, mo
         return await send(*args, **kwargs)
 
     monkeypatch.setattr(io, "send", slow_send)
-    before = datetime.now(timezone.utc)
     event = await started(game)
     posted = asyncio.get_running_loop().time()
-    assert event.restamp and event.ends_at >= before + timedelta(seconds=60.05)
     assert event.deadline >= posted + 60 - 0.05
-    await until(lambda: announcement(game).edits)
-    assert "Macie na to **minutę** - koniec <t:" in announcement(game).embeds[0].description
-
-
-def test_the_time_in_polish():
-    # (Owner, 2026-12-01 later: one minute - "Macie na to **minutę**".)
-    assert echoes.duration_text(60) == "minutę"
-    assert [echoes.duration_text(60 * n) for n in (2, 4, 5, 12, 15, 22, 25)] == [
-        "2 minuty", "4 minuty", "5 minut", "12 minut", "15 minut", "22 minuty", "25 minut"]
-    assert [echoes.duration_text(n) for n in (1, 30, 32, 45, 90, 112)] == [
-        "1 sekundę", "30 sekund", "32 sekundy", "45 sekund", "90 sekund", "112 sekund"]
+    # The announcement shows no end time (owner, the evening of 2026-12-01): nothing to show again.
+    await asyncio.sleep(0.05)
+    assert announcement(game).edits == []
 
 
 async def test_while_it_runs_it_is_an_open_event(game_db, rules, quick):

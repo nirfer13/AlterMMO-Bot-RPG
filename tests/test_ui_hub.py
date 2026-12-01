@@ -264,6 +264,13 @@ def test_panel_fits_discord_limits_and_stays_compact():
     assert order == sorted(order)
     assert "🏅 **Osiągnięcia** - Twoje kolekcjonerskie osiągnięcia (dla wspierających).\n" in hub.PANEL_GAME_TEXT
     assert "📖 **Album** - kolekcja Twoich poświęconych towarzyszy (dla wspierających).\n" in hub.PANEL_GAME_TEXT
+    # (Owner, the evening of 2026-12-01: no supporters' remark next to the rankings - it read as if every
+    # ranking were for supporters only; the help's "Przyciski:" paragraph neither.)
+    rankings = next(line for line in hub.PANEL_GAME_TEXT.splitlines() if line.startswith("🏆 **Rankingi**"))
+    assert rankings == ("🏆 **Rankingi** - sezonowy ranking łowców, Wieża Śmierci, najbardziej utalentowani "
+                        "towarzysze i ranking kolekcji albumów.")
+    buttons = next(line for line in help_cog.HELP_INTRO.splitlines() if line.startswith("👆 **Przyciski:**"))
+    assert "wspierając" not in buttons and "rankingi i album" in buttons
 
 
 async def test_the_items_button_follows_the_gems_and_shows_the_bag_also_without_a_pet(game_db, cog):

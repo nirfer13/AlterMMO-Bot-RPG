@@ -130,7 +130,7 @@ async def test_a_mythic_kill_ends_with_the_link_under_its_truly_last_message(gam
     if lucky:
         fragment = next(index for index, text in enumerate(texts) if "wśród łupów lśni" in text)
         assert drop < fragment
-        assert any(line.startswith("Ala otrzymał: \n") and line.endswith("👉 🌌 Fragment Boga: Wieczność\n")
+        assert any(line.startswith("Ala otrzymał: \n") and line.endswith("👉 🦶 Fragment Boga: Stopa\n")
                    for line in game_db.bot.owner_log)                      # (the owner's log line as before)
 
 
@@ -142,7 +142,7 @@ async def test_a_legendary_fragment_of_the_last_member_closes_the_fight(game_db,
     team_answers(game_db, players)
     assert (await boss.group_fight(game_db.scene(players[0]), players, False, None)).won
     last = closing(game_db, True)
-    assert last.content.startswith(f"✨ <@{players[1].id}>") and "Gniew" in last.content
+    assert last.content.startswith(f"✨ <@{players[1].id}>") and "Dłoń o czterech palcach" in last.content
     drops = [message for message in game_db.channel.bot_messages
              if message.embeds and message.embeds[0].title.startswith("Boss Drop")]
     assert [message.embeds[0].title for message in drops] == ["Boss Drop - Ala", "Boss Drop - Ola"]

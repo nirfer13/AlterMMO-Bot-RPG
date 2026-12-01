@@ -181,8 +181,9 @@ async def test_the_texts_of_the_new_perks(game):
     prayer = {name: modifiers.prayer_text(name, 1)[1] for name in modifiers.RARE_PERKS}
     assert prayer[GUARANTEE] == ("Modlitwa w kapliczce sprawiła, że **zwycięzca następnego bossa na pewno dostanie "
                                  "jajko albo awans towarzysza!**")
-    assert prayer[SCROLLS] == ("Modlitwa w kapliczce sprawiła, że **przegrany w walce z następnym bossem straci od 1 "
-                               "do 20 zwojów odrodzenia!**")
+    # (No number - owner, the evening of 2026-12-01: "bez konkretnej liczby".)
+    assert prayer[SCROLLS] == ("Modlitwa w kapliczce sprawiła, że **przegrany w walce z następnym bossem straci "
+                               "część zwojów odrodzenia!**")
     assert prayer[INJURY] == ("Modlitwa w kapliczce sprawiła, że **przegrany w walce z następnym bossem straci "
                               "towarzysza na jeden dzień** - towarzysz będzie ranny!")
     assert modifiers.prayer_text(SCROLLS, 1, sacrefice=True)[1].startswith("Poświęcenie sprawiło, że **przegrany")
@@ -191,7 +192,7 @@ async def test_the_texts_of_the_new_perks(game):
     assert await modifiers.load_desc_modifiers(game.bot) == (
         "\n\nDodatkowe statystyki:"
         "\n🥚 Zwycięzca na pewno dostanie jajko albo awans towarzysza (nie dotyczy potworów)"
-        "\n📜 Przegrany straci od 1 do 20 zwojów odrodzenia (nie dotyczy potworów)"
+        "\n📜 Przegrany straci część zwojów odrodzenia (nie dotyczy potworów)"
         "\n🤕 Przegrany straci towarzysza na jeden dzień - towarzysz będzie ranny (nie dotyczy potworów)")
     assert dova.modifiers_on(modifiers.current_modifiers(game.bot)) == 3     # (the Karta Dovy redraws them too)
 

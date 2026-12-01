@@ -172,7 +172,7 @@ PARTY_PRIZES: tuple[str, ...] = (WINE,)
 #: no loot row, never sold.  Used with ``!proch`` (``features/ash.py``).
 REAPER_PRIZES: tuple[str, ...] = (ASH,)
 #: The three Fragmenty Boga (owner, 2026-12-01), in the order of their sources: the legendary boss
-#: (Gniew), the mythic boss (Wieczność), the Żniwiarz (Śmierć) - each drops only its own
+#: (the Dłoń o czterech palcach), the mythic boss (the Stopa), the Żniwiarz (Śmierć) - each drops only its own
 #: (``features/godshards.py``); all three together make a Cząstka Boga (``!zloz``).
 GOD_FRAGMENTS: tuple[str, ...] = (GOD_WRATH, GOD_ETERNITY, GOD_DEATH)
 #: The god items: the fragments come only from a won fight with the mightiest beings (an own roll after
@@ -216,12 +216,15 @@ ITEMS: tuple[Item, ...] = (
          "**!proch** - pięć nowych perków dla bossa na kanale, a gdy kanał jest pusty: dla następnego bossa "
          "i potworów",
          "Garść szarego prochu z ołtarza poświęceń. Zimna, choć nic tu się nie paliło."),
-    Item(GOD_WRATH, 32, "Fragment Boga: Gniew", "Fragmenty Boga: Gniew", "🔥",
+    # (The keys keep their first names - wrath, eternity: rows of PLAYER_ITEMS hold them.  Renamed by the
+    # owner on the evening of 2026-12-01: "z legendarnego potwora powinien wylecieć fragment Boga - dłoń
+    # z 4 palcami, z mistycznego bossa powinna wylecieć stopa".)
+    Item(GOD_WRATH, 32, "Fragment Boga: Dłoń o czterech palcach", "Fragmenty Boga: Dłoń o czterech palcach", "✋",
          "zbierz wszystkie trzy i złącz je: **!zloz**",
-         "Odłamek wciąż gorący od gniewu, który kiedyś wstrząsał światami."),
-    Item(GOD_ETERNITY, 33, "Fragment Boga: Wieczność", "Fragmenty Boga: Wieczność", "🌌",
+         "Kamienna dłoń, szara od popiołu - ma tylko cztery palce, a wciąż zaciska się, jakby coś trzymała."),
+    Item(GOD_ETERNITY, 33, "Fragment Boga: Stopa", "Fragmenty Boga: Stopa", "🦶",
          "zbierz wszystkie trzy i złącz je: **!zloz**",
-         "Zimny jak przestrzeń między gwiazdami. Kto w niego patrzy, gubi rachubę czasu."),
+         "Olbrzymia stopa z pradawnego kamienia. Tam, gdzie kiedyś stanęła, ziemia do dziś milczy."),
     Item(GOD_DEATH, 34, "Fragment Boga: Śmierć", "Fragmenty Boga: Śmierć", "🕯️",
          "zbierz wszystkie trzy i złącz je: **!zloz**",
          "Płonie bladym płomieniem, który nie daje ciepła - jak świeca przy ostatnim posłaniu."),

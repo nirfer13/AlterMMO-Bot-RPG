@@ -570,9 +570,9 @@ async def test_the_appearance_pings_only_the_player_with_the_picture_and_one_but
     assert embed.image.url == "attachment://0.png" and message.files == ["0.png"]
     assert embed.description.startswith("Ołtarz jeszcze nie ostygł, gdy z mroku wyłania się **Żniwiarz**.")
     # The rules name all three targets and both ways to lose (review 2026-11-30), one rule a line (2026-12-01).
-    assert ("🎯 W każdej rundzie Żniwiarz wskaże **czaszkę 💀, trupią główkę ☠️ albo kość 🦴**.\n"
-            "🔍 **Znajdź ją** wśród przycisków i kliknij, zanim minie czas.\n"
-            "💀 Jedna pomyłka albo spóźnienie - Żniwiarz **odchodzi z duszą**, a Ty z niczym.") in embed.description
+    assert ("- **W każdej rundzie Żniwiarz wskaże czaszkę 💀, trupią główkę ☠️ albo kość 🦴**\n"
+            "- **Znajdź ją wśród przycisków i kliknij, zanim minie czas**\n"
+            "- **Jedna pomyłka albo spóźnienie - Żniwiarz odchodzi z duszą, a Ty z niczym**") in embed.description
     assert f"w Twoją stronę, <@{ala.id}>." in embed.description and "Kliknij **Stań do walki** - czas mija <t:" \
         in embed.description
     [button] = message.view.children

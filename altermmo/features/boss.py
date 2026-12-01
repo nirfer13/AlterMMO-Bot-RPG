@@ -230,11 +230,13 @@ MSG_NOBODY_WORTHY = '"Pfff... Miernoty. Nikt z Was nie jest godzien."'
 LOG_SPELL_TIMEOUT = "Cała grupa nie zdążyła wpisac hasła."
 
 #: The rules before a fight: one short line each (owner, 2026-12-01: "w bardziej przystępnej formie, żeby
-#: łatwo to przeczytać").
+#: łatwo to przeczytać"), a "- " bullet with the whole rule bold and no emoji in front (owner, the evening
+#: of 2026-12-01: "zaznacz pogrubieniem również wielkość liter, a nie tylko nie ma znaczenia", "usuń te
+#: emotikony").  A blank line before "Przygotuj się!": Discord would draw it inside the last bullet.
 MSG_SINGLE_START = ("Zaatakowałeś bossa <@{user_id}>! <:REEeee:790963160495947856>\n"
-                    "⌨️ Wpisuj pojawiające się słowa **jak najszybciej**.\n"
-                    "🔤 Wielkość liter **nie ma znaczenia**.\n"
-                    "🚫 Słowa wpisuj **bez spacji**.\n"
+                    "- **Wpisuj pojawiające się słowa jak najszybciej**\n"
+                    "- **Wielkość liter nie ma znaczenia**\n"
+                    "- **Słowa wpisuj bez spacji**\n\n"
                     "Przygotuj się!")
 MSG_SINGLE_WON = ("Brawo <@{user_id}>! Pokonałeś bossa! <:POGGIES:790963160491753502>"
                   "<:POGGIES:790963160491753502><:POGGIES:790963160491753502>")
@@ -249,10 +251,10 @@ MSG_TOO_SLOW_PROTECTED = "Nie zdążyłeś, ale Twój towarzysz Cię chroni!"
 MSG_GROUP_LOBBY = ("**Znajdź więcej chętnych do walki. Chyba nie myślisz, że sam dasz radę?...** - "
                    "*słyszysz głos w swojej głowie*... 30...")
 MSG_GROUP_START = ("Zaatakowaliście bossa{mentions}! <:REEeee:790963160495947856>\n"
-                   "👥 Każdy wpisuje **słowa przypisane do siebie**.\n"
-                   "⌨️ Wpisujcie je **jak najszybciej**.\n"
-                   "🔤 Wielkość liter **nie ma znaczenia**.\n"
-                   "🚫 Słowa wpisujcie **bez spacji**.\n"
+                   "- **Każdy wpisuje słowa przypisane do siebie**\n"
+                   "- **Wpisujcie je jak najszybciej**\n"
+                   "- **Wielkość liter nie ma znaczenia**\n"
+                   "- **Słowa wpisujcie bez spacji**\n\n"
                    "Przygotujcie się!")
 MSG_GROUP_WON = ("Wow! Świetnie{mentions}! Pokonaliście legendarnego bossa! <:POGGIES:790963160491753502>"
                  "<:POGGIES:790963160491753502><:POGGIES:790963160491753502>")

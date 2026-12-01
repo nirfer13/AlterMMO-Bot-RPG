@@ -124,7 +124,7 @@ PANEL_GAME_TEXT = (
     "🎒 **Przedmioty** - wszystko, co nosisz w sakwie, w jednym miejscu (także zanim zdobędziesz "
     "towarzysza).\n"
     "🏆 **Rankingi** - sezonowy ranking łowców, Wieża Śmierci, najbardziej utalentowani towarzysze "
-    "i ranking kolekcji albumów (dla wspierających).\n"
+    "i ranking kolekcji albumów.\n"
     "💠 **Najrzadszy towarzysz** - najcenniejszy pupil w całym Wordianie (punkty jak za kartę w albumie) "
     "i jego właściciel.\n"
     "🏅 **Osiągnięcia** - Twoje kolekcjonerskie osiągnięcia (dla wspierających).\n"

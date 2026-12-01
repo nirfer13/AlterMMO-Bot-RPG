@@ -161,10 +161,11 @@ PARTY_DESCR = ('Witam <@&985071779787730944>! Tutaj Wasz serwerowy Bard, Stasiek
                ' z naszych wspierających?\n\n'
                '**To co? Za zdrowie {name}! Zapraszam do zabawy.**'
                '\n\n*Kliknij „Dołącz” pod postem, jeśli chcesz wziąć udział.*')
+#: The rules as "- " bullets, the whole rule bold, no emoji in front (owner, the evening of 2026-12-01).
 MSG_PARTY_START = ("No dobra, to zaczynamy imprezę <:Drink:912798939542061086>! Przygotujcie się, zaraz podam "
                    "toast!\n"
-                   "🚫 Wpiszcie go **bez spacji**.\n"
-                   "🔤 Wielkość liter **nie ma znaczenia**.")
+                   "- **Wpiszcie go bez spacji**\n"
+                   "- **Wielkość liter nie ma znaczenia**")
 MSG_PARTY_ROUND = "**KOLEJKA {round}!**"
 MSG_PARTY_BRAVO = "Brawo {name}!"
 MSG_PARTY_NOBODY = "Pfff... Miernoty. Nie wiecie jak się pije."

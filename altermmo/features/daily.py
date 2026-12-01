@@ -142,17 +142,18 @@ _MOB_KIND_FALLBACK = "UNIKALNY"
 MSG_JOIN_HINT = ("\n\n*Inny gracz może dołączyć do polowania, klikając „Dołącz do polowania” albo wpisując "
                  "natychmiast !polowanie*.")
 
-#: The rules before a hunt: one short line each (owner, 2026-12-01: "w bardziej przystępnej formie").
+#: The rules before a hunt: one short line each (owner, 2026-12-01: "w bardziej przystępnej formie"), in
+#: the style of ``boss.MSG_SINGLE_START`` ("- " bullets, the whole rule bold, no emoji in front).
 MSG_SOLO_START = ("Polowanie się rozpoczyna {mentions}<:REEeee:790963160495947856>!\n"
-                  "⌨️ Wpisuj pojawiające się słowa **jak najszybciej**.\n"
-                  "🔤 Wielkość liter **nie ma znaczenia**.\n"
-                  "🚫 Słowa wpisuj **bez spacji**.\n"
+                  "- **Wpisuj pojawiające się słowa jak najszybciej**\n"
+                  "- **Wielkość liter nie ma znaczenia**\n"
+                  "- **Słowa wpisuj bez spacji**\n\n"
                   "Przygotuj się!")
 MSG_GROUP_START = ("Rozpoczęliście polowanie {mentions}<:REEeee:790963160495947856>!\n"
-                   "👥 Każdy wpisuje **słowa przypisane do siebie**.\n"
-                   "⌨️ Wpisujcie je **jak najszybciej**.\n"
-                   "🔤 Wielkość liter **nie ma znaczenia**.\n"
-                   "🚫 Słowa wpisujcie **bez spacji**.\n"
+                   "- **Każdy wpisuje słowa przypisane do siebie**\n"
+                   "- **Wpisujcie je jak najszybciej**\n"
+                   "- **Wielkość liter nie ma znaczenia**\n"
+                   "- **Słowa wpisujcie bez spacji**\n\n"
                    "Przygotujcie się!")
 MSG_WON = "Brawo {mentions}<:ok:990161663053422592> Potwór pokonany!"
 MSG_MISTAKE_LOST = ("Pomyliłeś się! <:PepeHands:783992337377918986> Spróbuj ponownie jutro lub poczekaj na "

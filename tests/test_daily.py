@@ -442,8 +442,8 @@ async def test_solo_hunt_won(game_db, loot, monkeypatch):
     channel = game_db.channel
     assert channel.contains(                                  # (one rule a line: owner, 2026-12-01)
         f"Polowanie się rozpoczyna <@{hunter.id}> <:REEeee:790963160495947856>!\n"
-        "⌨️ Wpisuj pojawiające się słowa **jak najszybciej**.\n🔤 Wielkość liter **nie ma znaczenia**.\n"
-        "🚫 Słowa wpisuj **bez spacji**.\nPrzygotuj się!")
+        "- **Wpisuj pojawiające się słowa jak najszybciej**\n- **Wielkość liter nie ma znaczenia**\n"
+        "- **Słowa wpisuj bez spacji**\n\nPrzygotuj się!")
     assert channel.contains("Uwaga!!! 3... 2... 1...")
     asked = prompts(channel)
     assert len(asked) == 3 and all(re.match(rf"^{n}\. \*\*O'Brien\*\*: ", p) for n, p in enumerate(asked, 1))
@@ -496,8 +496,8 @@ async def test_party_hunt_won(game_db, monkeypatch):
     mentions = f"<@{ala.id}> <@{ola.id}> <@{ela.id}> "
     assert channel.contains(
         "Rozpoczęliście polowanie " + mentions + "<:REEeee:790963160495947856>!\n"
-        "👥 Każdy wpisuje **słowa przypisane do siebie**.\n⌨️ Wpisujcie je **jak najszybciej**.\n"
-        "🔤 Wielkość liter **nie ma znaczenia**.\n🚫 Słowa wpisujcie **bez spacji**.\nPrzygotujcie się!")
+        "- **Każdy wpisuje słowa przypisane do siebie**\n- **Wpisujcie je jak najszybciej**\n"
+        "- **Wielkość liter nie ma znaczenia**\n- **Słowa wpisujcie bez spacji**\n\nPrzygotujcie się!")
     assert [re.match(r"^\d+\. \*\*(.+?)\*\*", p).group(1) for p in prompts(channel)] == ["Ala", "Ola", "Ela", "Ala"]
     assert channel.contains("Brawo " + mentions + "<:ok:990161663053422592> Potwór pokonany!")
 

@@ -160,8 +160,8 @@ def test_the_void_words_are_twelve_plain_words_spelt_in_their_prompts():
 def test_the_notice_is_short_lines_with_the_numbers():
     text = notice_of(type("P", (), {"id": 7})())
     assert text.splitlines() == ["🌌 **Wymiar Pustki!** Towarzysz <@7> rozdarł zasłonę.",
-                                 "🔀 Słowa w tej walce są **inne niż zwykle**.",
-                                 "⏳ Na każde masz **o 35% więcej czasu**."]
+                                 "- **Słowa w tej walce są inne niż zwykle**",
+                                 "- **Na każde masz o 35% więcej czasu**"]
 
 
 def test_the_roll_has_its_own_dice(monkeypatch):

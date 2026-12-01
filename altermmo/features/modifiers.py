@@ -305,7 +305,9 @@ def describe_modifiers(modifiers: dict[str, int]) -> list[str]:
         elif key == GUARANTEED_PET_REWARD:
             lines.append("\n🥚 Zwycięzca na pewno dostanie jajko albo awans towarzysza (nie dotyczy potworów)")
         elif key == LOSS_COSTS_SCROLLS:
-            lines.append("\n📜 Przegrany straci od 1 do 20 zwojów odrodzenia (nie dotyczy potworów)")
+            # (No number - owner, the evening of 2026-12-01: "napisz, że ... straci część zwojów odrodzenia, bez
+            # konkretnej liczby"; the loss's own message names what was taken: shrineperks.)
+            lines.append("\n📜 Przegrany straci część zwojów odrodzenia (nie dotyczy potworów)")
         elif key == LOSS_INJURES_PET:
             lines.append("\n🤕 Przegrany straci towarzysza na jeden dzień - towarzysz będzie ranny "
                          "(nie dotyczy potworów)")
@@ -497,7 +499,7 @@ def prayer_text(modifier: str, value: int, *, sacrefice: bool = False) -> tuple[
             "**zwycięzca następnego bossa na pewno dostanie jajko albo awans towarzysza!**"
     elif modifier == LOSS_COSTS_SCROLLS:
         desc = base_desc + \
-            "**przegrany w walce z następnym bossem straci od 1 do 20 zwojów odrodzenia!**"
+            "**przegrany w walce z następnym bossem straci część zwojów odrodzenia!**"
     elif modifier == LOSS_INJURES_PET:
         desc = base_desc + \
             "**przegrany w walce z następnym bossem straci towarzysza na jeden dzień** - " \

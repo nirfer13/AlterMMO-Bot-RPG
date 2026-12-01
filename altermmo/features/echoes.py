@@ -22,8 +22,9 @@ THE BOSS CHANNEL; not all found in time = NOBODY gets anything.
   no command, no fight answer).  Fewer such messages: fewer emojis; below 4 the
   event does not start.  The reward of every emoji is drawn by weight from the
   config (emojis may repeat).  Then the announcement (picture
-  ``assets/events/echoes/0.*`` when the owner has put one there) with the rules
-  in the short, readable style; its footer counts ``Znalezione: X/N`` and is
+  ``assets/events/echoes/0.*`` when the owner has put one there) with ONE line
+  (owner, the evening of 2026-12-01: the emojis appeared under some earlier
+  messages - nothing about who takes one, the rewards or the time); its footer counts ``Znalezione: X/N`` and is
   edited as the emojis are found (at most every 2 s, never while a typed fight
   is on);
 * **a claim** (:func:`claim`, the raw reaction event): the first member (not a
@@ -77,7 +78,7 @@ import math
 import random
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterable, Mapping
 
@@ -120,9 +121,6 @@ BUSY_OWNER = "event-spawn:ECHOES"
 #: (seconds) for one, and for all of them together - the busy flag above is never held longer.
 REACTION_TIMEOUT = 15.0
 PLACEMENT_BUDGET = 90.0
-#: When posting the announcement took this long (seconds), its "koniec <t:...:R>" is shown again,
-#: moved by as much (the time only starts once the announcement is there).
-RESTAMP_AFTER = 1.0
 #: The rewards that are counters of ``PETOWNER`` (``pets.add_items_in``); every other one is an item.
 COUNTER_REWARDS = ("scrolls", "shards")
 #: Phases in which the event may start (the Żniwiarz's rule: a boss standing there waits for ``!zaatakuj``).
@@ -131,10 +129,10 @@ FREE_PHASES = (BossPhase.IDLE, BossPhase.SCHEDULED, BossPhase.WAITING, BossPhase
 COLOUR = 0x7B4FD6
 TITLE = "🔮 Echa rozmów"
 FLAVOUR = "*Wasze słowa odbiły się echem... i coś w nich utknęło.*"
-RULES = ("👀 Pod **niektórymi** wcześniejszymi wiadomościami pojawiły się emotki.\n"
-         "👆 Kliknij emotkę jako **pierwszy**, żeby ją zgarnąć.\n"
-         "🤝 Nagrody dostaniecie, gdy znajdziecie **wszystkie**.")
-TIME_LINE = "⏳ Macie na to **{duration}** - koniec {when}."
+#: The announcement says only this (owner, the evening of 2026-12-01: "wystarczy, że pod niektórymi
+#: wcześniejszymi wiadomościami pojawiły się emotki" - no "first click", no "rewards when all", no
+#: minute and no end time; the minute itself stays: ``duration_seconds``).
+RULES = "Pod niektórymi wcześniejszymi wiadomościami pojawiły się emotki."
 DONE_LINE = "✅ Wszystkie echa odnalezione!"
 OVER_LINE = "⌛ Echa ucichły."
 FOOTER = "Znalezione: {found}/{total}"
@@ -168,30 +166,6 @@ WHY_RUNNING = "Echa rozmów już trwają"
 WHY_FEW = "za mało wiadomości graczy, pod którymi można ukryć emotki (jest {have}, potrzeba co najmniej {need})"
 WHY_NO_CHANNEL = "nie widzę kanału gry"
 WHY_SEND = "nie udało się wysłać ogłoszenia"
-
-
-def _polish_count(number: int, one: str, few: str, many: str) -> str:
-    """``1 minutę`` / ``3 minuty`` / ``5 minut`` (the accusative after "Macie na to")."""
-    if number == 1:
-        return f"1 {one}"
-    if number % 10 in (2, 3, 4) and number % 100 not in (12, 13, 14):
-        return f"{number} {few}"
-    return f"{number} {many}"
-
-
-def duration_text(seconds: float) -> str:
-    """How long the players have, as "Macie na to **...**" says it: ``minutę``, ``2 minuty``, ``90 sekund``.
-
-    Owner (2026-12-01, later): "Limit czasu to raczej minuta" - the default
-    60 s reads ``minutę`` (no "1"); whole minutes read in minutes, anything
-    else in seconds.
-    """
-    whole = max(1, round(float(seconds)))
-    if whole == 60:
-        return "minutę"
-    if whole % 60 == 0:
-        return _polish_count(whole // 60, "minutę", "minuty", "minut")
-    return _polish_count(whole, "sekundę", "sekundy", "sekund")
 
 
 def _norm(emoji: Any) -> str:
@@ -596,11 +570,8 @@ class Event:
     forced: bool = False
     echoes: list[Echo] = field(default_factory=list)
     announcement: Any = None
-    ends_at: datetime | None = None
     #: When (``time.monotonic``) the time is up: counted from the moment the announcement was posted.
     deadline: float = 0.0
-    #: True when the end shown on the announcement must be shown again (its posting took long).
-    restamp: bool = False
     #: Set when something changed (a claim, a deleted host): the watch looks at once.
     changed: asyncio.Event = field(default_factory=asyncio.Event)
     #: A reason the set can no longer be completed (:data:`DELETED`), or None.
@@ -698,10 +669,9 @@ async def _items_ready(bot: "AlterBot") -> bool:
 
 
 def _announcement(event: Event, status: str | None = None) -> discord.Embed:
-    config = event.config
-    if status is None:
-        status = TIME_LINE.format(duration=duration_text(config.duration_seconds), when=ui.when(event.ends_at))
-    embed = discord.Embed(title=TITLE, description=f"{FLAVOUR}\n\n{RULES}\n{status}", color=COLOUR)
+    """The announcement: the flavour and :data:`RULES`; ``status`` (the ending's line) under them, or nothing."""
+    description = f"{FLAVOUR}\n\n{RULES}" + (f"\n{status}" if status else "")
+    embed = discord.Embed(title=TITLE, description=description, color=COLOUR)
     embed.set_footer(text=FOOTER.format(found=event.found, total=event.total))
     if event.picture_name is not None:
         embed.set_image(url=f"attachment://{event.picture_name}")
@@ -783,7 +753,6 @@ async def start(bot: "AlterBot", *, forced: bool = False, authors: int | None = 
             # Owner (2026-12-01, later): "Limit czasu to raczej minuta" - and the minute starts only
             # once every emoji is placed and the announcement is posted.
             seconds = timing.timeout(config.duration_seconds)
-            event.ends_at = datetime.now(timezone.utc) + timedelta(seconds=seconds)
             shown = picture()
             event.picture_name = None if shown is None else shown.name
             extra = {} if shown is None else {"file_path": shown}
@@ -793,7 +762,6 @@ async def start(bot: "AlterBot", *, forced: bool = False, authors: int | None = 
                 log.info("Echoes: a fight began while the emojis were placed - the event does not start.")
                 _spawn(_take_back(event, event.echoes), "echoes-take-back")
                 return WHY_FIGHT if challenge.fight_on(channel) else WHY_BOSS
-            sending = time.monotonic()
             try:
                 event.announcement = await io.send(channel, embed=_announcement(event), **extra)
             except asyncio.CancelledError:
@@ -803,10 +771,7 @@ async def start(bot: "AlterBot", *, forced: bool = False, authors: int | None = 
                 _spawn(_take_back(event, event.echoes), "echoes-take-back")
                 return WHY_SEND
             posted = time.monotonic()
-            event.deadline = posted + seconds
-            if posted - sending >= RESTAMP_AFTER:  # (a slow send: the end shown moves with the clock)
-                event.ends_at += timedelta(seconds=posted - sending)
-                event.restamp = True
+            event.deadline = posted + seconds  # (the announcement shows no end: nothing to show again)
             event.shown, event.last_edit = event.found, posted
             state.open_event(EventType.ECHOES)
             event.boss_there = state.boss_phase >= BossPhase.VISIBLE
@@ -894,8 +859,6 @@ async def _watch(event: Event) -> None:
     global _current
     bot = event.bot
     try:
-        if event.restamp and not challenge.fight_on(event.channel):
-            await _edit(event)  # (the announcement's posting took long: its end is shown again, later)
         outcome = await _decide(event)
         event.over = True
         log.info("Echoes end: %s (found %s/%s).", outcome, event.found, event.total)
@@ -965,7 +928,7 @@ async def _decide(event: Event) -> str:
 
 
 async def _edit(event: Event, status: str | None = None) -> None:
-    """Show the found count (and ``status`` instead of the time line) on the announcement.  Never raises."""
+    """Show the found count (and ``status``, the ending's line) on the announcement.  Never raises."""
     event.shown, event.last_edit = event.found, time.monotonic()
     message = event.announcement
     if message is None:
