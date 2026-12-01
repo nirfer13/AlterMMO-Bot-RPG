@@ -367,7 +367,7 @@ class AlterBot(commands.Bot):
         intents.message_content = True  # prefix commands and typed fight answers
         super().__init__(
             command_prefix=COMMAND_PREFIXES,  # "!" and the silent legacy "$" (settings.py)
-            description="AlterMMO Discord Bot",
+            description="Wordian - gra na Discordzie",
             intents=intents,
             help_command=None,
         )

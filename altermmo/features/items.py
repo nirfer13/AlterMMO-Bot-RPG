@@ -848,7 +848,7 @@ async def _revive(scene: "Scene", target: Any) -> bool:
         await _give_back(bot, reviver_id, target_id, told_owner=False)
         await _say_revive(scene, MSG_NOT_DEAD.format(target=target_id, reviver=reviver_id), reviver)
         return False
-    if role is None or not await io.remove_role(target, role, reason="AlterMMO RPG: Zwój wskrzeszenia"):
+    if role is None or not await io.remove_role(target, role, reason="Wordian: Zwój wskrzeszenia"):
         await _give_back(bot, reviver_id, target_id, told_owner=True)
         await _say_revive(scene, MSG_REVIVE_FAILED.format(reviver=reviver_id), reviver)
         return False

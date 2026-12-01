@@ -119,8 +119,8 @@ RETIRED_ROLES: dict[int, str] = {
 #: Colour of the roles the bot makes (the owner may change names, colours and positions on
 #: the server afterwards: the bot knows its roles by id).
 ROLE_COLOUR = 0xC9A227
-ROLE_REASON = "AlterMMO RPG: rola osiągnięcia"
-RETIRE_REASON = "AlterMMO RPG: osiągnięcie wycofane"
+ROLE_REASON = "Wordian: rola osiągnięcia"
+RETIRE_REASON = "Wordian: osiągnięcie wycofane"
 #: ``PETS.SEAL`` of the rarest seal ("Pieczęć Arcyłowcy").
 RAREST_SEAL = 3
 
@@ -1019,7 +1019,7 @@ async def set_achiev_role(scene: "Scene", player: Any, role_id: int, *, announce
     if _has_role(member, role_id):
         return False
 
-    if not await io.add_role(member, role, reason="AlterMMO RPG: osiągnięcie"):
+    if not await io.add_role(member, role, reason="Wordian: osiągnięcie"):
         if _told_once(bot, ("role-not-given", role_id)):
             await bot.log_to_owner(LOG_ROLE_NOT_GIVEN.format(role=role, player_id=player_id))
         return False

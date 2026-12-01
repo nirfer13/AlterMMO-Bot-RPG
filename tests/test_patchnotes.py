@@ -485,7 +485,7 @@ def test_two_messages_that_differ_only_in_the_mention_are_not_the_same_message()
 def test_the_posted_embed_carries_the_marker_and_nothing_technical_besides():
     (post,) = patchnotes.plan_posts([note(1, "Pierwsza."), note(2, "Druga.", title="Boss")])
     embed = post.embed()
-    assert embed.title == "📜 Patch notes" and embed.footer.text == "Patch notes nr 1-2"
+    assert embed.title == "📜 Wordian - patch notes" and embed.footer.text == "Patch notes nr 1-2"
     assert embed.description == ("📅 **21.11.2026**\n• Pierwsza.\n\n"
                                  "📅 **21.11.2026** - **Boss**\n• Druga.")
     assert patchnotes.marker_of(SimpleNamespace(author=SimpleNamespace(id=BOT_ID), content="", embeds=[embed]),
@@ -607,3 +607,8 @@ def test_ranges_and_polish_counts():
     assert patchnotes.entries_text(list(range(1, 6))) == "5 wpisów (nr 1-5)"
     assert patchnotes.entries_text(list(range(1, 13))) == "12 wpisów (nr 1-12)"
     assert patchnotes.entries_text(list(range(1, 23))) == "22 wpisy (nr 1-22)"
+
+
+def test_the_messages_posted_before_the_name_wordian_still_count():
+    """The game got its name "Wordian" on 2026-12-01: the old title keeps marking the posted notes."""
+    assert patchnotes.MSG_TITLE in patchnotes.MARKER_TITLES and "📜 Patch notes" in patchnotes.MARKER_TITLES

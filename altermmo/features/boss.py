@@ -1962,13 +1962,13 @@ async def set_boss_slayer(bot: "AlterBot", user_id: int | str) -> bool:
     winner = await bot.member(user_id)
     for member in list(role.members):
         if winner is None or member.id != winner.id:
-            await io.remove_role(member, role, reason="AlterMMO RPG: koniec sezonu")
+            await io.remove_role(member, role, reason="Wordian: koniec sezonu")
     if winner is None:
         log.warning("Season winner %s left the server; nobody gets the boss slayer role.", user_id)
         await bot.log_to_owner(f"Zwycięzca sezonu (<@{user_id}>) opuścił serwer - "
                                "nikt nie otrzymał roli Rzeźnika Potworów.", ping=True)
         return False
-    if not await io.add_role(winner, role, reason="AlterMMO RPG: zwycięzca sezonu"):
+    if not await io.add_role(winner, role, reason="Wordian: zwycięzca sezonu"):
         await bot.log_to_owner(f"Nie udało się nadać roli Rzeźnika Potworów graczowi <@{winner.id}>.", ping=True)
         return False
     log.info("Boss slayer role granted to %s (%s).", winner, winner.id)
@@ -1983,7 +1983,7 @@ async def reset_dead_hunters(bot: "AlterBot") -> None:
         return
     stuck = []
     for member in list(role.members):
-        if not await io.remove_role(member, role, reason="AlterMMO RPG: boss pokonany"):
+        if not await io.remove_role(member, role, reason="Wordian: boss pokonany"):
             stuck.append(member)
     if stuck:
         await bot.log_to_owner("Nie udało się zdjąć roli poległego łowcy: "
@@ -2009,7 +2009,7 @@ async def _set_dead(bot: "AlterBot", member_or_id: Any, killer: str) -> bool:
     if await obol.spare(bot, user_id):
         return False
     role = bot.role(bot.ids.dead_hunter_role)
-    if not await io.add_role(member, role, reason="AlterMMO RPG: poległy łowca"):
+    if not await io.add_role(member, role, reason="Wordian: poległy łowca"):
         await bot.log_to_owner(f"Nie udało się nadać roli poległego łowcy graczowi <@{user_id}>.")
         return False
     log.info("Dead hunter role granted to %s (%s).", member, user_id)
@@ -2050,7 +2050,7 @@ async def set_mythic_slayer(scene: "Scene", user_id: int | str) -> None:
     earlier = len(role.members) if role is not None else 0
     member = await bot.member(user_id)
     if role is None or member is None or not await io.add_role(
-            member, role, reason="AlterMMO RPG: zabicie mitycznego bossa"):
+            member, role, reason="Wordian: zabicie mitycznego bossa"):
         await bot.log_to_owner(f"Nie udało się nadać roli pogromcy mitycznego bossa graczowi <@{user_id}>.")
     else:
         log.info("Mythic slayer role granted to %s (%s).", member, user_id)

@@ -140,7 +140,7 @@ log = logging.getLogger(__name__)
 ROLE_NAME = "Kolekcjoner Pupili"
 #: Colour of the role when the bot makes it (the owner may change it: the bot knows the role by id).
 ROLE_COLOUR = 0xE67E22
-ROLE_REASON = "AlterMMO RPG: ranga pierwszego miejsca w rankingu kolekcji"
+ROLE_REASON = "Wordian: ranga pierwszego miejsca w rankingu kolekcji"
 
 #: Name of the supervised loop (``bot.supervisor``, shown by ``!status``).
 LOOP_NAME = "collector"

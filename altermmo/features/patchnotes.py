@@ -150,10 +150,11 @@ EMBED_TOTAL_LIMIT = 6000
 LINE_LIMIT = 1000
 TITLE_LIMIT = 200
 
-MSG_TITLE = "📜 Patch notes"
+MSG_TITLE = "📜 Wordian - patch notes"
 #: Titles a marker message may carry: when :data:`MSG_TITLE` ever changes, append the new one
 #: and keep the old ones, so the messages already on the channel keep counting.
-MARKER_TITLES: tuple[str, ...] = (MSG_TITLE,)
+#: "📜 Patch notes" was the title until the game got its name "Wordian" (owner, 2026-12-01).
+MARKER_TITLES: tuple[str, ...] = (MSG_TITLE, "📜 Patch notes")
 COLOUR = 0xC9A227
 BULLET = "• "
 #: Header of the second and later part of an entry too long for one message.

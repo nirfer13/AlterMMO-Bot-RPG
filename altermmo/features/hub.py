@@ -104,7 +104,7 @@ MISSIONS_ID = BUTTON_PREFIX + "missions"
 HELP_ID = BUTTON_PREFIX + "help"
 NOTIFY_ID = BUTTON_PREFIX + "notify"
 
-PANEL_TITLE = "🎮 Panel gry"
+PANEL_TITLE = "🎮 Wordian - Panel gry"
 #: What the buttons do and how the game is played.
 PANEL_GAME_TEXT = (
     "Witaj, łowco! Stąd ruszysz na przygodę jednym kliknięciem. Wpisywane komendy działają tak jak "
@@ -557,7 +557,7 @@ async def _toggle_hunters_role(interaction: Any) -> bool | None:
         return None
 
     had = any(getattr(held, "id", None) == role_id for held in getattr(member, "roles", ()))
-    reason = "AlterMMO RPG: przycisk Powiadomienia"
+    reason = "Wordian: przycisk Powiadomienia"
     try:
         if had:
             await io.retry(lambda: member.remove_roles(role, reason=reason), what="remove_roles",
@@ -703,7 +703,7 @@ async def show_help(scene: "Scene") -> None:
 async def _pin(message: Any) -> bool:
     """Pin ``message``; False when Discord refused.  Never raises."""
     try:
-        await message.pin(reason="AlterMMO RPG: Panel gry")
+        await message.pin(reason="Wordian: Panel gry")
         return True
     except asyncio.CancelledError:
         raise
@@ -747,7 +747,7 @@ async def _remove(bot: "AlterBot", where: Any) -> bool:
         log.info("Previous hub panel %s is gone already (%s).", message_id, type(exc).__name__)
         return False
     try:
-        await message.unpin(reason="AlterMMO RPG: nowy Panel gry")
+        await message.unpin(reason="Wordian: nowy Panel gry")
     except asyncio.CancelledError:
         raise
     except Exception:  # noqa: BLE001 - deleting it below unpins it as well

@@ -157,11 +157,11 @@ async def _grant_tier(bot: "AlterBot", user_id: int, role_id: int, others: Seque
         held = [index for index, tier in enumerate(tiers) if _has_role(member, tier)]
         if held and max(held) > tiers.index(role_id):
             return False  # already holds a better one
-    if not await io.add_role(member, role, reason="AlterMMO RPG: Twitch"):
+    if not await io.add_role(member, role, reason="Wordian: Twitch"):
         return False
     for other_id in others:
         if _has_role(member, other_id):
-            await io.remove_role(member, bot.role(other_id), reason="AlterMMO RPG: Twitch")
+            await io.remove_role(member, bot.role(other_id), reason="Wordian: Twitch")
     log.info("Twitch role %s granted to %s (%s).", role, member, user_id)
     await _announce(bot, text.format(user_id=member.id, role=role))
     return True

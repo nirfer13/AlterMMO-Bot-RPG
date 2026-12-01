@@ -206,7 +206,7 @@ async def test_first_run_posts_every_entry_together_oldest_first(game, channel, 
     (message,) = channel.bot_messages
     assert message.content == "" and len(message.embeds) == 1
     embed = message.embeds[0]
-    assert embed.title == "📜 Patch notes" and embed.footer.text == "Patch notes nr 1-3"
+    assert embed.title == "📜 Wordian - patch notes" and embed.footer.text == "Patch notes nr 1-3"
     assert embed.description == ("📅 **21.11.2026**\n• Zmiana 1.1.\n\n"
                                  "📅 **21.11.2026** - **Wieża**\n• Zmiana 2.1.\n• Zmiana 2.2.\n\n"
                                  "📅 **21.11.2026**\n• Zmiana 3.1.")

@@ -307,7 +307,7 @@ async def clear_channel(channel: discord.TextChannel, *, limit: int = 1000) -> i
         deleted = await channel.purge(
             limit=limit,
             check=lambda m: m.id != keep_id and not m.pinned,
-            reason="AlterMMO RPG: czyszczenie kanału",
+            reason="Wordian: czyszczenie kanału",
         )
         return len(deleted)
     except asyncio.CancelledError:
