@@ -31,6 +31,7 @@ import contextlib
 import enum
 import logging
 import time
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Iterable, Iterator, Sequence
 
@@ -156,13 +157,55 @@ class RoundResult:
         """The answer, lower-cased and stripped (empty when there is none)."""
         return self.message.content.strip().lower() if self.message is not None else ""
 
-    def is_correct(self, expected: str, *, by: Any = None) -> bool:
-        """True when the answer equals ``expected`` (and was written by ``by`` if given)."""
+    def is_correct(self, expected: str, *, by: Any = None, loose: bool = False) -> bool:
+        """True when the answer equals ``expected`` (and was written by ``by`` if given).
+
+        ``loose``: a whole sentence (the Kronikarz Wszechświata's rounds) - judged
+        by :func:`matches_sentence`, not by the exact word.
+        """
         if not self.answered:
             return False
         if by is not None and getattr(self.author, "id", None) != getattr(by, "id", by):
             return False
+        if loose:
+            return matches_sentence(self.message.content if self.message is not None else "", expected)
         return self.text == expected.strip().lower()
+
+
+#: Polish letters that Unicode does not decompose into a base letter and a mark (``ł``); the others
+#: (ą, ć, ę, ń, ó, ś, ź, ż) lose their marks in :func:`sentence_key`.
+_UNMARKED_FOLDS = str.maketrans({"ł": "l", "Ł": "l", "đ": "d", "ø": "o"})
+
+
+def sentence_key(text: Any) -> str:
+    """The form two sentences are compared in (owner, 2026-12-01: the Kronikarz Wszechświata).
+
+    NFKC, case folded, Polish letters without their marks (ą = a, ł = l), every
+    character that is not a letter or a digit (punctuation, quotes, dashes,
+    invisible characters) a space, the spaces collapsed.  So "Myślę, więc
+    jestem." and "mysle wiec  jestem" have the same key; a different word never.
+    """
+    flat = unicodedata.normalize("NFKC", str(text or "")).casefold().translate(_UNMARKED_FOLDS)
+    bare = "".join(char for char in unicodedata.normalize("NFD", flat) if not unicodedata.combining(char))
+    return " ".join("".join(char if char.isalnum() else " " for char in bare).split())
+
+
+def has_invisible(text: Any) -> bool:
+    """True when ``text`` holds a format character (Unicode category Cf: zero-width spaces, joiners...)."""
+    return any(unicodedata.category(char) == "Cf" for char in str(text or ""))
+
+
+def matches_sentence(answer: Any, expected: Any) -> bool:
+    """A typed ``answer`` is the sentence ``expected`` (:func:`sentence_key`) - and was really typed.
+
+    The sentences are shown with invisible characters inside their words (a
+    copy-paste carries them along); an answer holding any format character
+    (:func:`has_invisible`) is wrong whatever it says.
+    """
+    if has_invisible(answer):
+        return False
+    key = sentence_key(answer)
+    return bool(key) and key == sentence_key(expected)
 
 
 @contextlib.contextmanager
@@ -204,6 +247,7 @@ async def ask(
     word: str | None = None,
     asked: Any = None,
     turn: int | None = None,
+    loose: bool = False,
     **send_kwargs: Any,
 ) -> RoundResult:
     """Send ``prompt_text`` and wait up to ``timeout`` s for a message from ``players``.
@@ -218,6 +262,8 @@ async def ask(
     is addressed to and the number of the round.  A fight that began a journal
     on this channel passes them and the round is recorded there (with the
     answer that comes after the time is up); they change nothing in the round.
+    ``loose``: ``word`` is a whole sentence - the journal judges the answer by
+    :func:`matches_sentence`, as the fight does (``is_correct(loose=True)``).
 
     Never raises ``asyncio.TimeoutError``; sending the prompt may raise when
     Discord is unreachable for several attempts (callers treat that as a
@@ -227,7 +273,7 @@ async def ask(
     net = getattr(bot, "net", None)
     channel_id = channel.id  # type: ignore[attr-defined]
     entry = fightlog.open_round(channel_id, turn=turn, asked=asked, word=word, prompt=prompt_text,
-                                limit=timeout, players=author_ids)
+                                limit=timeout, players=author_ids, **({"loose": True} if loose else {}))
 
     with round_running(channel):
         return await _ask(bot, channel, prompt_text, author_ids, net, channel_id, timeout, send_kwargs, entry)

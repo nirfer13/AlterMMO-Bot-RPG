@@ -8,7 +8,9 @@ appended to ``logs/feedback/feedback-YYYY-MM.txt`` - one line per message:
 * the answers of a typed fight are not kept: a one-word message written while a
   typed fight is on (:func:`altermmo.core.challenge.fight_on`) is most likely
   the word of a round.  Longer messages written during a fight are kept, with
-  the mark ``[w trakcie walki]`` (a complaint about lag is just that);
+  the mark ``[w trakcie walki]`` (a complaint about lag is just that) - except
+  in a deity's fight (``features/deity.py``): its answers are whole sentences,
+  so nothing written while it is on is kept;
 * nothing here can break message handling: :func:`heard` is synchronous, never
   raises, and does nothing until :func:`configure` named the directory (the
   tests never write a file unless they ask for it).
@@ -70,6 +72,10 @@ def wanted(bot: Any, message: Any) -> bool:
         return False  # (a sticker, a system message)
     if is_command_text(text):
         return False
+    from . import deity  # (lazily: the deity's fight imports half of the game)
+
+    if deity.answering(channel):
+        return False  # the sentences of a deity's rounds are answers, not feedback
     if challenge.fight_on(channel) and len(text.split()) <= 1 and not attachments:
         return False  # most likely the word of a round
     return True

@@ -86,6 +86,8 @@ ASH_COLOUR = 0x8B1A1A
 
 MSG_ARRIVING = dova.MSG_ARRIVING
 MSG_FIGHT = "Walka z bossem już trwa, <@{player_id}> - proch musi poczekać."
+#: A deity on the channel (``dova.DEITY``): the ash does not touch it.
+MSG_DEITY = "Na kanale stoi bóstwo, <@{player_id}> - proch nie ima się istot takich jak ono."
 MSG_NO_ASH = ("Nie masz **Prochu poświęcenia**, <@{player_id}>. Podobno zostaje po kimś, kto przychodzi po "
               "dusze.")
 TITLE = "⚱️ Proch poświęcenia!"
@@ -120,6 +122,8 @@ def _refusal(where: str) -> str | None:
         return MSG_ARRIVING
     if where == dova.FIGHT:
         return MSG_FIGHT
+    if where == dova.DEITY:
+        return MSG_DEITY
     return None
 
 

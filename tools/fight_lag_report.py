@@ -140,6 +140,8 @@ def kind_text(fight: dict[str, Any]) -> str:
         return {4: "boss mityczny"}.get(detail, f"boss (rzadkość {detail})")
     if kind == "tower":
         return f"wieża, piętro {detail}"
+    if kind == "deity":
+        return f"bóstwo ({detail})"
     return {"group": "boss grupowy", "duel": "pojedynek", "hunt": f"polowanie ({detail})",
             "reaper": "Żniwiarz"}.get(kind, str(kind))
 

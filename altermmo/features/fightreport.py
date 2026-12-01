@@ -113,8 +113,11 @@ LABEL_HUNT = "polowanie"
 LABEL_HUNT_PARTY = "polowanie w drużynie"
 LABEL_DUEL = "pojedynek"
 LABEL_REAPER = "walka ze Żniwiarzem"
+LABEL_DEITY = "walka z bóstwem"
 
 MSG_WHY = "**Dlaczego:** {verdict} Słowo „{word}”, limit **{limit}** - {detail}"
+#: ... of a deity's round (:attr:`Round.loose`): a whole sentence, not a word.
+MSG_WHY_SENTENCE = "**Dlaczego:** {verdict} Zdanie „{word}”, limit **{limit}** - {detail}"
 MSG_WHY_UNKNOWN = ("**Dlaczego:** nie mam zapisu tury, która rozstrzygnęła tę walkę, więc nie potrafię "
                    "powiedzieć nic więcej.")
 
@@ -122,6 +125,7 @@ VERDICT_LATE = "{answer} przyszła po czasie."
 VERDICT_NOTHING = "na to pytanie nie dotarła do mnie żadna odpowiedź."
 VERDICT_SILENT = "w czasie tury nie dotarła odpowiedź."
 VERDICT_WRONG = "pomyłka w słowie - czas nie miał tu znaczenia."
+VERDICT_WRONG_SENTENCE = "pomyłka w zdaniu - czas nie miał tu znaczenia."
 VERDICT_STALE = "spóźniona odpowiedź z poprzedniej tury została policzona jako odpowiedź na to pytanie."
 VERDICT_WRONG_PLAYER = "odpisał ktoś inny, niż był pytany."
 
@@ -129,6 +133,7 @@ DETAIL_LATE = ("wiadomość („{text}”) została utworzona na Discordzie **{a
                "**{over} po limicie** (zaliczam odpowiedzi utworzone do {tolerance} po limicie).")
 DETAIL_LATE_OTHER = ("{first} („{text}”) została utworzona na Discordzie **{after}** po moim pytaniu, czyli "
                      "**{over} po limicie**, i nie było to wymagane słowo.")
+DETAIL_LATE_OTHER_SENTENCE = DETAIL_LATE_OTHER.replace("wymagane słowo", "wymagane zdanie")
 DETAIL_NOTHING = ("w czasie tury nie dotarła {none}, a przez następne {watch} po niej nie przyszła {sender} "
                   "żadna odpowiedź (komend i wiadomości o lagu nie liczę).")
 DETAIL_NEXT = "w czasie tury nie dotarła {none}; nasłuchiwałem jeszcze {watch}, do następnego pytania."
@@ -153,6 +158,7 @@ LINE_PET = "tura {number}{who}: atak towarzysza, bez pytania"
 LINE_DISRUPTED = "tura {number}{who}: zakłócona przez połączenie - powtórzona, nie liczy się"
 LINE_CORRECT = "tura {number}{who}: limit {limit} - {time}, dobrze"
 LINE_WRONG = "tura {number}{who}: limit {limit} - {time}, błędne słowo"
+LINE_WRONG_SENTENCE = "tura {number}{who}: limit {limit} - {time}, błędne zdanie"
 LINE_WRONG_PLAYER = "tura {number}{who}: limit {limit} - {time}, odpisał gracz {other}"
 LINE_LATE = "tura {number}{who}: limit {limit} - {time}, po czasie"
 LINE_SILENT = "tura {number}{who}: limit {limit} - brak odpowiedzi"
@@ -298,6 +304,8 @@ def label(fight: Fight) -> str:
         return LABEL_HUNT_PARTY if fight.party else LABEL_HUNT
     if fight.kind == fightlog.KIND_REAPER:
         return LABEL_REAPER
+    if fight.kind == fightlog.KIND_DEITY:
+        return LABEL_DEITY
     return LABEL_BOSS
 
 
@@ -388,7 +396,7 @@ def _detail(entry: Round, viewer_id: int | None) -> tuple[str, str]:
         detail = DETAIL_WRONG.format(elapsed=_s(entry.elapsed), typed=_plain(entry.typed))
         if entry.stale_of is not None:
             return VERDICT_STALE, detail + DETAIL_STALE.format(number=entry.stale_of)
-        return VERDICT_WRONG, detail
+        return (VERDICT_WRONG_SENTENCE if entry.loose else VERDICT_WRONG), detail
     if entry.outcome is Outcome.WRONG_PLAYER:
         return VERDICT_WRONG_PLAYER, DETAIL_WRONG_PLAYER.format(
             asked=_plain(entry.asked_name), elapsed=_s(entry.elapsed), other=_plain(entry.typed_by_name),
@@ -396,10 +404,11 @@ def _detail(entry: Round, viewer_id: int | None) -> tuple[str, str]:
     late = entry.late
     if late is not None:
         numbers = {"text": _plain(late.text), "after": _s(late.after), "over": _s(late.after - entry.limit)}
-        if late.text.strip().lower() == entry.word:
+        if fightlog.answer_matches(entry, late.text):
             return (VERDICT_LATE.format(answer=voice.answer),
                     DETAIL_LATE.format(tolerance=_s(challenge.TOLERANCE), **numbers))
-        return VERDICT_SILENT, DETAIL_LATE_OTHER.format(first=voice.first, **numbers)
+        return VERDICT_SILENT, (DETAIL_LATE_OTHER_SENTENCE if entry.loose else DETAIL_LATE_OTHER).format(
+            first=voice.first, **numbers)
     if entry.late_state is LateState.NOTHING:
         return (VERDICT_NOTHING,
                 DETAIL_NOTHING.format(none=voice.none, sender=voice.sender, watch=f"{entry.watched:.0f} s"))
@@ -431,7 +440,8 @@ def _why(fight: Fight, viewer_id: int | None, subject_id: int | None) -> str:
     if entry is None:
         return MSG_WHY_UNKNOWN
     verdict, detail = _detail(entry, viewer_id)
-    return MSG_WHY.format(verdict=verdict, word=_plain(entry.word), limit=_s(entry.limit), detail=detail)
+    return (MSG_WHY_SENTENCE if entry.loose else MSG_WHY).format(verdict=verdict, word=_plain(entry.word),
+                                                                limit=_s(entry.limit), detail=detail)
 
 
 def _line(fight: Fight, entry: Round) -> str:
@@ -444,7 +454,7 @@ def _line(fight: Fight, entry: Round) -> str:
     if entry.outcome is Outcome.CORRECT:
         line = LINE_CORRECT.format(time=_s(entry.elapsed), **values)
     elif entry.outcome is Outcome.WRONG_WORD:
-        line = LINE_WRONG.format(time=_s(entry.elapsed), **values)
+        line = (LINE_WRONG_SENTENCE if entry.loose else LINE_WRONG).format(time=_s(entry.elapsed), **values)
     elif entry.outcome is Outcome.WRONG_PLAYER:
         line = LINE_WRONG_PLAYER.format(time=_s(entry.elapsed), other=_in_code(entry.typed_by_name), **values)
     elif entry.outcome is Outcome.TIMEOUT:

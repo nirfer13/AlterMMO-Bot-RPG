@@ -51,6 +51,15 @@ class StubBoss:
         await scene.send(f"BOSS rarity {rarity}")
         return (False, "boss", self.variant) if self.variant else (False, "boss")
 
+    async def post_deity(self, scene, deity_id, *, summoner=None):
+        # A deity of a Cząstka Boga (features/deity.py); ``image_errors`` makes it fail like a boss picture.
+        if self.image_errors:
+            self.image_errors -= 1
+            raise ConnectionError("discord down")
+        self.calls.append(("deity", deity_id, summoner))
+        await scene.send(f"DEITY {deity_id}")
+        return (False, None, "")
+
     async def single_init(self, scene, rarity):
         self.calls.append(("single_init", rarity))
         if self.init_gate is not None:
@@ -641,13 +650,14 @@ async def test_a_scheduled_boss_draws_the_loot_of_a_scheduled_boss(game_db, cycl
 
 
 async def test_the_summoning_paths_name_their_origin():
-    """The scroll, the gem and the ritual say how their boss came (BossCycle.summon's ``origin``)."""
+    """The scroll, the gem, the ritual and the Cząstka Boga say how their boss came (BossCycle.summon's ``origin``)."""
     import inspect
 
     from altermmo.cogs import events as events_cog
-    from altermmo.features import missions, skills
+    from altermmo.features import deity, missions, skills
 
-    assert boss_cycle.SUMMON_ORIGINS == ("", "scroll", "gem", "ritual")
+    assert boss_cycle.SUMMON_ORIGINS == ("", "scroll", "gem", "ritual", "deity")
+    assert 'origin="deity", deity=chosen.id' in inspect.getsource(deity._release)
     assert inspect.signature(boss_cycle.BossCycle.summon).parameters["origin"].default == ""
     assert 'summon(scene, SUMMON_RARITY, origin="scroll")' in inspect.getsource(missions._read_scroll)
     assert 'summon(scene, rarity, origin="gem")' in inspect.getsource(skills)
