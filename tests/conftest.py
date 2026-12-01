@@ -166,6 +166,21 @@ def _no_reaper(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_god_fragments(monkeypatch):
+    """No Fragment Boga drops unless a test asks for one (features/godshards.py).
+
+    Its roll (``godshards.roll``, 10 % after a won legendary or mythic boss or
+    Żniwiarz) would hit now and then in the many tests that win such a fight -
+    an extra message and a database write.  Every test starts with a roll that
+    never hits; a test of the fragments replaces it.
+    """
+    from altermmo.features import godshards
+
+    monkeypatch.setattr(godshards, "roll", lambda *args, **kwargs: False)
+    godshards._combining.clear()
+
+
+@pytest.fixture(autouse=True)
 def _no_dust_without_a_database(monkeypatch):
     """A bot without a database (the ``game`` fixture) carries no Nieuchwytny pył into a fight.
 

@@ -37,8 +37,9 @@ PATRON = patrons.PATRON_ROLES[0]
 TYPED_WORDS = {"potwierdzam", "tak"}
 #: Player commands the help leaves out on purpose.
 #: ``galazka``: the Martwa Gałązka is told about only to its holder (owner, 2026-11-29: !przedmioty);
-#: ``wino`` (the 100-letnie wino, 2026-11-29) and ``proch`` (the Proch poświęcenia, 2026-11-30) likewise.
-NOT_IN_HELP = {"ping", "pomoc", "galazka", "wino", "proch"}
+#: ``wino`` (the 100-letnie wino, 2026-11-29), ``proch`` (the Proch poświęcenia, 2026-11-30) and ``zloz`` (the
+#: Fragmenty Boga, 2026-12-01) likewise.
+NOT_IN_HELP = {"ping", "pomoc", "galazka", "wino", "proch", "zloz"}
 
 
 # -- fixtures and helpers ------------------------------------------------------------------

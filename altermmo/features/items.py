@@ -24,7 +24,12 @@ Owner's decisions (2026-11-26, ``items_decisions.md``):
   the Mroczny las event (its rows say ``"sources": ["forest"]``); id 30, the
   100-letnie wino (:data:`PARTY_PRIZES`), only the winner of the party at
   Stasiek's; id 31, the Proch poświęcenia (:data:`REAPER_PRIZES`), only a won
-  fight with the Żniwiarz who sometimes comes after a sacrifice;
+  fight with the Żniwiarz who sometimes comes after a sacrifice; ids 32-34,
+  the three Fragmenty Boga (:data:`GOD_FRAGMENTS`), only a won fight with
+  the mightiest beings - the legendary boss, the mythic boss and the
+  Żniwiarz, each its own fragment (``features/godshards.py``) - and id 35,
+  the Cząstka Boga they make together (``!zloz``), nothing else at all
+  (:data:`GOD_PRIZES`);
 * **where a loot row drops**: two optional keys of a row in
   ``config/lootConfig.json`` / ``config/mobLootConfig.json`` -
   ``"sources": [...]`` (:data:`SOURCES`; a row without it drops everywhere,
@@ -56,7 +61,9 @@ line in ``!przedmioty``, the question before it breaks) - owner, 2026-11-29.
 The 100-letnie wino (``!wino``, ``features/wine.py``) slows its drinker's next
 opponent; the same secrecy.  The Proch poświęcenia (``!proch``,
 ``features/ash.py``) gives the boss on the channel - or the next boss and the
-monsters - five more perks; the same secrecy.
+monsters - five more perks; the same secrecy.  The Fragmenty Boga are joined
+into a Cząstka Boga with ``!zloz`` (``features/godshards.py``) and the Cząstka
+summons a deity (``!czastka``); the same secrecy (owner, 2026-12-01).
 """
 
 from __future__ import annotations
@@ -147,6 +154,10 @@ OBOL = "obol"
 BRANCH = "dead_branch"
 WINE = "old_wine"
 ASH = "sacrifice_ash"
+GOD_WRATH = "god_fragment_wrath"
+GOD_ETERNITY = "god_fragment_eternity"
+GOD_DEATH = "god_fragment_death"
+GOD_PARTICLE = "god_particle"
 #: Dova's prizes (owner, 2026-11-26, ``items_decisions.md`` §12): only a won game of Dova's cups gives
 #: them (``features/dova.py``) - no loot table has a row of them and the merchant never sells them.
 #: Used with ``!kosc`` / ``!karta``.
@@ -160,6 +171,14 @@ PARTY_PRIZES: tuple[str, ...] = (WINE,)
 #: The Reaper's prize (owner, 2026-11-30): only a won fight with the Żniwiarz gives it (``features/reaper.py``) -
 #: no loot row, never sold.  Used with ``!proch`` (``features/ash.py``).
 REAPER_PRIZES: tuple[str, ...] = (ASH,)
+#: The three Fragmenty Boga (owner, 2026-12-01), in the order of their sources: the legendary boss
+#: (Gniew), the mythic boss (Wieczność), the Żniwiarz (Śmierć) - each drops only its own
+#: (``features/godshards.py``); all three together make a Cząstka Boga (``!zloz``).
+GOD_FRAGMENTS: tuple[str, ...] = (GOD_WRATH, GOD_ETERNITY, GOD_DEATH)
+#: The god items: the fragments come only from a won fight with the mightiest beings (an own roll after
+#: the loot, never a loot row - the tower draws from the same tables), the Cząstka only from joining
+#: them.  No loot row, never sold, never from the missions.
+GOD_PRIZES: tuple[str, ...] = (*GOD_FRAGMENTS, GOD_PARTICLE)
 
 #: Every item, in the order ``!przedmioty`` lists them.  Loot ids 21, 23 and 24 are reserved
 #: (:data:`RESERVED_LOOT_IDS`): such a row stays a text-only drop, as an unknown id always was.
@@ -197,6 +216,18 @@ ITEMS: tuple[Item, ...] = (
          "**!proch** - pięć nowych perków dla bossa na kanale, a gdy kanał jest pusty: dla następnego bossa "
          "i potworów",
          "Garść szarego prochu z ołtarza poświęceń. Zimna, choć nic tu się nie paliło."),
+    Item(GOD_WRATH, 32, "Fragment Boga: Gniew", "Fragmenty Boga: Gniew", "🔥",
+         "zbierz wszystkie trzy i złącz je: **!zloz**",
+         "Odłamek wciąż gorący od gniewu, który kiedyś wstrząsał światami."),
+    Item(GOD_ETERNITY, 33, "Fragment Boga: Wieczność", "Fragmenty Boga: Wieczność", "🌌",
+         "zbierz wszystkie trzy i złącz je: **!zloz**",
+         "Zimny jak przestrzeń między gwiazdami. Kto w niego patrzy, gubi rachubę czasu."),
+    Item(GOD_DEATH, 34, "Fragment Boga: Śmierć", "Fragmenty Boga: Śmierć", "🕯️",
+         "zbierz wszystkie trzy i złącz je: **!zloz**",
+         "Płonie bladym płomieniem, który nie daje ciepła - jak świeca przy ostatnim posłaniu."),
+    Item(GOD_PARTICLE, 35, "Cząstka Boga", "Cząstki Boga", "✴️",
+         "**!czastka** - przywołuje jedno z bóstw",
+         "Trzy fragmenty, jedno serce. Bije powoli, jakby na coś czekało."),
 )
 BY_KEY: Mapping[str, Item] = {item.key: item for item in ITEMS}
 BY_LOOT_ID: Mapping[int, Item] = {item.loot_id: item for item in ITEMS}
