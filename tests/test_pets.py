@@ -1638,6 +1638,7 @@ async def test_cog_registers_the_legacy_commands(cog):
         "transformacja": ["transform"], "schowajtowarzysza": ["schowaj", "st"],
         "wyciagnijtowarzysza": ["wt", "wyciagnij", "wyciągnij", "wyciągnijtowarzysza"],
         "stajnia": ["s"], "rankingtowarzyszy": ["rt", "towarzysze"], "nazwij": ["n"],
+        "najrzadszy": ["najrzadszytowarzysz"],                               # (2026-12-01, features/rarest.py)
         "wyczuwanie": ["powiadomienia", "powiadomieniaboss"], "wyjmijjajko": ["wj", "wyjmij"],
         "PetLvlUp": [], "AddScroll": [], "AddShard": [], "GenerateEgg": [],
         "createPetOwnersDatabase": [], "createPetsDatabase": [], "ReassignPet": [], "DajPieczec": [],
