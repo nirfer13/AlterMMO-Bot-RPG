@@ -346,6 +346,20 @@ def _no_pace_database(monkeypatch):
     monkeypatch.setattr(pace, "_load", load)
 
 
+@pytest.fixture(autouse=True)
+def _no_void_dimension(monkeypatch):
+    """No fight happens in the Wymiar Pustki unless a test asks for it (features/voiddim.py).
+
+    Its roll (``voiddim.roll``, 25 % of the fights with a mythic Void at
+    somebody's side) would change the words and limits now and then in the
+    tests that fight with such a pet.  Every test starts with a roll that
+    never hits; a test of the dimension replaces it.
+    """
+    from altermmo.features import voiddim
+
+    monkeypatch.setattr(voiddim, "roll", lambda: False)
+
+
 #: The ``bossVariants.json`` of ``special_bosses``: every boss is special, one variant ("mgla"),
 #: the first picture of every rarity has it, repeats 1..5 for rarity 0..4.
 SPECIAL_BOSSES = {
