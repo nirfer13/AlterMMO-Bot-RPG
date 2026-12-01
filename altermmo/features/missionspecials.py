@@ -413,7 +413,10 @@ def _detects(pet: Any) -> bool:
 # -- the history: the series and the tips seen ---------------------------------------------
 
 #: The paid missions of a player whose outcome names a special kind (parsed in Python: an old row whose
-#: JSON cannot be read must never abort the caller's transaction).
+#: JSON cannot be read must never abort the caller's transaction).  Only the paid ones are needed: no new
+#: board is drawn while a pet of the player is away (``missions._SQL_ROLL``) - the one on its way is
+#: claimed first, so a series' last success or the last tip is always in the history when the next board
+#: is drawn and sent.
 _SQL_HISTORY = """SELECT OUTCOME FROM PET_MISSIONS
                   WHERE PLAYER_ID = $1 AND STATUS = 'paid' AND OUTCOME LIKE '%"special"%'"""
 
@@ -553,8 +556,7 @@ async def at_send(con: Any, bot: "AlterBot", member: Any, player_id: int, missio
             "target": {**_fighter_snapshot(target_pet, target), "id": int(target.id)}}
         _sparring, winner = ambush_fight(outcome)
         won = winner == 0
-        line = (success if won
-                else missions_config.failure_lines[rng.randrange(len(missions_config.failure_lines))])
+        line = success if won else MSG_AMBUSH_LOST_LINE  # (not a shared failure line: "pogoda pokrzyżowała plany")
         outcome.update(result="success" if won else "fail", roll=0 if won else 99, line=line,
                        rewards=[] if won else failure)
         return outcome
@@ -832,6 +834,8 @@ MSG_AMBUSH_BEST = "🐾 Najsilniejszy: **{name}** ({where})"
 MSG_AMBUSH_PICK = "⚔️ **O wyniku zdecyduje walka z towarzyszem innego gracza.**"
 MSG_AMBUSH_PROGRESS = "⚔️ wynik rozstrzygnie walka"
 MSG_OPTION_FIGHT = "Walka zdecyduje · {where}"
+#: The line of a lost Zasadzka (the shared failure lines of the missions tell of weather and lost tracks).
+MSG_AMBUSH_LOST_LINE = "Tym razem silniejszy okazał się cudzy towarzysz."
 #: The stats of the fight on the pick (the training's, in its order).
 FIGHT_STATS: tuple[tuple[str, str], ...] = (("CRIT_PERC", "💥"), ("REPLACE_PERC", "🔄"), ("DEF_PERC", "🛡️"),
                                             ("LOWHP_PERC", "⚔️"), ("SLOW_PERC", "🐢"))
@@ -922,13 +926,22 @@ def _scout_line(row: Any) -> dict[str, Any] | None:
 
 
 def replayable(row: Any) -> bool:
-    """Whether ``row`` is a paid Zasadzka (its fight can be replayed)."""
+    """Whether ``row`` is a paid Zasadzka whose fight can be replayed.
+
+    The replay plays the fight again from its seed (:func:`ambush_fight`); a
+    later change of the training's fight would play another one - when its
+    winner is not the one that was paid, there is no replay rather than a
+    replay that contradicts the result.
+    """
     try:
         if row["status"] != "paid":
             return False
         outcome = json.loads(row["outcome"])
-        return isinstance(outcome, dict) and outcome.get("special") == AMBUSH and "seed" in outcome
-    except (TypeError, ValueError, KeyError):
+        if not isinstance(outcome, dict) or outcome.get("special") != AMBUSH or "seed" not in outcome:
+            return False
+        _sparring, winner = ambush_fight(outcome)
+        return (winner == 0) == _won(outcome)
+    except (TypeError, ValueError, KeyError, AttributeError, ArithmeticError):
         return False
 
 
@@ -977,6 +990,11 @@ async def replay(scene: "Scene", outcome: Mapping[str, Any]) -> bool:
         shown = False
         for index, count in enumerate(counts):
             await timing.pause(gap)
+            if challenge.fight_on(scene.channel):
+                # (A replay holds no busy flag: a boss may come while it runs.  Its edits would then be
+                # the stutter the owner does not want - the replay stops; it can be watched again.)
+                log.info("Special missions: a replay stopped for a fight on the channel.")
+                return True
             last = index == len(counts) - 1
             done = await training._edit(message, training.fight_embed(pair, sparring, count,
                                                                       winner=winner if last else None))
@@ -1012,6 +1030,9 @@ async def replay_clicked(interaction: Any, mission_id: int, *, gated: bool = Fal
         return False
     if int(getattr(interaction.channel, "id", 0) or 0) in _replaying:
         await ui.reply(interaction, MSG_REPLAY_RUNNING)
+        return False
+    if challenge.fight_on(interaction.channel):  # (a fight began after the gate: the busy notice, swallowed)
+        await ui.reply(interaction, ui.MSG_BUSY)
         return False
     return await replay(ui.scene_of(interaction), outcome)
 

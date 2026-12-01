@@ -655,3 +655,108 @@ async def test_the_claim_locks_the_attacked_player_too(game_db, special):
 def test_the_mission_name_of_a_special_key():
     assert missions.mission_name("zasadzka") == "Zasadzka"
     assert missions.mission_name("nie-ma") == "nie-ma"
+
+
+# ============================================ the review (2026-12-01) ===================================
+
+def _sentences(text):
+    """How many sentences a tip has ("ok.", "np.", "m.in." and "1. poziom" end none)."""
+    import re
+
+    text = re.sub(r"\b(?:np|ok|m\.in|tj|itd|itp)\.", "X", text)
+    return len([part for part in re.split(r"(?<=[^\d][.!?…])\s+", text.strip()) if part])
+
+
+def test_the_shipped_tips_are_many_short_and_keep_the_owner_s_secrets():
+    """The researcher's pool: >= 100 different tips of 1-3 short sentences.  Never told: that a mythic or a
+    shiny pet levels up less often (owner: secret, not even in the patch notes), the bond's numbers, the names
+    of the God fragments (they were renamed: a tip says "fragment Boga").  The numbers of the Martwe wody,
+    taken out of the pet window (section 15.8), are there."""
+    import re
+
+    found = specials.load_tips()
+    assert len(found) >= 100 and len({tip.id for tip in found}) == len(found)
+    assert len({tip.text for tip in found}) == len(found)
+    for tip in found:
+        assert len(tip.text) <= 300, tip.id
+        assert 1 <= _sentences(tip.text) <= 3, tip.id
+        lowered = tip.text.lower()
+        about_class = re.search(r"mityczn|shiny|ultra", lowered)
+        about_level = re.search(r"awans|poziom|level", lowered)
+        rarer = re.search(r"rzadziej|wolniej|mniejsz|trudniej|-\s?\d+\s?%|o \d+\s?% mniej", lowered)
+        assert not (about_class and about_level and rarer), tip.id
+        assert "fragment boga:" not in lowered and "gniew" not in lowered and "wieczno" not in lowered, tip.id
+        assert not ("więź" in lowered and re.search(r"\d+\s?%", lowered)), tip.id
+    dead_waters = next(tip for tip in found if "Martwe wody" in tip.text)
+    assert "30%" in dead_waters.text and "5 punktów" in dead_waters.text
+
+
+async def _special_row(game, member, kind, *, status, days, result="success", **extra):
+    """A special mission of ``kind`` in the history (``status`` "away" or "paid"), ``days`` periods ago."""
+    db = game.bot.db
+    outcome = {"special": kind, "result": result, "roll": 1, "line": "Linia.", "rewards": [], **extra}
+    return await db.fetchval(
+        """INSERT INTO PET_MISSIONS (PLAYER_ID, PERIOD_START, OFFERS, STATUS, CHOSEN, PET_ID, PET_PLACE,
+               PET_SNAPSHOT, CHANCE, ROLL, OUTCOME, SENT_AT, ENDS_AT)
+           VALUES ($1, $2, $3, $6, 0, 5, 0, $4, 60, 1, $5, now() - interval '7 hours',
+                   now() + interval '1 hour') RETURNING MISSION_ID""",
+        member.id, missions.current_period() - timedelta(days=days),
+        json.dumps([specials.special_offer(missions.load_config(), specials.load_config().missions[kind])]),
+        json.dumps({"name": "Burek", "type": "Cat"}), json.dumps(outcome), status, idempotent=False)
+
+
+async def test_no_board_is_drawn_while_the_series_last_success_is_on_its_way(game_db, special):
+    """The history counts only the paid missions: that is enough because no new board is drawn while a pet
+    of the player is away (missions._SQL_ROLL) - the 5th success is paid before a 6th could be offered."""
+    special("stable")
+    db = game_db.bot.db
+    ala = await player_with(game_db, stable_places=4)
+    for number in range(1, 5):
+        await _stable_success(game_db, ala, number)
+    await _special_row(game_db, ala, "stable", status="away", days=1)            # the 5th, on its way
+    assert await specials.stable_progress(db, ala.id) == 4
+    assert await missions.roll_board(game_db.bot, ala.id) is None
+
+
+async def test_a_replay_stops_when_a_fight_begins_on_the_channel(game_db, monkeypatch):
+    """Review: a replay holds no busy flag; a boss fight that begins while it runs gets no edit of it."""
+    from altermmo.core import challenge
+
+    outcome = {"seed": 3, "attacker": {"pet": "A", "owner": "Ala", "stats": {"CRIT_PERC": 10.0}},
+               "target": {"pet": "B", "owner": "Bob", "stats": {"DEF_PERC": 10.0}}}
+    calls = []
+    monkeypatch.setattr(challenge, "fight_on", lambda channel: bool(calls.append(1)) or len(calls) > 1)
+    edits = []
+    real_edit = training._edit
+
+    async def counted(message, embed):
+        edits.append(embed)
+        return await real_edit(message, embed)
+
+    monkeypatch.setattr(training, "_edit", counted)
+    assert await specials.replay(game_db.bot.boss_scene(), outcome) is True
+    posted = [message for message in game_db.channel.messages if message.embeds]
+    assert len(posted) == 1 and not edits                                        # the first frame, then nothing
+    assert not specials._replaying
+
+
+async def test_a_lost_zasadzka_has_its_own_line(game_db, special):
+    special("ambush")
+    ala, _bob = await two_players(game_db, bob_stats=STRONG)
+    _row, sent = await send_special(game_db, ala, "ambush")
+    outcome = json.loads(sent.row["outcome"])
+    assert outcome["result"] == "fail" and outcome["line"] == specials.MSG_AMBUSH_LOST_LINE
+
+
+def test_a_fight_that_would_replay_with_another_winner_is_not_replayable():
+    """Review: the replay plays the fight again from its seed - if the training's fight changed since, a
+    replay that contradicts the paid result is no replay at all."""
+    outcome = {**_outcome(1, {"CRIT_PERC": 100.0, "SLOW_PERC": 100.0, "DEF_PERC": 95.0}, {}),
+               "special": "ambush"}
+    _sparring, winner = specials.ambush_fight(outcome)
+    assert winner == 0
+    row = {"status": "paid", "outcome": json.dumps({**outcome, "result": "success"})}
+    assert specials.replayable(row) is True
+    assert specials.replayable({**row, "outcome": json.dumps({**outcome, "result": "fail"})}) is False
+    assert specials.replayable({**row, "status": "away"}) is False
+    assert specials.replayable({**row, "outcome": "{not json"}) is False

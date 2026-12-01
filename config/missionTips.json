@@ -1,7 +1,598 @@
 [
-  {"id": "mission-max-chance", "text": "Szansa powodzenia zlecenia nigdy nie przekracza 98% - nawet gdy towarzysz ma dużo Zaradności w zleceniach."},
-  {"id": "mission-great-success", "text": "Wielki sukces na zleceniu podwaja zwoje odrodzenia i fragmenty zwoju, które przynosi towarzysz. Trafia się, gdy rzut wypadnie poniżej jednej dziesiątej szansy powodzenia."},
-  {"id": "mission-summon-scroll", "text": "Ze zleceń Zwój przywołania przynoszą tylko epickie zlecenia trwające 18 albo 24 godziny - z 24-godzinnego dwa razy częściej."},
-  {"id": "mission-epic-pity", "text": "Jeśli przez cztery tablice zleceń z rzędu nie trafiło się żadne epickie zlecenie, na następnej trzecie miejsce na pewno zajmie epickie."},
-  {"id": "training-slow-power", "text": "W treningu towarzyszy Spowolnienie przeciwnika działa jak siła ciosu: każdy jego procent to procent mocniejszego uderzenia."}
+  {
+    "id": "xp-walka-nic-nie-daje",
+    "text": "„Doświadczenie w walce”, które zawsze wypada z unikalnego potwora, nic nie daje – to tylko wpis w łupie. Nie zmienia ani Twojego towarzysza, ani niczego innego w grze."
+  },
+  {
+    "id": "xp-discord-tylko-poziom",
+    "text": "Doświadczenie z bossów, kopalni i historii to doświadczenie na Discordzie: podnosi tylko Twój poziom na serwerze. Na towarzysza, łup ani szanse w grze nie ma żadnego wpływu."
+  },
+  {
+    "id": "figa-z-makiem",
+    "text": "„Figa z makiem”, która w 15% walk wypada ze zwykłego bossa, to dokładnie to, co mówi nazwa – nic."
+  },
+  {
+    "id": "inicjacja-bossa",
+    "text": "„Szansa na inicjację bossa”, którą widać u niektórych starszych towarzyszy, w niczym nie pomaga – żadna walka jej nie używa. Nowe punkty talentu nigdy w nią nie trafiają."
+  },
+  {
+    "id": "klejnot-spowolnienie-ozdoba",
+    "text": "„Dodatkowe spowolnienie” wypisane na klejnocie umiejętności to tylko ozdoba – nie działa w żadnej walce."
+  },
+  {
+    "id": "boss-rzadkosc-od-czasu",
+    "text": "Im dłużej boss się odradza, tym jest rzadszy. Licząc od końca godziny ciszy po poprzedniej walce: do 4 h przychodzi zwykły, 4–8 h rzadki, 8–11 h epicki, a później legendarny."
+  },
+  {
+    "id": "boss-rozklad-rzadkosci",
+    "text": "Czas do bossa losowany jest równo od 30 minut do 12 godzin, więc sam harmonogram daje ok. 30% bossów zwykłych, 35% rzadkich, 26% epickich i 9% legendarnych. Kapliczka, Kość Dovy i pora dnia mogą to zmienić."
+  },
+  {
+    "id": "boss-cisza-i-wiatr",
+    "text": "Po każdej walce z bossem trwa godzina ciszy i dopiero potem rusza odliczanie do następnego. Wiatr zaczyna wiać 4–7 minut przed tym, jak boss się pojawi."
+  },
+  {
+    "id": "legendarny-godziny",
+    "text": "Legendarny boss z harmonogramu potrzebuje drużyny, więc przychodzi tylko w weekend albo między 16:00 a 22:59. W inne godziny w dzień powszedni zamiast niego zjawia się boss mityczny, z którym walczysz sam."
+  },
+  {
+    "id": "boss-zycie",
+    "text": "Ile słów trzeba wpisać, żeby zabić bossa? Zwykły: 4–6, rzadki: 6–9, epicki: 9–12, legendarny i mityczny: 15–20. Kapliczka i Zmniejszenie życia przeciwnika zmieniają te liczby."
+  },
+  {
+    "id": "boss-czas-na-slowo",
+    "text": "Na pierwsze słowo walki z bossem zawsze masz 7 sekund. Potem: zwykły 5 s, rzadki 4 s, epicki 3 s, legendarny 4 s, a mityczny tylko 1,5 s na słowo."
+  },
+  {
+    "id": "mityczny-wlasne-slowa",
+    "text": "Mityczny boss ma własne, dłuższe słowa, np. ZMYKAJ, KULANIE czy ZAKLĘCIE. Zmienione komendy z kapliczki go nie dotyczą."
+  },
+  {
+    "id": "polskie-znaki-w-walce",
+    "text": "W zwykłych walkach słowo musi się zgadzać co do litery, razem z polskimi znakami – ZAKLĘCIE bez „ę” to pomyłka. Wielkość liter nie ma znaczenia."
+  },
+  {
+    "id": "legendarny-kazde-slowo",
+    "text": "W walce z legendarnym bossem każde słowo trafia do losowego członka drużyny i tylko on może je wpisać. Zmniejszenie życia przeciwnika sumuje się za to z towarzyszy wszystkich czterech graczy."
+  },
+  {
+    "id": "legendarny-lup-dla-kazdego",
+    "text": "Po pokonaniu legendarnego bossa każdy z czterech członków drużyny losuje własny łup i ma własną szansę na fragment Boga."
+  },
+  {
+    "id": "gracz-jako-boss",
+    "text": "Czasem bossem jest wspierający gracz zamiast potwora. Jeśli pokona łowcę, który go zaatakował, dostaje doświadczenie na Discordzie: od 500 za zwykłego do 2500 za mitycznego bossa."
+  },
+  {
+    "id": "polegly-lowca-do-kiedy",
+    "text": "Rola poległego łowcy trwa do końca następnego spotkania z bossem – wtedy wszyscy polegli wracają do gry. Wcześniej może Cię uratować tylko czyjś Zwój wskrzeszenia."
+  },
+  {
+    "id": "specjalny-boss-szansa",
+    "text": "Co piąty boss-potwór (20%) pojawia się w ozdobnej ramce jako wariant specjalny. Walczy się z nim tak samo, ale jajko wspierającego, które z niego wypadnie, ma większą szansę na ozdoby."
+  },
+  {
+    "id": "specjalny-boss-powtorki",
+    "text": "Jajko ze specjalnego bossa powtarza losowanie ozdób, gdy wyszedł sam bazowy wygląd: zwykły boss daje 1 powtórkę, rzadki 2, epicki 3, legendarny 4, mityczny 5. Dotyczy to tylko jajek wspierających."
+  },
+  {
+    "id": "wyczuwanie-bossa",
+    "text": "Towarzysz z Wyczuwaniem bossa pisze do Ciebie prywatnie, jaki boss nadciąga, w chwili, gdy zaczyna wiać wiatr – masz wtedy 4–7 minut, żeby zdążyć. Towarzysz na zleceniu niczego nie wyczuwa."
+  },
+  {
+    "id": "punkty-rankingu",
+    "text": "Punkty rankingu: zwykły boss 1, rzadki 3, epicki 6, legendarny 4 (dla każdego z drużyny), mityczny 12. Potwory z polowań dają 1, 3 albo 6 punktów, zależnie od rzadkości."
+  },
+  {
+    "id": "koniec-sezonu",
+    "text": "Sezon rankingu kończy się w poniedziałek o 15:00. Zwycięzca dostaje rolę Rzeźnika Potworów (!flex, !kolor, !ikona), a w tej samej chwili resetują się Wieża Śmierci i tygodniowe klejnoty."
+  },
+  {
+    "id": "stat-zastapienie-ataku",
+    "text": "Szansa na zastąpienie ataku to szansa, że towarzysz sam wpisze słowo za Ciebie – runda liczy się jako trafiona, a Ty nic nie musisz robić."
+  },
+  {
+    "id": "stat-krytyk",
+    "text": "Szansa na krytyczne uderzenie: poprawnie wpisane słowo liczy się podwójnie, więc boss pada szybciej. W pojedynku krytyk podwaja obrażenia."
+  },
+  {
+    "id": "stat-blok",
+    "text": "Szansa na zablokowanie ataku to szansa, że towarzysz wybaczy Ci pomyłkę albo spóźnienie i walka potoczy się dalej. W pojedynku dodatkowo zmniejsza o tyle procent obrażenia, które dostajesz."
+  },
+  {
+    "id": "stat-zmniejszenie-zycia",
+    "text": "Zmniejszenie życia przeciwnika obcina o podany procent liczbę słów potrzebnych do zabicia bossa, potwora albo piętra wieży – ale zawsze zostaje co najmniej jedno. W pojedynku zmniejsza życie rywala."
+  },
+  {
+    "id": "stat-spowolnienie",
+    "text": "Spowolnienie przeciwnika wydłuża czas na każde słowo o podany procent. W walce z bossem, na polowaniu i w wieży nie dotyczy tylko pierwszego słowa, które ma stały czas. Od 80% spowolnienia kolejne talenty już w nie nie trafiają."
+  },
+  {
+    "id": "stat-rzadszy-drop",
+    "text": "Rzadszy drop podnosi szansę na każdy przedmiot w łupie o podany procent tej szansy – przy +20% klucz z 2% wypada z 2,4%. Nie działa tylko na Pióro Żar-ptaka i Przysmak."
+  },
+  {
+    "id": "drop-ponad-100",
+    "text": "Gdy premia do dropu podbije szansę na przedmiot powyżej 100%, dostajesz go na pewno i masz jeszcze szansę na drugi, oznaczony „(Bonus)”. Drugie jajko w ten sposób nigdy nie wypada."
+  },
+  {
+    "id": "wyczuwanie-tylko-raz",
+    "text": "Wyczuwanie bossa towarzysz może zdobyć tylko raz – kolejne punkty talentu trafiają już w inne statystyki."
+  },
+  {
+    "id": "zaradnosc-w-zleceniach",
+    "text": "Zaradność w zleceniach dodaje się wprost do szansy powodzenia zlecenia (najwyżej do 98%), a w walce nic nie robi. Od 30% talenty przestają w nią trafiać."
+  },
+  {
+    "id": "talent-przy-awansie",
+    "text": "Każdy awans towarzysza daje mu 1–2 punkty talentu (mityczny zawsze 2), a każdy punkt trafia w losową statystykę. Najwyższy poziom to 3."
+  },
+  {
+    "id": "talent-ile-daje-punkt",
+    "text": "Ile daje jeden punkt talentu? Zwykły towarzysz: 3–5%, Shiny: 5–8%, Ultra Shiny: 6–11%, mityczny: 8–12%. Spowolnienie rośnie szybciej: 5–8%, 8–12%, 9–15% i 11–16%."
+  },
+  {
+    "id": "talent-nazwy",
+    "text": "Nazwa talentu to liczba jego punktów: 0 Miernota, 1 Nowicjusz, 2 Uczeń, 3 Przeciętny, 4 Ekspert, 5 Mistrz, 6 Oświecony, 7 Transcendentny, 8 Pozaziemski, 9 Boski."
+  },
+  {
+    "id": "kamien-olsnienia-dzialanie",
+    "text": "Kamień olśnienia działa tylko na towarzysza na 3. poziomie z talentem co najwyżej Oświecony i dodaje mu od 1 do 3 punktów talentu."
+  },
+  {
+    "id": "pioro-dzialanie",
+    "text": "Pióro Żar-ptaka to jedyna droga ponad Oświeconego: towarzysz na 3. poziomie z talentem Transcendentny albo Pozaziemski zyskuje za pióro i 2 Kamienie olśnienia jeden punkt talentu. Boski to już szczyt."
+  },
+  {
+    "id": "odrodzenie-a-aura",
+    "text": "Odrodzenie, oświecenie, Pióro Żar-ptaka ani transformacja nigdy nie ruszają aury towarzysza."
+  },
+  {
+    "id": "nazwij-a-shiny",
+    "text": "Nadając towarzyszowi imię (!nazwij, raz na 23 godziny), masz ok. 16% szansy, że stanie się Shiny – a Shiny zyskuje więcej z każdego kolejnego punktu talentu."
+  },
+  {
+    "id": "jajko-klasy",
+    "text": "Każde jajko ma ok. 8% szansy na Shiny, ok. 1,8% na Ultra Shiny i ok. 0,3% na mitycznego towarzysza."
+  },
+  {
+    "id": "jajko-gatunki",
+    "text": "Ze zwykłych jajek wykluwa się 7 gatunków: Niedźwiedź, Dzik, Kot, Królik, Owca, Pies i Orzeł. Wspierający mają szansę na 10 kolejnych, m.in. Smoka, Feniksa, Jednorożca i Zjawę."
+  },
+  {
+    "id": "jajko-przepada",
+    "text": "Jajko z łupu trafia do Ciebie tylko wtedy, gdy nie masz towarzysza przy sobie albo masz wolne miejsce w sakwie na jajko. W przeciwnym razie przepada – schowaj towarzysza do stajni, jeśli polujesz na jajka."
+  },
+  {
+    "id": "jajko-i-awans",
+    "text": "Jajko wykluwa się przy pierwszym awansie. Gdy łup da Ci nowe jajko u boku, awans z tego samego łupu przepada – świeże jajko nie wykluje się od razu. Jajko, które trafiło do sakwy, awansu nie blokuje."
+  },
+  {
+    "id": "ozdoby-pieczec",
+    "text": "Każde nowe jajko wspierającego losuje pieczęć: 30% Tropiciela, 14,4% Łowcy i 0,6% Arcyłowcy. W pozostałych 55% przypadków pieczęci nie ma."
+  },
+  {
+    "id": "ozdoby-folia",
+    "text": "Folia jajka wspierającego: 3% szansy na częściowe Holo i 0,3% na pełne Holo – niezależnie od pieczęci i klasy jajka."
+  },
+  {
+    "id": "ozdoby-ramka",
+    "text": "Ramkę losuje tylko jajko wspierającego, które jest Shiny, Ultra Shiny albo mityczne. Rzadsza ramka trafia się w 48% takich jajek (mitycznych – w 30%), a wersje animowane mają od 0,3% do 1,65%."
+  },
+  {
+    "id": "ozdoby-bez-statystyk",
+    "text": "Pieczęcie, folie i ramki nie dają żadnych statystyk – to czysta kolekcja. Widać je tylko wtedy, gdy właściciel jest wspierającym."
+  },
+  {
+    "id": "lustro-dzialanie",
+    "text": "Lustro wizualiów (tylko dla wspierających) zmienia towarzysza w losowy gatunek. Klasa, ramka, pieczęć i folia zostają, a mitycznego towarzysza nie da się przemienić."
+  },
+  {
+    "id": "mityczne-jajko-gatunek",
+    "text": "Z mitycznego jajka zawsze wykluwa się Istota pustki. Pani martwych wód nie wypada z żadnego jajka – przychodzi tylko od bóstwa."
+  },
+  {
+    "id": "aura-szansa",
+    "text": "Co setne wyklucie (1%) daje towarzysza z aurą. Aura Mrozu trafia się w 35% takich przypadków, Furii w 30%, Szczęścia w 25%, a Opieki w 10%."
+  },
+  {
+    "id": "aura-wartosci",
+    "text": "Aury na start i ich maksimum: Mróz +3% spowolnienia (do 7%), Furia +2% do krytyka (do 4%), Szczęście +3% do dropu (do 7%), Opieka +1% do blokowania (do 3%)."
+  },
+  {
+    "id": "aura-wzrost",
+    "text": "Przy każdym kolejnym awansie towarzysza aura ma 50% szansy, żeby urosnąć o jeden stopień – aż do swojego maksimum."
+  },
+  {
+    "id": "aura-zawsze-dziala",
+    "text": "Aura działa zawsze: także gdy towarzysz siedzi w stajni albo jest na zleceniu. Aury wszystkich Twoich wyklutych towarzyszy sumują się bez limitu."
+  },
+  {
+    "id": "aura-wyjatki",
+    "text": "Aury nie działają w treningu towarzyszy, w zleceniach ani w wyczuwaniu bossa. Ranny towarzysz nie daje aury, dopóki nie wyzdrowieje."
+  },
+  {
+    "id": "wiez-jak-rosnie",
+    "text": "Więź z towarzyszem rośnie z każdym dniem, w którym walczycie razem do końca – wygrana czy przegrana. Liczy się najwyżej jeden dzień na dobę gry, od 02:30 do 02:30."
+  },
+  {
+    "id": "wiez-efekt",
+    "text": "Silna więź wzmacnia własne statystyki towarzysza, który walczy u Twojego boku. Aur pozostałych towarzyszy nie wzmacnia."
+  },
+  {
+    "id": "przysmak",
+    "text": "Przysmak towarzysz zjada od razu, a Wasza więź się zacieśnia. Wypada tylko wtedy, gdy masz przy sobie wyklutego towarzysza, który nie jest na zleceniu."
+  },
+  {
+    "id": "wymiar-pustki",
+    "text": "Istota pustki u Twojego boku sprawia, że 25% walk toczy się w Wymiarze Pustki: wszystkie słowa zmieniają się w słowa z pustki, ale na każde masz o 35% więcej czasu – także na pierwsze."
+  },
+  {
+    "id": "wymiar-pustki-losowanie",
+    "text": "Wymiar Pustki losowany jest raz na walkę, bez względu na to, ilu graczy ma przy sobie Istotę pustki. Każde piętro wieży to osobne losowanie, a u Kronikarza Wymiar Pustki się nie otwiera."
+  },
+  {
+    "id": "martwe-wody",
+    "text": "Martwe wody Pani martwych wód: pierwsze słowo każdej walki dostaje +30% czasu, a każde kolejne o 5 punktów mniej (30, 25, 20, 15, 10, 5). Od siódmego słowa premia znika."
+  },
+  {
+    "id": "moce-mitycznych-warunek",
+    "text": "Moce mitycznych towarzyszy działają tylko wtedy, gdy wykluty mityczny towarzysz jest przy Tobie – nie ze stajni i nie wtedy, gdy jest na zleceniu."
+  },
+  {
+    "id": "fragmenty-boga-zrodla",
+    "text": "Fragmenty Boga mają trzy źródła: legendarny boss, mityczny boss i Żniwiarz. Każda wygrana z nimi daje 10% szansy na fragment, a każde źródło ma swój własny rodzaj."
+  },
+  {
+    "id": "fragmenty-boga-gdzie-nie",
+    "text": "Fragmenty Boga nie wypadają z Wieży Śmierci, pojedynków, zleceń ani od Kronikarza – nawet jeśli piętro wieży losuje łup z tabeli mitycznego bossa."
+  },
+  {
+    "id": "kronikarz-zdania",
+    "text": "Kronikarz Wszechświata każe przepisać 6 zdań – Zmniejszenie życia przeciwnika obniża tę liczbę, ale zawsze zostają co najmniej 3. Na zdanie masz 4 sekundy plus 0,3 sekundy na każdy znak."
+  },
+  {
+    "id": "kronikarz-co-pomaga",
+    "text": "U Kronikarza działa to samo co w walce z bossem: towarzysz może wyrecytować zdanie za Ciebie, krytyk przeskakuje zdanie, a blok, Nieuchwytny pył i 100-letnie wino też pomagają."
+  },
+  {
+    "id": "kronikarz-nagroda",
+    "text": "Pokonany Kronikarz daje łup z tabeli mitycznego bossa, 12 punktów rankingu i 25% szansy, że wybierze Cię Pani martwych wód."
+  },
+  {
+    "id": "kronikarz-porazka",
+    "text": "Przegrana z Kronikarzem kończy się rolą poległego łowcy, a zużyta Cząstka Boga już nie wraca."
+  },
+  {
+    "id": "zwoj-przywolania-zrodla",
+    "text": "Zwój przywołania wypada z bossów, które przychodzą same (epicki 1%, legendarny 2%, mityczny 5%), z unikalnych potworów (1%) i z epickich zleceń na 18 i 24 godziny. Kupiec sprzedaje go za 100 zwojów."
+  },
+  {
+    "id": "przywolany-boss-bez-zwoju",
+    "text": "Przywołany boss – ze zwoju, rytuału, klejnotu, gałązki czy Cząstki Boga – nigdy nie upuszcza Zwoju przywołania."
+  },
+  {
+    "id": "klucz-do-wiezy",
+    "text": "Klucz do wieży otwiera Wieżę Śmierci jeszcze raz w tym samym tygodniu (!klucz). Wypada z bossów od rzadkiego wzwyż (1–5%), z pojedynków, z rzadkich (0,3%) i unikalnych (2%) potworów, a u kupca kosztuje 25 zwojów."
+  },
+  {
+    "id": "pioro-zrodla",
+    "text": "Pióro Żar-ptaka to jeden z najrzadszych przedmiotów: z bossów wypada z szansą od 0,03% (zwykły) do 0,12% (mityczny), z potworów od 0,02% do 0,15%. Premia do dropu go nie zwiększa, a w wieży nie wypada wcale."
+  },
+  {
+    "id": "przyneta-dzialanie",
+    "text": "Przynęta (!przyneta) to polowanie z groźniejszym potworem: wylosowana rzadkość rośnie o stopień. Jeśli i tak trafi się unikalny potwór, przynęta zostaje w sakwie."
+  },
+  {
+    "id": "przyneta-zrodla",
+    "text": "Przynęta wypada z bossów i potworów (2–6%), ze zleceń (od 6%) i z Ech rozmów, a u kupca kosztuje 5 zwojów."
+  },
+  {
+    "id": "zwoj-wskrzeszenia-zrodla",
+    "text": "Zwój wskrzeszenia (!wskrzes @gracz) zdejmuje rolę poległego łowcy z innego gracza – siebie nie wskrzesisz. Wypada z bossów (0,5–2%), z potworów (0,2–3%), ze zleceń i z Ech rozmów, a u kupca kosztuje 12 zwojów."
+  },
+  {
+    "id": "lina-sztygara",
+    "text": "Lina sztygara pozwala raz na wyprawę zejść w kopalni niżej na linie. Jeśli zejście się nie uda, zabierasz łup komory, w której stałeś, zamiast stracić wszystko. Lina zużywa się zawsze."
+  },
+  {
+    "id": "lina-zrodla",
+    "text": "Lina sztygara wypada z bossów (1–5%), z potworów (1–6%), ze zleceń i z Ech rozmów, a u kupca kosztuje 10 zwojów."
+  },
+  {
+    "id": "pyl-dzialanie",
+    "text": "Nieuchwytny pył cofa jedną Twoją pomyłkę albo spóźnienie w walce – runda się nie liczy i walka trwa dalej. Działa sam, nie trzeba go używać."
+  },
+  {
+    "id": "pyl-gdzie-dziala",
+    "text": "Nieuchwytny pył działa w walce z bossem (także legendarnym i mitycznym), na polowaniu, w wieży, u Kronikarza i u Żniwiarza. Nie działa w pojedynkach, turnieju ani treningu."
+  },
+  {
+    "id": "pyl-raz-na-walke",
+    "text": "Pył działa najwyżej raz na walkę – pięć pyłów w sakwie to nie pięć żyć. W wieży jeden pył chroni całą wyprawę, a znika dopiero po rozstrzygnięciu walki."
+  },
+  {
+    "id": "pyl-ostatnia-deska",
+    "text": "Nieuchwytny pył to ostatnia deska ratunku: najpierw ratuje Cię blok towarzysza (a w drużynie na legendarnego bossa – jej zapasowa pomyłka), dopiero potem rozwiewa się pył."
+  },
+  {
+    "id": "pyl-zrodla",
+    "text": "Nieuchwytny pył jest rzadki: z bossów 0,05–0,5%, z potworów 0,02–0,3%, ze zleceń 0,2–1,6% (dłuższe zlecenia dają więcej). Kupiec sprzedaje go czasem za 80 zwojów."
+  },
+  {
+    "id": "obol-dzialanie",
+    "text": "Obol ostatniego kursu raz odwraca od Ciebie śmierć: gdy miałbyś dostać rolę poległego łowcy (przegrana z banem, przegrany pojedynek, zabójca), obol znika, a Ty grasz dalej."
+  },
+  {
+    "id": "obol-zrodlo",
+    "text": "Obol ostatniego kursu daje tylko najrzadsze zakończenie historii „Przeprawa za jedno imię”."
+  },
+  {
+    "id": "galazka-zrodlo",
+    "text": "Martwą Gałązkę zdobywa się tylko w Mrocznym lesie: rzadki potwór upuszcza ją z szansą 8%, a unikalny 15%."
+  },
+  {
+    "id": "galazka-co-przyzywa",
+    "text": "Złamana Martwa Gałązka (!galazka) w 85% przypadków przyzywa potwora (55% zwykły, 33% rzadki, 12% unikalny) na polowanie poza dzienną próbą, a w 15% bossa dla wszystkich – od zwykłego (40%) po mitycznego (4%)."
+  },
+  {
+    "id": "wino-dzialanie",
+    "text": "100-letnie wino (!wino) spowalnia Twojego następnego przeciwnika: na słowa masz o 25% więcej czasu, tak jak przy Spowolnieniu przeciwnika. Działa na polowaniu, u bossa, u Kronikarza i w wieży, ale nie przeciw innym graczom."
+  },
+  {
+    "id": "wino-zrodlo",
+    "text": "100-letnie wino daje tylko Stasiek: zwycięzca imprezy ma 20% szansy na butelkę."
+  },
+  {
+    "id": "proch-dzialanie",
+    "text": "Proch poświęcenia (!proch) narzuca 5 nowych, różnych perków kapliczki bossowi, którego nikt jeszcze nie zaatakował – a gdy na kanale nie ma bossa, następnemu bossowi i potworom do tego czasu."
+  },
+  {
+    "id": "proch-zrodlo",
+    "text": "Proch poświęcenia upuszcza tylko pokonany Żniwiarz – zawsze."
+  },
+  {
+    "id": "kosc-dovy",
+    "text": "Kość Dovy losuje nową rzadkość następnemu bossowi albo temu, którego jeszcze nikt nie zaatakował. Losuje tak samo jak harmonogram, a kapliczka i pora dnia wciąż mogą ją zmienić."
+  },
+  {
+    "id": "karta-dovy",
+    "text": "Karta Dovy wyrzuca wszystkie perki bossa i losuje tyle samo nowych (co najmniej jeden) – przydaje się, gdy na bossie wiszą klątwy."
+  },
+  {
+    "id": "dova-wygrana",
+    "text": "Wygrana w kubkach Dovy daje 5 zwojów, łup unikalnego potwora z premią 20–55% i dwa osobne rzuty: 30% na Kość Dovy i 30% na Kartę Dovy."
+  },
+  {
+    "id": "kamien-zrodla",
+    "text": "Kamień olśnienia wypada z bossów od rzadkiego wzwyż (1–3%), z unikalnych potworów (15%) i ze zleceń, a z mitycznego bossa – zawsze."
+  },
+  {
+    "id": "lustro-zrodla",
+    "text": "Lustro wizualiów ma te same szanse co Kamień olśnienia: 1–3% z bossów od rzadkiego wzwyż, 15% z unikalnych potworów i pewne z mitycznego bossa."
+  },
+  {
+    "id": "kradziez-doswiadczenia",
+    "text": "Prawo kradzieży 10 000 doświadczenia (2,5% z rzadkiego bossa) zabiera ofierze tyle, ile ma – najwyżej tę kwotę. Nikt na kanale nie zobaczy, kogo okradłeś."
+  },
+  {
+    "id": "lup-jajko",
+    "text": "Każdy boss i każdy unikalny potwór ma w łupie jajko na 100% – o ile masz na nie miejsce. Rzadki potwór daje jajko w 50%, a zwykły w 15%."
+  },
+  {
+    "id": "lup-awans",
+    "text": "Szansa na awans towarzysza w łupie: zwykły boss 8%, rzadki 10%, epicki i legendarny 15%, mityczny 100%. Potwory: zwykły 2%, rzadki 5%, unikalny 25%."
+  },
+  {
+    "id": "lup-mityczny-boss",
+    "text": "Mityczny boss ma najhojniejszy łup: 10 000 doświadczenia, jajko, awans, Kamień olśnienia i Lustro wizualiów na pewno, do tego 20% na klejnot umiejętności i 5% na Zwój przywołania."
+  },
+  {
+    "id": "lup-zwoje-z-potworow",
+    "text": "Zwoje odrodzenia to głównie polowania: unikalny potwór daje zwój zawsze, rzadki w 25%, zwykły w 1%. Zwykłe i rzadkie potwory zawsze dają też Fragment zwoju."
+  },
+  {
+    "id": "wieza-lup",
+    "text": "Łup z piętra Wieży Śmierci losowany jest z tabel bossów: piętra 1–2 jak zwykły boss, 3–4 jak rzadki, 5–7 jak epicki, a 8–10 jak mityczny – tylko bez Klucza do wieży, Pióra i Zwoju przywołania."
+  },
+  {
+    "id": "wieza-zasady",
+    "text": "Piętro N Wieży Śmierci wymaga 2×N słów, a na każde słowo poza pierwszym (15 s) masz 8/N sekundy – na 10. piętrze 0,8 s. Kapliczka nie ma na wieżę wpływu."
+  },
+  {
+    "id": "polowanie-rzadkosc",
+    "text": "Dzienne polowanie losuje potwora: ok. 69% zwykły, 29% rzadki i 2% unikalny. Próba odnawia się codziennie o 02:30 (i w poniedziałek o 15:00)."
+  },
+  {
+    "id": "polowanie-zycie-i-czas",
+    "text": "Potwory mają mniej życia niż bossy: zwykły 3–5 słów, rzadki 6–9, unikalny 9–12. Pierwsze słowo ma 15 s, kolejne 5, 4 albo 3 s – zależnie od rzadkości."
+  },
+  {
+    "id": "polowanie-druzyna",
+    "text": "Na polowanie mogą iść trzy osoby, a dołączający nie zużywają swojej dziennej próby. Każdy dodatkowy łowca daje wszystkim +10% do dropu."
+  },
+  {
+    "id": "gracz-jako-potwor",
+    "text": "Gracz, którego kapliczka wybrała na bossa, jest też każdym potworem na polowaniach. Gdy łowcy przegrają, dostaje 1, 2 albo 3 zwoje odrodzenia, zależnie od rzadkości potwora – chyba że sam polował."
+  },
+  {
+    "id": "mroczny-las",
+    "text": "Mroczny las to darmowe polowanie dla pierwszego chętnego: ok. 96% szans na rzadkiego potwora i 4% na unikalnego."
+  },
+  {
+    "id": "kopalnia-szanse-calosci",
+    "text": "Do Skarbca Ostatniej Lampy dociera średnio tylko 1,5% wypraw, które schodzą z wejścia aż do końca. Do Szybu wiszących klatek – 15%."
+  },
+  {
+    "id": "kopalnia-skarbiec",
+    "text": "Skarbiec Ostatniej Lampy daje 16 zwojów odrodzenia, 5 jajek, 1000 doświadczenia i awans dla towarzysza przy Tobie."
+  },
+  {
+    "id": "kapliczka-zwykle-perki",
+    "text": "Zwykłe perki kapliczki: -5–15% albo +5–15% życia, +5–25% dropu, -5–25% albo +5–25% czasu, boss rzadszy o poziom, +1–5 punktów, gracz bossem, ban dla przegranego, zmienione komendy i odpoczynek dla łowców."
+  },
+  {
+    "id": "kapliczka-rzadkie-perki",
+    "text": "Trzy rzadkie perki kapliczki, każdy trzy razy rzadszy od zwykłego: pewne jajko albo awans dla zwycięzcy, utrata 1–20 zwojów odrodzenia dla przegranego i ranny towarzysz przegranego na 24 godziny."
+  },
+  {
+    "id": "kapliczka-kilka-perkow",
+    "text": "Modlitwa albo poświęcenie towarzysza ma 5% szansy na 2 perki naraz i 1% na 3 – zawsze różne i nigdy przeciwne."
+  },
+  {
+    "id": "poswiecenie-daje-perk",
+    "text": "Każde poświęcenie towarzysza (!porzucam) losuje perk kapliczki dla następnego bossa – także jeśli nie jesteś wspierającym."
+  },
+  {
+    "id": "ranny-towarzysz",
+    "text": "Ranny towarzysz przez 24 godziny nie daje w walce statystyk, aury ani mocy i nie pójdzie na zlecenie ani na trening. W tym czasie możesz wyjąć ze stajni innego."
+  },
+  {
+    "id": "perki-a-potwory",
+    "text": "Większość perków kapliczki działa też na potwory z polowań, aż skończy się spotkanie z następnym bossem – wtedy wszystko się zeruje. Na wieżę i pojedynki perki nie działają."
+  },
+  {
+    "id": "wydarzenia-wieczorne",
+    "text": "Impreza u Staśka, arena i trening towarzyszy pojawiają się tylko wieczorem (18:00–22:59) i w weekendy. W dzień wszystkie pozostałe wydarzenia mają równe szanse."
+  },
+  {
+    "id": "wydarzenia-wieczorem-czesciej",
+    "text": "Wieczorem i w weekendy arena, trening towarzyszy i napad na wioskę losują się dwa razy częściej niż pozostałe wydarzenia."
+  },
+  {
+    "id": "tempo-wydarzen",
+    "text": "Wydarzenia przychodzą średnio co ok. 35 minut, a częściej, gdy gra więcej osób: przy 3 aktywnych graczach w ciągu 3 dni co 30 min, przy 6 co 25, przy 10 co 20. Gdy w ostatniej godzinie grały co najmniej 2 osoby, przerwa jest jeszcze o 20% krótsza."
+  },
+  {
+    "id": "tempo-wydarzen-granice",
+    "text": "Przerwa między wydarzeniami nigdy nie jest krótsza niż 15 minut, a gdy przez 3 godziny nikt nie gra, wraca zwykłe tempo. Aktywny gracz to ten, kto użył komendy gry albo przycisku na kanale bossa."
+  },
+  {
+    "id": "kupiec-wizyta",
+    "text": "Wędrowny kupiec przychodzi najwyżej raz dziennie i czeka 10 minut. Zwykle ma jeden towar, w 15% wizyt dwa, a w 5% – trzy."
+  },
+  {
+    "id": "kupiec-ceny",
+    "text": "Ceny u kupca: Losowe jajko ok. 18–33 zwojów, Zestaw do wypoczynku 10, Powiększenie stajni 100 (do 10 miejsc), Sakwa na jajko ok. 175–325, Zwój przywołania 100, Losowy klejnot 1000."
+  },
+  {
+    "id": "kupiec-pioro",
+    "text": "Pióro Żar-ptaka za 250 zwojów to najrzadszy towar kupca – trafia się rzadziej niż raz na tysiąc wizyt."
+  },
+  {
+    "id": "skrzynia",
+    "text": "Skrzynię otwiera pierwszy chętny: zwykle daje łup rzadkiego potwora, a w ok. 11% przypadków unikalnego – z premią do dropu 0–25%."
+  },
+  {
+    "id": "napad-na-wioske",
+    "text": "Napad na wioskę: z jednym obrońcą szansa na obronę to 21%, każdy kolejny dodaje ok. 10 punktów, a od 9 obrońców wygrana jest pewna. Każdy obrońca daje wszystkim +10% do dropu."
+  },
+  {
+    "id": "impreza-u-staska",
+    "text": "Na imprezie u Staśka jest 8 toastów i wygrywa ten, kto wzniesie najwięcej. Zwycięzca dostaje łup unikalnego potwora z premią 0–50%."
+  },
+  {
+    "id": "gra-w-pamiec",
+    "text": "Wygrana gra w pamięć daje łup rzadkiego potwora, a w połowie przypadków – unikalnego."
+  },
+  {
+    "id": "rytual",
+    "text": "Im więcej osób w kręgu rytuału, tym potężniejszy boss – przy 12 graczach przeciętnie przychodzi mityczny. Rytuał nigdy nie sprowadza legendarnego: zamiast niego zjawia się mityczny."
+  },
+  {
+    "id": "arena",
+    "text": "Na arenie przegrany dostaje rolę poległego łowcy i traci 6 punktów rankingu, a zwycięzca zdobywa 6 punktów i łup epickiego bossa. Jeśli nikt nie przyjmie wyzwania, wygrywasz walkowerem."
+  },
+  {
+    "id": "pojedynek-obrazenia",
+    "text": "W pojedynku obrażenia zależą od szybkości: im szybciej wpiszesz słowo, tym mocniej uderzysz. Każdy zaczyna z 3000 życia, a po 40 turach bez zwycięzcy jest remis."
+  },
+  {
+    "id": "turniej-pvp",
+    "text": "Turniej PvP startuje w każdą sobotę o 19:00, zapisy trwają 3 minuty. Przegrani nie giną, a każdy wygrany pojedynek daje łup."
+  },
+  {
+    "id": "trening-statystyki",
+    "text": "W treningu towarzyszy liczą się tylko statystyki samego towarzysza – bez aur i bez więzi. Rzadszy drop nic tu nie daje, a Spowolnienie przeciwnika wzmacnia ciosy."
+  },
+  {
+    "id": "zabojca",
+    "text": "Zabójca (!zabojca) kosztuje 30 zwojów i można go wynająć raz na 23 godziny. Celem jest losowy gracz z pierwszej setki rankingu, ale w 20% przypadków zabójca zdradza i zabija Ciebie."
+  },
+  {
+    "id": "echa-rozmow-start",
+    "text": "Echa rozmów mogą się zacząć, gdy na kanale gry w ciągu 30 minut padnie ponad 30 wiadomości od co najmniej 4 graczy. Wtedy co 5 minut jest 30% szansy na start – najwyżej raz dziennie."
+  },
+  {
+    "id": "echa-rozmow-co-sie-liczy",
+    "text": "Do Ech rozmów liczą się tylko zwykłe wiadomości graczy – nie komendy i nie to, co piszecie w trakcie walki."
+  },
+  {
+    "id": "echa-rozmow-nagrody",
+    "text": "W Echach rozmów pojawia się 5 emotek plus jedna za każdego gracza ponad czterech (najwyżej 8). Najczęściej kryją Zwój odrodzenia albo 3 Fragmenty zwojów, a Nieuchwytny pył tylko w 2%."
+  },
+  {
+    "id": "zlecenia-szansa-talent",
+    "text": "Szansa powodzenia zlecenia rośnie o 2 punkty procentowe za każdy punkt talentu towarzysza (liczy się najwyżej 9), a resztę daje dopasowanie jego statystyk do potrzeb zlecenia."
+  },
+  {
+    "id": "zlecenia-progi-statystyk",
+    "text": "Statystyka w pełni pasuje do zlecenia od: 8% (zwykłe), 15% (rzadkie), 24% (epickie), a spowolnienie od 12%, 22% i 36%. Wyczuwanie bossa liczy się jako wszystko albo nic."
+  },
+  {
+    "id": "zlecenia-limity-szansy",
+    "text": "Bez Zaradności szansa zlecenia zwykłego wynosi od 15% do 95%, rzadkiego od 8% do 90%, a epickiego od 3% do 80%. Zaradność może ją podnieść do 98% – pewności nie ma nigdy."
+  },
+  {
+    "id": "zlecenia-wielki-sukces",
+    "text": "Wielki sukces to jedna dziesiąta szansy powodzenia – przy 60% szansy trafia się w 6% zleceń – i podwaja zwoje oraz fragmenty."
+  },
+  {
+    "id": "zlecenia-gwiazdka",
+    "text": "Nagroda z gwiazdką w zleceniu ma podwójną szansę albo podwójną liczbę. Dłuższe warianty tego samego zlecenia mnożą nagrody nawet ×1,6."
+  },
+  {
+    "id": "zlecenia-jajka",
+    "text": "Rzadkie jajko ze zlecenia jest co najmniej Shiny, a Nadzwyczajne – co najmniej Ultra Shiny. Szansa na mitycznego jest taka sama jak zawsze."
+  },
+  {
+    "id": "zlecenia-nowa-tablica",
+    "text": "„Nowe zlecenia” kosztują 5 zwojów i można je wziąć raz na okres. Po 4 tablicach z rzędu bez epickiego zlecenia trzecie jest na pewno epickie."
+  },
+  {
+    "id": "zniwiarz-szansa",
+    "text": "Żniwiarz może przyjść po każdym poświęceniu: 1% za zwykłego towarzysza, 2% za Shiny, 4% za Ultra Shiny i 10% za mitycznego. Poświęcone jajko liczy się według swojej klasy."
+  },
+  {
+    "id": "zniwiarz-walka",
+    "text": "Walka ze Żniwiarzem to 5 rund klikania wskazanej czaszki lub kości: 15, 20 i trzy razy po 25 przycisków, na 7, 6, 6, 5 i 5 sekund. Od trzeciej rundy wśród przycisków są podobne czaszki – czytaj uważnie!"
+  },
+  {
+    "id": "zniwiarz-nagroda",
+    "text": "Pokonany Żniwiarz zostawia Proch poświęcenia, łup unikalnego potwora z premią 20–55% i 10% szansy na fragment Boga."
+  },
+  {
+    "id": "album-punkty-kart",
+    "text": "Każda karta w albumie jest warta 10 punktów plus premię za ozdoby, np. Shiny +36, Ultra Shiny +58, mityczny +84, pełne Holo +100, pieczęć Arcyłowcy +90."
+  },
+  {
+    "id": "album-mnoznik-etapu",
+    "text": "Wartość karty w albumie mnoży się przez etap towarzysza: jajko ×1, 1. poziom ×1,5, 2. ×2, 3. ×3. Z kilku kart tego samego gatunku na tym samym etapie liczy się tylko najcenniejsza."
+  },
+  {
+    "id": "album-ranking",
+    "text": "Pierwsze miejsce w rankingu kolekcji daje rangę Kolekcjonera Pupili i dodatkową szansę w giveawayach. Liczą się tylko kolekcje osób, które są teraz wspierającymi."
+  },
+  {
+    "id": "klejnoty-rodzaje",
+    "text": "Z łupu wypadają trzy klejnoty: Regeneracji (odpoczynek dla chętnych łowców, raz dziennie), Wyjątkowości (towarzysz wskazanego gracza staje się Shiny) i Przywołania (boss dla wszystkich) – te dwa ostatnie raz w tygodniu."
+  },
+  {
+    "id": "klejnot-przywolania-boss",
+    "text": "Klejnot Przywołania sprowadza bossa epickiego w 1/3 przypadków, a mitycznego w 2/3."
+  },
+  {
+    "id": "klejnoty-zrodla",
+    "text": "Klejnot umiejętności wypada z mitycznego bossa (20%) i z pięter 8–10 Wieży Śmierci, a kupiec sprzedaje losowy za 1000 zwojów. Każdego rodzaju możesz mieć tylko jeden."
+  }
 ]
