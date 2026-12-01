@@ -181,6 +181,21 @@ def _no_god_fragments(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_deity_pet(monkeypatch):
+    """No Pani martwych wód comes after a won deity fight unless a test asks for her (features/deity.py).
+
+    Her roll (``deity.roll_pet``, 25 %) would make every test that beats a
+    deity a matter of luck - an extra egg, extra messages.  Every test starts
+    with a roll that never hits (and with no deity fight remembered on a
+    channel); a test of the gift replaces it.
+    """
+    from altermmo.features import deity
+
+    monkeypatch.setattr(deity, "roll_pet", lambda *args, **kwargs: False)
+    deity.reset()
+
+
+@pytest.fixture(autouse=True)
 def _no_dust_without_a_database(monkeypatch):
     """A bot without a database (the ``game`` fixture) carries no Nieuchwytny pył into a fight.
 

@@ -55,6 +55,14 @@ unclaimed for a technical reason (a restart that could not bring it back,
 ``runtime.json`` too old to trust).  Every summoned boss is announced on the
 general chat like the scheduled one, in the words of how it came.
 
+A deity (owner, 2026-12-01: the Cząstka Boga, ``features/deity.py``) comes
+like a scroll boss - origin ``"deity"``, ``BossInfo.deity`` names it - and
+lives by the scroll boss's rules: half an hour, then it leaves with words of
+its own and the Cząstka is lost; back after a restart as that deity; its
+Cząstka given back only when it vanished unclaimed for a technical reason.
+Its fight is the deity's own (:meth:`BossCycle._fight`), Dova's prizes and
+the Proch poświęcenia leave it alone (``dova.window``).
+
 Dova's prizes (``features/dova.py``, owner 2026-11-26) change the boss that is
 coming (SCHEDULED / WAITING) or the one standing on the channel unclaimed
 (VISIBLE): the Kość Dovy its rarity, the Karta Dovy its modifiers.  A boss on
@@ -134,6 +142,17 @@ LOG_SCROLL_REFUNDED = ("Zwój przywołania gracza <@{player_id}> wrócił do nie
                        "zanim ktoś go zaatakował ({why}).")
 LOG_SCROLL_NOT_REFUNDED = ("Zwój przywołania gracza <@{player_id}> NIE wrócił, choć jego boss zniknął, zanim ktoś "
                            "go zaatakował ({why}): `{error}` - oddaj go: `!DajZwojPrzywolania`")
+#: A deity (the Cząstka Boga's, ``features/deity.py``) nobody faced within its stay: it leaves like a scroll
+#: boss, with words of its own, and the Cząstka is lost (the scroll boss's rule).  ``{name}``: the deity.
+MSG_DEITY_LEFT = ("Nikt nie odważył się stanąć przed bóstwem... **{name}** odwraca wzrok od tego świata i znika "
+                  "w mroku między gwiazdami. Cząstka Boga zgasła na zawsze <:RIP:912797982917816341>")
+#: The Cząstka Boga of a deity that vanished unclaimed for a technical reason goes back (as the scroll).
+MSG_PARTICLE_REFUNDED = ("✴️ Bóstwo przywołane Twoją Cząstką Boga zniknęło z przyczyn technicznych, zanim ktokolwiek "
+                         "stanął do walki, <@{player_id}> - Cząstka Boga wraca do Twojej sakwy.")
+LOG_PARTICLE_REFUNDED = ("Cząstka Boga gracza <@{player_id}> wróciła do niego: jego bóstwo zniknęło, zanim ktoś je "
+                         "zaatakował ({why}).")
+LOG_PARTICLE_NOT_REFUNDED = ("Cząstka Boga gracza <@{player_id}> NIE wróciła, choć jego bóstwo zniknęło, zanim ktoś je "
+                             "zaatakował ({why}): `{error}` - oddaj ją: `!DajPrzedmiot @gracz god_particle 1`")
 #: Why a scroll went back (the owner's log).
 WHY_RESET = "!ResetBoss"
 WHY_STOPPED = "!stopSpawnBoss"
@@ -164,7 +183,10 @@ _KEY_SUMMONED_INFO = "summoned_boss_info"
 KEY_REFUND_DUE = "summoned_scroll_refund_due"
 #: How a summoned boss may have come (``BossInfo.origin``): '' = not said (the default of
 #: :meth:`BossCycle.summon`), the Zwój przywołania, the summoning gem, the ritual.
-SUMMON_ORIGINS: tuple[str, ...] = ("", "scroll", "gem", "ritual")
+SUMMON_ORIGINS: tuple[str, ...] = ("", "scroll", "gem", "ritual", "deity")
+#: The origins that stay a fixed half hour (``timings.scroll_boss_stay``), leave with their item lost and
+#: give it back when they vanish unclaimed for a technical reason: the scroll boss and the deity.
+_ITEM_ORIGINS: tuple[str, ...] = ("scroll", "deity")
 #: An open passive event a boss summoned with its own picture would close (owner, 2026-11-26: it waits
 #: instead, :meth:`BossCycle.open_event_in_the_way`): the merchant's cart, the mine, a chest or a shrine.
 OPEN_MERCHANT, OPEN_MINE, OPEN_EVENT = "merchant", "mine", "event"
@@ -196,9 +218,14 @@ def somebody_was_first(rarity: int) -> str:
 
 
 def is_spawn_notice(content: Any, boss_channel_id: int) -> bool:
-    """True for the text of a "a monster appeared" notice - in this bot's and in the old bot's wording."""
+    """True for the text of a "a monster appeared" notice - in this bot's and in the old bot's wording.
+
+    A deity's notice (:data:`NOTICE_DEITY`) says "pojawiło się bóstwo" instead.
+    """
     text = str(content or "")
-    return f"<#{int(boss_channel_id)}>" in text and "pojawił się" in text and "potwór" in text
+    if f"<#{int(boss_channel_id)}>" not in text:
+        return False
+    return ("pojawił się" in text and "potwór" in text) or "pojawiło się bóstwo" in text
 
 
 #: Symbol and name of a boss rarity (the usual loot colours; the first three are the
@@ -235,7 +262,8 @@ def spawn_notice(boss_channel_id: int, rarity: int | None = None) -> str:
 
 
 #: The general-chat notice of a summoned boss, by how it came (owner, 2026-11-26).  Each keeps the words
-#: :func:`is_spawn_notice` looks for ("pojawił się", "potwór"): it is removed like the scheduled boss's.
+#: :func:`is_spawn_notice` looks for ("pojawił się", "potwór" - a deity's: "pojawiło się bóstwo"): it is
+#: removed like the scheduled boss's.
 #: The rarity is filled in (:func:`summon_notice`): a scroll boss comes mythic, but the Kość Dovy can
 #: change any boss on the channel - its notice is then written anew with the new rarity.
 NOTICE_SCROLL = ("📯 **{name}** odczytał Zwój przywołania! Na kanale <#{channel}> właśnie pojawił się potwór: "
@@ -250,17 +278,27 @@ NOTICE_SCROLL_FIRST = "Zaatakować go może każdy - kto pierwszy, ten lepszy, a
 NOTICE_SCROLL_PARTY = "Sam nikt mu nie podoła - zbierzcie drużynę, bo bestia nie będzie czekać wiecznie!"
 #: Who read the scroll, when the notice cannot find his name (he left the server meanwhile).
 NOTICE_SOMEBODY = "Ktoś"
+#: The notice of a deity (a Cząstka Boga's, ``features/deity.py``): ``{name}`` who used it, ``{deity}`` the deity.
+NOTICE_DEITY = ("✴️ **{name}** uwolnił moc Cząstki Boga! Na kanale <#{channel}> właśnie pojawiło się bóstwo: "
+                "🌌 **{deity}**. Zmierzyć się z nim może każdy - kto pierwszy, ten lepszy, ale bóstwo nie będzie "
+                "czekać wiecznie!")
 
 
-def summon_notice(boss_channel_id: int, rarity: int, origin: str, name: str = "") -> str:
+def summon_notice(boss_channel_id: int, rarity: int, origin: str, name: str = "", *, deity: str = "") -> str:
     """The general-chat notice of a boss of ``rarity`` summoned by ``origin`` (``name``: who read the scroll).
 
     The name is escaped here (a ``*`` in a nickname must not break the bold);
     the notice is posted without any mention.  A summon that names no origin
     (or a rarity nobody knows) gets the scheduled boss's notice
     (:func:`spawn_notice`).  A legendary boss asks for a party, as the
-    scheduled boss's notice does.
+    scheduled boss's notice does.  A deity (origin ``"deity"``, ``deity``: its
+    id) has a notice of its own (:data:`NOTICE_DEITY`), ``name`` who called it.
     """
+    shown = discord.utils.escape_markdown(str(name).strip()) or NOTICE_SOMEBODY
+    if origin == "deity":
+        from . import deity as deities  # (lazily: the deity's fight imports the boss modules)
+
+        return NOTICE_DEITY.format(name=shown, channel=int(boss_channel_id), deity=deities.name_of(deity))
     text = {"scroll": NOTICE_SCROLL, "gem": NOTICE_GEM, "ritual": NOTICE_RITUAL}.get(origin)
     if text is None or int(rarity) not in RARITY_NAMES:
         return spawn_notice(boss_channel_id, rarity)
@@ -270,7 +308,6 @@ def summon_notice(boss_channel_id: int, rarity: int, origin: str, name: str = ""
         ending = NOTICE_SCROLL_PARTY if party else NOTICE_SCROLL_FIRST
     else:
         ending = NOTICE_PARTY if party else NOTICE_FIRST
-    shown = discord.utils.escape_markdown(str(name).strip()) or NOTICE_SOMEBODY
     return text.format(name=shown, channel=int(boss_channel_id), emoji=RARITY_EMOJI[rarity],
                        rarity=RARITY_NAMES[rarity], ending=ending)
 
@@ -281,15 +318,19 @@ def scroll_refund_owed(info: Any) -> dict[str, Any] | None:
     Only a boss of a Zwój przywołania whose summoner is known and that nobody
     has claimed (owner, 2026-11-26: a claimed or fought boss never gives its
     scroll back; one that simply left after half an hour neither - that path
-    never asks).  ``info`` is the note of :data:`_KEY_SUMMONED_INFO`.
+    never asks).  ``info`` is the note of :data:`_KEY_SUMMONED_INFO`.  A deity
+    (origin ``"deity"``) gives its Cząstka Boga back by the same rule:
+    ``{"by": id, "origin": "deity"}``.
     """
-    if not isinstance(info, dict) or info.get("origin") != "scroll" or info.get("claimed"):
+    if not isinstance(info, dict) or info.get("origin") not in _ITEM_ORIGINS or info.get("claimed"):
         return None
     try:
         player_id = int(info.get("by") or 0)
     except (TypeError, ValueError):
         return None
-    return {"by": player_id} if player_id > 0 else None
+    if player_id <= 0:
+        return None
+    return {"by": player_id, "origin": "deity"} if info.get("origin") == "deity" else {"by": player_id}
 
 
 def _moment(text: Any) -> datetime | None:
@@ -561,24 +602,32 @@ class BossCycle:
             return False
         bot = self.bot
         player_id = int(owed["by"])
+        particle = owed.get("origin") == "deity"  # (a deity's Cząstka Boga, not a scroll)
         try:
-            from . import pets
+            if particle:
+                await items.grant(bot, player_id, items.GOD_PARTICLE)
+            else:
+                from . import pets
 
-            await pets.give_summon_scrolls(bot, player_id, 1)
+                await pets.give_summon_scrolls(bot, player_id, 1)
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - the owner gives it back by hand
-            log.exception("The summoning scroll of %s could not be given back (%s).", player_id, why)
-            await bot.log_to_owner(LOG_SCROLL_NOT_REFUNDED.format(player_id=player_id, why=why,
-                                                                  error=type(exc).__name__), ping=True)
+            log.exception("The %s of %s could not be given back (%s).", "Cząstka Boga" if particle
+                          else "summoning scroll", player_id, why)
+            await bot.log_to_owner((LOG_PARTICLE_NOT_REFUNDED if particle else LOG_SCROLL_NOT_REFUNDED).format(
+                player_id=player_id, why=why, error=type(exc).__name__), ping=True)
             return False
-        log.info("The summoning scroll of %s went back: its boss vanished unclaimed (%s).", player_id, why)
-        await bot.log_to_owner(LOG_SCROLL_REFUNDED.format(player_id=player_id, why=why))
+        log.info("The %s of %s went back: its boss vanished unclaimed (%s).", "Cząstka Boga" if particle
+                 else "summoning scroll", player_id, why)
+        await bot.log_to_owner((LOG_PARTICLE_REFUNDED if particle else LOG_SCROLL_REFUNDED).format(
+            player_id=player_id, why=why))
         try:
             from . import dungeon
 
             if dungeon.channel_quiet(bot, after_restart=True):
-                await io.send(bot.boss_channel, MSG_SCROLL_REFUNDED.format(player_id=player_id),
+                await io.send(bot.boss_channel, (MSG_PARTICLE_REFUNDED if particle else MSG_SCROLL_REFUNDED).format(
+                    player_id=player_id),
                               allowed_mentions=discord.AllowedMentions(
                                   everyone=False, roles=False, users=[discord.Object(id=player_id)]))
         except asyncio.CancelledError:
@@ -601,7 +650,8 @@ class BossCycle:
         except OSError:
             log.exception("Could not read the summoning scroll owed back after the start.")
             return
-        owed = scroll_refund_owed({"origin": "scroll", "by": due.get("by")} if isinstance(due, dict) else None)
+        owed = scroll_refund_owed({"origin": "deity" if due.get("origin") == "deity" else "scroll",
+                                   "by": due.get("by")} if isinstance(due, dict) else None)
         await self._refund_scroll(owed, str(due.get("why") or WHY_STALE) if isinstance(due, dict) else WHY_STALE)
 
     def _forget_schedule(self) -> None:
@@ -616,17 +666,20 @@ class BossCycle:
         self._remember_summoned(None)
 
     def _remember_summoned(self, rarity: int | None, *, origin: str = "", at: datetime | None = None,
-                           by: int | None = None, claimed: bool = False) -> None:
+                           by: int | None = None, claimed: bool = False, deity: str = "") -> None:
         """Note (or forget, ``None``) the summoned boss standing on the channel.  Never raises.
 
         The rarity goes under :data:`_KEY_SUMMONED` (an int, as always), its
         origin, the moment its stay began, its summoner and whether it was
         claimed under :data:`_KEY_SUMMONED_INFO` - both are cleared together,
-        so every path that forgets the boss forgets both.
+        so every path that forgets the boss forgets both.  A deity's id goes
+        there too (``"deity"``; only for a deity).
         """
         info = None if rarity is None else {"origin": origin if origin in SUMMON_ORIGINS else "",
                                             "at": (at or clock.utcnow()).isoformat(),
                                             "by": int(by) if by else None, "claimed": bool(claimed)}
+        if info is not None and deity:
+            info["deity"] = str(deity)
         try:
             if self.bot.store.runtime_get(_KEY_SUMMONED) != rarity:
                 self.bot.store.runtime_set(_KEY_SUMMONED, rarity)
@@ -1086,13 +1139,14 @@ class BossCycle:
         """
         try:
             name = ""
-            if origin == "scroll":
+            if origin in _ITEM_ORIGINS:  # (the scroll's reader, the one who used the Cząstka Boga)
                 member = scene.author
                 if member is None and summoner:
                     member = await self.bot.member(summoner)
                 name = (getattr(member, "display_name", None) or str(member)) if member is not None else ""
             self._spawn_notice_name = name  # (a boss changed by the Kość Dovy gets its notice anew with him)
-            await self._announce_spawn(summon_notice(self.bot.ids.boss_channel, rarity, origin, name))
+            await self._announce_spawn(summon_notice(self.bot.ids.boss_channel, rarity, origin, name,
+                                                     deity=getattr(self.bot.state.boss, "deity", "")))
             if self.bot.state.boss_phase < BossPhase.VISIBLE:
                 await self.remove_spawn_notice()
         except asyncio.CancelledError:
@@ -1113,7 +1167,7 @@ class BossCycle:
         """
         if self._resume_phase is None:
             return None
-        if getattr(self.bot.state.boss, "origin", "") == "scroll":
+        if getattr(self.bot.state.boss, "origin", "") in _ITEM_ORIGINS:  # (a scroll boss, a deity: the same)
             if self._summoned_at is None:
                 self._summoned_at = clock.utcnow()
             return self._summoned_at + timedelta(seconds=self.bot.timings.scroll_boss_stay)
@@ -1159,7 +1213,12 @@ class BossCycle:
         without a fight would block the channel for two hours.
         """
         bot = self.bot
-        scroll = getattr(bot.state.boss, "origin", "") == "scroll"
+        scroll = getattr(bot.state.boss, "origin", "") in _ITEM_ORIGINS  # (a deity leaves as a scroll boss)
+        left = MSG_SCROLL_BOSS_LEFT if scroll else MSG_SUMMONED_LEFT
+        if getattr(bot.state.boss, "deity", ""):
+            from . import deity as deities
+
+            left = MSG_DEITY_LEFT.format(name=deities.name_of(bot.state.boss.deity))
         log.info("Nobody attacked the summoned boss (rarity %s, %s); it leaves.", bot.state.boss.rarity,
                  "its half hour is over" if scroll else "the scheduled boss is due")
         self._encounters += 1  # the boss is gone: a late "still here" notice is out of date
@@ -1168,7 +1227,7 @@ class BossCycle:
             await self.retire_attack_buttons()  # in case clearing the channel fails
             await self.remove_spawn_notice()
             await io.clear_channel(bot.boss_channel)
-            await io.send_patient(bot.boss_channel, MSG_SCROLL_BOSS_LEFT if scroll else MSG_SUMMONED_LEFT)
+            await io.send_patient(bot.boss_channel, left)
         except asyncio.CancelledError:
             cancelled = True
             raise
@@ -1272,7 +1331,7 @@ class BossCycle:
 
     async def summon(self, scene: Scene, rarity: int, *, show_image: bool = True,
                      is_player_boss: bool = False, player_boss: Any = None, variant: str = "",
-                     origin: str = "", restored: dict[str, Any] | None = None) -> bool:
+                     origin: str = "", restored: dict[str, Any] | None = None, deity: str = "") -> bool:
         """Put an extra boss on the channel right now (skill gem / ritual / Zwój przywołania).
 
         The regular schedule is only paused: when the summoned boss is dealt
@@ -1307,14 +1366,28 @@ class BossCycle:
 
         Once the boss is there its notice goes to the general chat
         (:meth:`_announce_summoned`).
+
+        ``origin="deity"`` (the Cząstka Boga, ``features/deity.py``): the deity
+        ``deity`` (its id; after a restart the note's) comes instead of a boss -
+        shown by ``boss.post_deity``, kept by the scroll boss's rules.  An id
+        no deity of ``config/deities.json`` has is refused (False).
         """
         bot = self.bot
         state = bot.state
         origin = origin if origin in SUMMON_ORIGINS else ""
         if not self.can_summon():
             return False
-        if origin == "scroll" and not self.enabled:
+        if origin in _ITEM_ORIGINS and not self.enabled:
             return False
+        if origin == "deity":
+            from . import deity as deities
+
+            deity = str(deity or (restored or {}).get("deity") or "")
+            if deities.find(deity) is None:
+                log.warning("A deity %r was to come, but no deity has that id - it does not come.", deity)
+                return False
+        else:
+            deity = ""
         if show_image:
             if self.activity_in_the_way() or self.open_event_in_the_way() is not None:
                 return False
@@ -1324,7 +1397,11 @@ class BossCycle:
                 await self._close_mine()  # (a no-op: an open mine refused the summon above)
                 state.close_event()
                 await io.clear_channel(scene.channel)
-                shown = await self._boss.send_boss_image(scene, rarity)
+                if deity:
+                    caller = getattr(scene.author, "id", None) or (restored or {}).get("by")
+                    shown = await self._boss.post_deity(scene, deity, summoner=caller)
+                else:
+                    shown = await self._boss.send_boss_image(scene, rarity)
                 is_player_boss, player_boss, *_ = shown
                 variant = bossvariants.variant_of(shown)
             if not self.can_summon():
@@ -1342,7 +1419,7 @@ class BossCycle:
                 summoner = summoner or int(restored.get("by") or 0) or None
             except (TypeError, ValueError):
                 summoner = None
-            if origin == "scroll":
+            if origin in _ITEM_ORIGINS:
                 timings = bot.timings
                 latest_start = now - timedelta(seconds=timings.scroll_boss_stay - timings.summoned_min_stay)
                 stored = _moment(restored.get("at"))
@@ -1350,8 +1427,8 @@ class BossCycle:
         self._summoned_at = began
         self._encounters += 1  # a new boss: notices about the previous one are out of date
         state.boss = BossInfo(rarity=int(rarity), is_player_boss=is_player_boss, player_boss=player_boss,
-                              variant=variant if isinstance(variant, str) else "", origin=origin)
-        self._remember_summoned(int(rarity), origin=origin, at=began, by=summoner, claimed=claimed)
+                              variant=variant if isinstance(variant, str) else "", origin=origin, deity=deity)
+        self._remember_summoned(int(rarity), origin=origin, at=began, by=summoner, claimed=claimed, deity=deity)
         await state.set_boss_phase(BossPhase.VISIBLE)
         await self._announce_summoned(scene, int(rarity), origin, summoner)
         return True
@@ -1658,6 +1735,15 @@ class BossCycle:
         # loot of a won fight depends on it.  An ordinary boss is fought by exactly the call
         # it always was.
         special = {"variant": info.variant} if getattr(info, "variant", "") else {}
+        if getattr(info, "deity", ""):
+            # A deity (the Cząstka Boga): anybody may claim it, as a scroll boss - then its own fight.
+            from . import deity
+
+            hunter = await boss.single_init(scene, info.rarity)
+            if hunter is None:
+                return FightResult(won=False)
+            await state.set_boss_phase(BossPhase.FIGHTING)
+            return await deity.fight(scene, hunter, info)
         if info.rarity == 3:
             players = await boss.group_init(scene, info.rarity)
             if not players:

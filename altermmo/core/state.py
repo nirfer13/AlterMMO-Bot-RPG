@@ -74,10 +74,15 @@ class BossInfo:
     #: ordinary boss.  Only in memory: a boss shown again after a restart is rolled anew.
     variant: str = ""
     #: How a summoned boss came (``features/boss_cycle.py``, ``SUMMON_ORIGINS``): ``"scroll"`` (a Zwój
-    #: przywołania), ``"gem"`` (the summoning gem), ``"ritual"``; '' for the scheduled boss (and a
+    #: przywołania), ``"gem"`` (the summoning gem), ``"ritual"``, ``"deity"`` (a Cząstka Boga: then
+    #: :attr:`deity` says which); '' for the scheduled boss (and a
     #: summon that named none).  Kept in ``runtime.json`` with the summoned boss, so that a restart
     #: brings it back with its origin (the loot of a summoned boss differs, ``features/items.py``).
     origin: str = ""
+    #: The id of the deity standing there (``features/deity.py``, origin ``"deity"`` - the Cząstka
+    #: Boga); '' for every boss.  Kept in ``runtime.json`` with the summoned boss: a restart brings
+    #: it back as that deity.
+    deity: str = ""
 
 
 class GameState:

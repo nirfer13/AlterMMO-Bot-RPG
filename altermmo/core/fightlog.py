@@ -94,6 +94,9 @@ MAX_ROUNDS = 80
 #: What a player typed / the prompt: only this many characters are kept.
 TEXT_LIMIT = 60
 PROMPT_LIMIT = 160
+#: ... and in a round whose answer is a whole sentence (:attr:`Round.loose`, the Kronikarz Wszechświata):
+#: the sentence itself must fit, or the lag analysis could not tell a late right answer from another.
+LOOSE_TEXT_LIMIT = 300
 
 #: Days the archive files are kept (the owner analyses a week or more at a time).
 ARCHIVE_KEEP_DAYS = 60
@@ -117,6 +120,9 @@ KIND_TOWER = "tower"
 #: The Żniwiarz's button rounds (``features/reaper.py``): a round is a click, not a word -
 #: :func:`open_click_round` records it (its times in :class:`ClickTimes`).
 KIND_REAPER = "reaper"
+#: A deity's fight (``features/deity.py``, the Kronikarz Wszechświata): its rounds are whole sentences
+#: (:attr:`Round.loose`); ``detail`` is the deity's id (with " (test)" for the owner's ``!TestBoga``).
+KIND_DEITY = "deity"
 
 #: Who saved a failed round (:attr:`Round.saved`).
 SAVED_BY_PET = "pet"
@@ -316,6 +322,9 @@ class Round:
     arrival: Arrival | None = None
     #: A button round (:data:`KIND_REAPER`): its times; None for a typed round.
     click: ClickTimes | None = None
+    #: The answer is a whole sentence (:data:`KIND_DEITY`): judged like the fight judges it
+    #: (``challenge.matches_sentence``) and kept longer (:data:`LOOSE_TEXT_LIMIT`).
+    loose: bool = False
 
     @property
     def over(self) -> float | None:
@@ -423,6 +432,29 @@ def clip(text: Any, limit: int = TEXT_LIMIT) -> str:
     """``text`` on one line, at most ``limit`` characters."""
     flat = " ".join(str(text or "").split())
     return flat if len(flat) <= limit else flat[:limit - 1] + "…"
+
+
+def _without_invisible(text: Any) -> str:
+    """``text`` without its format characters (the anti-copy marks inside a deity's sentences)."""
+    return "".join(char for char in str(text or "") if unicodedata.category(char) != "Cf")
+
+
+def _typed(entry: Round, text: Any) -> str:
+    """What a player typed in ``entry``, as the journal keeps it (longer in a sentence round)."""
+    return clip(text, LOOSE_TEXT_LIMIT if entry.loose else TEXT_LIMIT)
+
+
+def answer_matches(entry: Round, typed: Any) -> bool:
+    """True when ``typed`` is the right answer of ``entry``: its word - or, a sentence round, its sentence.
+
+    A sentence round (:attr:`Round.loose`) is judged by ``challenge.matches_sentence``,
+    exactly as the fight judged it; every other round by the exact word.
+    """
+    if entry.loose:
+        from . import challenge  # (lazily: challenge imports this module)
+
+        return challenge.matches_sentence(typed, entry.word)
+    return str(typed or "").strip().lower() == entry.word
 
 
 def _prune(now: float | None = None) -> None:
@@ -652,7 +684,7 @@ class RoundEntry(_NoRound):
         entry = self.entry
         author_id = int(message.author.id)
         if author_id in self.targets and entry.late is None:
-            entry.late = Late(after=float(elapsed), text=clip(message.content), in_grace=True,
+            entry.late = Late(after=float(elapsed), text=_typed(entry, message.content), in_grace=True,
                               arrival=arrival_of(message))
             entry.late_state = LateState.FOUND
 
@@ -680,13 +712,13 @@ class RoundEntry(_NoRound):
         author_id, author_name = _ident(message.author)
         text = str(message.content or "").strip().lower()
         entry.elapsed = float(elapsed)
-        entry.typed = clip(message.content)
+        entry.typed = _typed(entry, message.content)
         entry.typed_by_id, entry.typed_by_name = author_id, author_name
         entry.arrival = arrival_of(message)
         entry.disturbed = bool(net is not None and since is not None and net.disrupted_since(since))
         if entry.asked_id is not None and author_id != entry.asked_id:
             entry.outcome = Outcome.WRONG_PLAYER
-        elif text == entry.word:
+        elif answer_matches(entry, message.content):
             entry.outcome = Outcome.CORRECT
         else:
             entry.outcome = Outcome.WRONG_WORD
@@ -704,10 +736,10 @@ class RoundEntry(_NoRound):
         previous = mine[-1] if mine else None
         if (previous is None or previous.outcome is not Outcome.TIMEOUT or previous.late is not None
                 or previous.late_state is not LateState.NEXT_PROMPT or previous.prompt_at is None
-                or text != previous.word):
+                or not answer_matches(previous, message.content)):
             return
         previous.late = Late(after=(message.created_at - previous.prompt_at).total_seconds(),
-                             text=clip(message.content), arrival=arrival_of(message))
+                             text=_typed(previous, message.content), arrival=arrival_of(message))
         previous.late_state = LateState.FOUND
         entry.stale_of = previous.number
         log.info("%s", late_line(self.fight, previous))
@@ -735,11 +767,12 @@ class RoundEntry(_NoRound):
 
 @_never_raises(NO_ROUND)
 def open_round(channel_id: int, *, turn: int | None, asked: Any, word: str | None, prompt: str,
-               limit: float, players: Iterable[int] | None) -> _NoRound:
+               limit: float, players: Iterable[int] | None, loose: bool = False) -> _NoRound:
     """Start recording a round of the fight open on the channel.
 
     :data:`NO_ROUND` when there is nothing to record: no fight is open there,
     or the question has no expected ``word`` (it is not a fight round).
+    ``loose``: ``word`` is a whole sentence (:attr:`Round.loose`).
     """
     if word is None:
         return NO_ROUND
@@ -749,7 +782,9 @@ def open_round(channel_id: int, *, turn: int | None, asked: Any, word: str | Non
     asked_id, asked_name = _ident(asked) if asked is not None else (None, "")
     entry = Round(number=int(turn) if turn is not None else len(fight.rounds) + 1,
                   asked_id=asked_id, asked_name=asked_name, word=str(word).strip().lower(),
-                  prompt=clip(prompt, PROMPT_LIMIT), limit=float(limit))
+                  prompt=clip(_without_invisible(prompt), LOOSE_TEXT_LIMIT) if loose else clip(prompt, PROMPT_LIMIT),
+                  limit=float(limit),
+                  loose=bool(loose))
     _append(fight, entry)
     return RoundEntry(fight, entry, int(channel_id), tuple(int(player) for player in players or ()))
 
@@ -1020,7 +1055,8 @@ def heard(message: Any) -> None:
         if is_command_text(text) or is_lag_complaint(text):
             return
         after = (message.created_at - watch.entry.prompt_at).total_seconds()
-        _end_watch(watch, LateState.FOUND, Late(after=after, text=clip(text), arrival=arrival_of(message)))
+        _end_watch(watch, LateState.FOUND, Late(after=after, text=_typed(watch.entry, text),
+                                                arrival=arrival_of(message)))
     except Exception:  # noqa: BLE001 - see the docstring
         log.exception("Fight journal: looking at a message failed.")
 
@@ -1072,6 +1108,8 @@ def kind_text(fight: Fight) -> str:
         return "duel"
     if fight.kind == KIND_REAPER:  # (the detail is the class of the sacrificed pet: M / U / S)
         return f"reaper (pet class {fight.detail})" if fight.detail else "reaper"
+    if fight.kind == KIND_DEITY:  # (the detail is the deity's id)
+        return f"deity {fight.detail}" if fight.detail else "deity"
     return f"{fight.kind} (rarity {fight.detail})" if fight.detail is not None else fight.kind
 
 

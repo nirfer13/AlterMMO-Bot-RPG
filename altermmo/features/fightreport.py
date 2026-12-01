@@ -113,6 +113,7 @@ LABEL_HUNT = "polowanie"
 LABEL_HUNT_PARTY = "polowanie w drużynie"
 LABEL_DUEL = "pojedynek"
 LABEL_REAPER = "walka ze Żniwiarzem"
+LABEL_DEITY = "walka z bóstwem"
 
 MSG_WHY = "**Dlaczego:** {verdict} Słowo „{word}”, limit **{limit}** - {detail}"
 MSG_WHY_UNKNOWN = ("**Dlaczego:** nie mam zapisu tury, która rozstrzygnęła tę walkę, więc nie potrafię "
@@ -298,6 +299,8 @@ def label(fight: Fight) -> str:
         return LABEL_HUNT_PARTY if fight.party else LABEL_HUNT
     if fight.kind == fightlog.KIND_REAPER:
         return LABEL_REAPER
+    if fight.kind == fightlog.KIND_DEITY:
+        return LABEL_DEITY
     return LABEL_BOSS
 
 
@@ -396,7 +399,7 @@ def _detail(entry: Round, viewer_id: int | None) -> tuple[str, str]:
     late = entry.late
     if late is not None:
         numbers = {"text": _plain(late.text), "after": _s(late.after), "over": _s(late.after - entry.limit)}
-        if late.text.strip().lower() == entry.word:
+        if fightlog.answer_matches(entry, late.text):
             return (VERDICT_LATE.format(answer=voice.answer),
                     DETAIL_LATE.format(tolerance=_s(challenge.TOLERANCE), **numbers))
         return VERDICT_SILENT, DETAIL_LATE_OTHER.format(first=voice.first, **numbers)

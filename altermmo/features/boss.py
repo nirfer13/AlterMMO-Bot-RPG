@@ -1145,6 +1145,56 @@ async def post_boss(scene: "Scene", rarity: int, *, player_boss: Any = None, pic
     return BossShown(is_player_boss, player_boss, variant.id if variant is not None else "")
 
 
+#: A deity's embed (``features/deity.py``, owner 2026-12-01): who called it, the deity's own words, the
+#: "Zaatakuj" hint and that it does not wait for ever.
+DEITY_CALLED = "✴️ <@{player_id}> uwolnił moc Cząstki Boga - i coś po drugiej stronie odpowiedziało."
+DEITY_CALLED_SOMEBODY = "✴️ Ktoś uwolnił moc Cząstki Boga - i coś po drugiej stronie odpowiedziało."
+DEITY_WAITS = "*Zmierzyć się z nim może każdy, ale bóstwo nie będzie czekać wiecznie.*"
+#: ... and of the owner's ``!TestBoga`` (no button: the fight starts by itself).
+DEITY_TEST_FOOTER = "Test walki z bóstwem - bez nagród i bez skutków."
+
+
+async def post_deity(scene: "Scene", deity_id: str, *, summoner: Any = None, register: bool = True) -> BossShown:
+    """Post a deity (``features/deity.py``): its picture when there is one, and its embed with "Zaatakuj".
+
+    The picture is ``assets/boss/deities/<id>.gif`` (or ``.png`` / ``.webp``):
+    the owner adds it later - without the file the embed goes alone (no
+    error).  ``summoner``: who used the Cząstka Boga (a member or an id; None:
+    unknown, after a restart of a player who left).  The boss cycle is told
+    which messages show it, as for a boss (:func:`post_boss`) - not with
+    ``register=False``: the owner's ``!TestBoga`` on a private channel, whose
+    embed has no button (its fight starts by itself).
+    """
+    from . import deity as deities  # (lazily: the deity's fight imports this module)
+
+    bot = scene.bot
+    found = deities.find(deity_id)
+    name = found.name if found is not None else deities.name_of(deity_id)
+    player_id = _id_of(summoner)
+    lines = [DEITY_CALLED.format(player_id=player_id) if player_id else DEITY_CALLED_SOMEBODY]
+    if found is not None and found.description:
+        lines.append(found.description)
+    if register:
+        lines.append(_ATTACK_HINT + "\n" + DEITY_WAITS)
+    embed = discord.Embed(title=f"🌌 {name} 🌌", description="\n\n".join(lines), color=deities.COLOUR)
+    if not register:
+        embed.set_footer(text=DEITY_TEST_FOOTER)
+    picture = deities.picture_of(deity_id)
+    shown_picture = await scene.send(file_path=picture) if picture is not None else None
+    if register:
+        message = await boss_cycle.with_attack_button(lambda view: scene.send(embed=embed, view=view))
+    else:
+        message = await scene.send(embed=embed)
+    cycle = getattr(bot, "boss_cycle", None) if register else None
+    if cycle is not None:
+        cycle.note_attack_button(message)
+        note_picture = getattr(cycle, "note_boss_picture", None)
+        if note_picture is not None:
+            note_picture(shown_picture, picture)
+    log.info("Deity shown: %s (called by %s, picture: %s).", deity_id, player_id or "?", picture or "-")
+    return BossShown(False, None, "")
+
+
 # -- single fight --------------------------------------------------------------------
 
 async def single_init(scene: "Scene", rarity: int) -> Any:

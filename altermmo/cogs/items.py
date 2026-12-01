@@ -27,6 +27,12 @@ three Fragmenty Boga - one from the legendary boss, one from the mythic boss,
 one from the Żniwiarz - become a Cząstka Boga after a short minigame
 (``features/godshards.py``).  The gate of ``!proch``; not in ``!pomoc`` either.
 
+``!czastka`` (skrót ``!cząstka``; owner, 2026-12-01): the Cząstka Boga calls
+one of the deities to the boss channel - the first is the Kronikarz
+Wszechświata (``features/deity.py``).  The gate of ``!proch``; not in
+``!pomoc``.  For the owner: ``!TestBoga [id]`` plays the deity's fight on a
+private channel, without any side effect.
+
 For the owner's support (not in the help): ``!DajPrzedmiot @gracz <klucz|nazwa>
 [n]`` gives ``n`` items (1 when left out); a negative ``n`` takes them back,
 never below 0.  Every use is logged and told to the owner's log channel.
@@ -41,7 +47,7 @@ from discord.ext import commands
 
 from ..core import guards, io
 from ..core.scene import Scene
-from ..features import ash, branch, dova, godshards, items, wine
+from ..features import ash, branch, deity, dova, godshards, items, wine
 
 log = logging.getLogger(__name__)
 
@@ -133,6 +139,27 @@ class ItemsCog(commands.Cog, name="Przedmioty"):
         ``!przedmioty``).  ``features/godshards.py`` does the rest.
         """
         await godshards.combine(Scene.from_ctx(ctx))
+
+    @commands.command(name="czastka", aliases=["cząstka", "czastke", "cząstkę"],
+                      brief="Use a Cząstka Boga: one of the deities comes.")
+    @guards.in_order(guards.boss_channel_only(), guards.not_during_fight(), guards.unless_busy())
+    async def czastka(self, ctx: commands.Context) -> None:
+        """``!czastka``: one Cząstka Boga calls a deity to the boss channel (the Kronikarz Wszechświata).
+
+        The same gate as ``!proch``.  Not in ``!pomoc`` on purpose (owner,
+        2026-11-29: what a secret item does is told only to its holder, in
+        ``!przedmioty``).  ``features/deity.py`` does the rest.
+        """
+        await deity.use_particle(Scene.from_ctx(ctx))
+
+    @commands.command(name="TestBoga", brief="Test a deity's fight on a private channel (no side effects).")
+    @guards.owner_or_admin()
+    async def test_deity(self, ctx: commands.Context, deity_id: str = "") -> None:
+        """``!TestBoga [id]``: the author fights the deity (default: the first one) on this private channel.
+
+        Nothing is given, taken, banned or written (``deity.test_fight``).
+        """
+        await deity.test_fight(Scene.from_ctx(ctx), deity_id)
 
     @commands.command(name="galazka", aliases=["gałązka", "galązka", "gałazka"],
                       brief="Break a Martwa Gałązka: a random monster or boss comes.")

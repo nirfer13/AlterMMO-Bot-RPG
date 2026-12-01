@@ -1,0 +1,10 @@
+{
+  "deities": [
+    {
+      "id": "kronikarz",
+      "name": "Kronikarz Wszechświata",
+      "fight": "sentences",
+      "description": "Istota starsza niż gwiazdy, która spisała wszystko, co kiedykolwiek pomyślano. Nie walczy mieczem - walczy pamięcią. Kto zapomni choć jedno słowo, trafi na margines jego księgi."
+    }
+  ]
+}

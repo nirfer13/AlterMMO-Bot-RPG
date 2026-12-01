@@ -87,6 +87,7 @@ VISIBLE = "visible"      # the boss on the channel, unclaimed
 ARRIVING = "arriving"    # PRE_SPAWN: the boss is arriving right now
 FIGHT = "fight"          # ENGAGED / FIGHTING
 CLOSED = "closed"        # the Kość Dovy without a scheduled boss to change (IDLE, spawning off)
+DEITY = "deity"          # a deity stands on the channel (features/deity.py): nothing of Dova's touches it
 
 #: Left out of the Karta Dovy's pool for the boss on the channel (it could not use them any more).
 LEFT_OUT_ON_VISIBLE: tuple[str, ...] = ("rarity_boost", "player_id")
@@ -121,6 +122,8 @@ MSG_DIE_CLOSED = ("Kość Dovy zadziała, gdy następny boss będzie już w drod
                   "<@{player_id}>.")
 MSG_ARRIVING = "Boss właśnie nadciąga, <@{player_id}> - poczekaj, aż się pokaże."
 MSG_FIGHT = "Walka z bossem już trwa, <@{player_id}> - za późno na sztuczki Dovy."
+#: A deity on the channel (a Cząstka Boga's): it is no boss, Dova's tricks do not reach it.
+MSG_DEITY = "Na kanale stoi bóstwo, <@{player_id}> - sztuczki Dovy nic tu nie zdziałają."
 #: The boss on the channel was claimed while the item was being taken (``{name}``: the item's name).
 MSG_TOO_LATE = "Ktoś był szybszy i już stanął do walki, <@{player_id}> - {name} wraca do Twojej sakwy."
 #: The window moved otherwise during the take (the boss started arriving, left, was reset...).
@@ -226,11 +229,13 @@ def window(bot: "AlterBot", *, card: bool) -> str:
 
     ``card``: the Karta Dovy - it also works before a boss is scheduled (the
     next boss reads the modifiers whenever it comes); the Kość Dovy needs a
-    scheduled boss that is coming (``BossCycle.next_boss_waits``).
+    scheduled boss that is coming (``BossCycle.next_boss_waits``).  A deity on
+    the channel (``BossInfo.deity``, ``features/deity.py``) is :data:`DEITY`:
+    neither Dova's items nor the Proch poświęcenia change it.
     """
     phase = bot.state.boss_phase
     if phase is BossPhase.VISIBLE:
-        return VISIBLE
+        return DEITY if getattr(bot.state.boss, "deity", "") else VISIBLE
     if phase is BossPhase.PRE_SPAWN:
         return ARRIVING
     if phase in (BossPhase.ENGAGED, BossPhase.FIGHTING):
@@ -248,6 +253,8 @@ def _refusal(where: str) -> str | None:
         return MSG_FIGHT
     if where == CLOSED:
         return MSG_DIE_CLOSED
+    if where == DEITY:
+        return MSG_DEITY
     return None
 
 
