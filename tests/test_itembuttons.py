@@ -335,14 +335,27 @@ async def test_the_revive_button_offers_the_fallen_and_revives_the_chosen_one(ga
     assert await stored(bot.db, ala.id, items.REVIVE_SCROLL) == 0
     assert game_db.channel.messages[-1].content.startswith(f"🕊️ <@{ala.id}> odczytuje nad <@{ola.id}>")
     assert menu not in game_db.channel.messages                               # the menu is taken away
-    # The scroll is gone now: the next choice gets the command's own refusal.
+    # The scroll is gone now: the next click gets the command's own refusal (no menu).
     dead(game_db, ola)
+    await asyncio.wait_for(game_db.click(message, ala, key("revive", ala)), 3)
+    assert game_db.channel.messages[-1].content == items.MSG_NO_REVIVE_SCROLL.format(reviver=ala.id)
+    assert is_dead(game_db, ewa) and is_dead(game_db, ola)
+
+
+async def test_a_revive_menu_answered_after_the_scroll_went_gets_the_commands_refusal(game_db):
+    """The scroll went while the menu was open (e.g. typed !wskrzes): items.revive's own refusal, nobody revived."""
+    bot = game_db.bot
+    ala, ola = game_db.add_member("Ala"), game_db.add_member("Ola")
+    await items.grant(bot, ala.id, items.REVIVE_SCROLL)
+    dead(game_db, ola)
+    message = await window(game_db, ala)
     clicking = asyncio.ensure_future(game_db.click(message, ala, key("revive", ala)))
     menu = await game_db.wait_for_buttons(f"{ui.FLOW_PREFIX}pick")
-    await game_db.click(menu, ala, f"{ui.FLOW_PREFIX}pick", values=[str(ewa.id)])
+    await items.take(bot, ala.id, items.REVIVE_SCROLL)
+    await game_db.click(menu, ala, f"{ui.FLOW_PREFIX}pick", values=[str(ola.id)])
     await asyncio.wait_for(clicking, 3)
     assert game_db.channel.messages[-1].content == items.MSG_NO_REVIVE_SCROLL.format(reviver=ala.id)
-    assert is_dead(game_db, ewa)
+    assert is_dead(game_db, ola)
 
 
 async def test_the_revive_choice_waits_for_a_free_channel(game_db):
@@ -388,3 +401,62 @@ async def test_the_reroll_button_is_the_pet_panels_flow_with_its_refusal(game_db
     assert click.response.deferred
     assert game_db.channel.messages[-1].content.startswith(f"Nie masz wystarczająco zwojów odrodzenia <@{ala.id}>")
     assert (await owner_row(bot.db, ala.id))["reroll_scroll"] == 0
+
+
+async def test_the_key_waits_for_the_end_of_a_typed_fight(game_db, monkeypatch):
+    """As ``!klucz`` (``guards.not_during_fight``): during a typed fight the tower is not even asked."""
+    ala = game_db.add_member("Ala")
+    await items.grant(game_db.bot, ala.id, items.TOWER_KEY)
+    seen = []
+
+    async def tower_clicked(interaction, *, use_key=False):
+        seen.append(use_key)
+        return True
+
+    monkeypatch.setattr(hub, "tower_clicked", tower_clicked)
+    message = await window(game_db, ala)
+    before = len(game_db.channel.messages)
+    with challenge.round_running(game_db.channel):
+        click = await game_db.click(message, ala, key("key", ala))
+    assert click.replies == [] and seen == [] and len(game_db.channel.messages) == before
+
+
+async def test_the_revive_button_without_a_scroll_says_so_without_a_menu(game_db):
+    """The scroll used up since the window was shown: the command's own refusal at once, no menu to pick from."""
+    bot = game_db.bot
+    ala, ola = game_db.add_member("Ala"), game_db.add_member("Ola")
+    await items.grant(bot, ala.id, items.REVIVE_SCROLL)
+    dead(game_db, ola)
+    message = await window(game_db, ala)
+    await items.take(bot, ala.id, items.REVIVE_SCROLL)
+    click = await asyncio.wait_for(game_db.click(message, ala, key("revive", ala)), 3)
+    assert click.public == [items.MSG_NO_REVIVE_SCROLL.format(reviver=ala.id)]
+    assert not any(message.view is not None and any(getattr(item, "custom_id", None) == f"{ui.FLOW_PREFIX}pick"
+                                                    for item in message.view.children)
+                   for message in game_db.channel.messages)
+    assert is_dead(game_db, ola)
+
+
+@pytest.mark.parametrize("action", ["summon", "die", "card", "ash", "combine", "particle", "branch"])
+async def test_an_item_gone_is_answered_exactly_as_the_typed_command(game_db, action):
+    """The real flows: the window showed the item, it is gone now - the click posts what the command posts."""
+    from altermmo.core.scene import Scene
+
+    bot = game_db.bot
+    ala = game_db.add_member("Ala")
+    await give_everything(bot, ala)
+    message = await window(game_db, ala)
+    await bot.db.execute(f"DELETE FROM {items.TABLE} WHERE PLAYER_ID = $1", ala.id)
+    await bot.db.execute("UPDATE PETOWNER SET SUMMON_SCROLLS = 0 WHERE PLAYER_ID = $1", ala.id)
+    before = len(game_db.channel.messages)
+    click = await asyncio.wait_for(game_db.click(message, ala, key(action, ala)), 5)
+    clicked = [(m.content, [e.description for e in m.embeds]) for m in game_db.channel.messages[before:]]
+    assert click.response.deferred and clicked                               # answered on the channel
+    flow = itembuttons.BY_KEY[action]
+    typed = {"summon": missions.use_summon_scroll, "die": dova.throw_die, "card": dova.shuffle_card,
+             "ash": ash.use_ash, "combine": godshards.combine, "particle": deity.use_particle,
+             "branch": branch.use_branch}[action]
+    assert flow.key == action
+    before = len(game_db.channel.messages)
+    await asyncio.wait_for(typed(Scene(bot=bot, channel=game_db.channel, author=ala)), 5)
+    assert [(m.content, [e.description for e in m.embeds]) for m in game_db.channel.messages[before:]] == clicked

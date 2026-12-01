@@ -170,8 +170,11 @@ async def _summon(interaction: Any) -> bool:
 
 
 async def _key(interaction: Any) -> bool:
+    """``!klucz``: the tower's own click (``hub.tower_clicked``) - never during a typed fight (as the command)."""
     from . import hub
 
+    if not await _not_in_a_fight(interaction):
+        return False
     return await hub.tower_clicked(interaction, use_key=True)
 
 
@@ -209,20 +212,33 @@ def fallen_hunters(bot: "AlterBot", player: Any = None) -> list[Any]:
 
 
 async def _revive(interaction: Any) -> bool:
-    """``!wskrzes @gracz`` with the target picked from a menu of the fallen hunters."""
+    """``!wskrzes @gracz`` with the target picked from a menu of the fallen hunters.
+
+    Without a Zwój wskrzeszenia (used up since the window was shown) the
+    command's own refusal comes at once - no menu for a scroll he has not got.
+    """
     from . import items
 
     if not await ui.gate(interaction):
         return False
+    if not await ui.ack(interaction):
+        return False
     bot, member = interaction.client, interaction.user
     player_id = int(member.id)
-    mentions = discord.AllowedMentions(everyone=False, roles=False, users=[member])
+    held = await _guarded(interaction, lambda: items.count(bot, player_id, items.REVIVE_SCROLL))
+    if held is None:  # (the database did not answer: told so)
+        return False
+    if int(held) <= 0:
+        await ui.reply(interaction, items.MSG_NO_REVIVE_SCROLL.format(reviver=player_id))
+        return False
     dead = fallen_hunters(bot, member)
     if not dead:
         await ui.reply(interaction, MSG_NOBODY_DEAD.format(player_id=player_id))
         return False
-    if not await ui.ack(interaction):
+    # The database was asked meanwhile: a fight or an event may have taken the channel - no menu then.
+    if not await ui.gate(interaction):
         return False
+    mentions = discord.AllowedMentions(everyone=False, roles=False, users=[member])
     options = [ui.Option(str(int(one.id)), str(getattr(one, "display_name", None) or one)[:100], emoji="💀")
                for one in dead]
     chosen = await ui.pick(interaction.channel, member, MSG_REVIVE_PICK.format(player_id=player_id),
