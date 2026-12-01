@@ -16,7 +16,7 @@ from altermmo.cogs import events as events_cog
 from altermmo.core import clock, guards, timing
 from altermmo.core.state import BossPhase, EventType
 from altermmo.features import (achievements, album, bond, bossdetect, daily, events, items, missions, pace, pets,
-                               skills, xpsteal)
+                               shrineperks, skills, xpsteal)
 
 from fakes import FakeInteraction, FakeMessage
 
@@ -589,8 +589,9 @@ async def test_new_table_is_created_at_start_up_and_then_verified(db):
     assert not any("achievement_counters" in problem for problem in problems)
     # the gem pouch; the pet album (2026-11-21); the companion missions (2026-11-25); the player items (2026-11-26)
     # ... and the bond of a player with his pet (2026-11-29); the players' activity of the event pace (2026-12-01)
+    # ... and the companions injured by the shrine's perk (2026-12-01)
     new_tables = (1 + len(album.NEW_TABLES) + len(missions.NEW_TABLES) + len(items.NEW_TABLES)
-                  + len(bond.NEW_TABLES) + len(pace.NEW_TABLES))
+                  + len(bond.NEW_TABLES) + len(pace.NEW_TABLES) + len(shrineperks.NEW_TABLES))
     assert await schema.create_new_tables(db) == new_tables
     await db.execute("INSERT INTO SKILLPOUCH (PLAYER_ID, SKILL_ID) VALUES (1, 2)")
     assert await schema.create_new_tables(db) == new_tables        # again: nothing breaks, nothing is lost

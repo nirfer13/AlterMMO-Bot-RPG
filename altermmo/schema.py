@@ -41,6 +41,7 @@ SCHEMA_MODULES: tuple[str, ...] = (
     "altermmo.features.items",
     "altermmo.features.bond",
     "altermmo.features.pace",
+    "altermmo.features.shrineperks",
 )
 
 
@@ -181,6 +182,9 @@ EXPECTED_COLUMNS: dict[str, dict[str, str]] = {
                      "seen_at": "timestamp with time zone"},
     # new in v2 (features/items.py, see create_new_tables): the player items, one row per player and item
     "player_items": {"player_id": "numeric", "item": "character varying", "count": "integer"},
+    # new in v2 (features/shrineperks.py, see create_new_tables): a companion injured by the shrine's perk
+    "pet_injuries": {"pet_id": "numeric", "player_id": "numeric", "injured_at": "timestamp with time zone",
+                     "until": "timestamp with time zone"},
     "tower": {"player_id": "numeric", "tower_level": "numeric", "time": "character varying"},
     "chatters_information": {"chtr_id": "integer", "chtr_name": "text", "chtr_time": "integer", "chtr_comments": "integer", "chtr_isvip": "boolean", "chtr_issub": "boolean", "chtr_ismod": "boolean", "chtr_isbroadcaster": "boolean", "discord_id": "text", "watchstreak": "integer"},
     "treasure_table": {"chtr_id": "integer", "chtr_name": "text", "windatetime": "text"},

@@ -154,7 +154,7 @@ import discord
 
 from ..core import challenge, clock, io, timing, ui, waiting
 from ..settings import ASSETS_DIR, COMMAND_PREFIX
-from . import achievements, auras, bond, bossdetect, items, modifiers, patrons, petcards, petpowers
+from . import achievements, auras, bond, bossdetect, items, modifiers, patrons, petcards, petpowers, shrineperks
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -1082,9 +1082,10 @@ _SQL_AWAY_AMONG = """SELECT PET_ID, ENDS_AT FROM PET_MISSIONS
                      WHERE PET_ID = ANY($1::numeric[]) AND STATUS = 'away' AND ENDS_AT > now()"""
 _SQL_AWAY_OF = """SELECT PET_ID, ENDS_AT, OFFERS, CHOSEN FROM PET_MISSIONS
                   WHERE PLAYER_ID = $1 AND STATUS = 'away' AND ENDS_AT > now() LIMIT 1"""
-#: The active pet unless it is on a mission (``{away}``: :func:`sql_not_away`).  Read-only.
+#: The active pet unless it is on a mission (``{away}``: :func:`sql_not_away`) or injured (``{injured}``:
+#: ``shrineperks.sql_not_injured``, a shrine's perk of 2026-12-01).  Read-only.
 _SQL_PRESENT_PET = """SELECT p.* FROM PETOWNER o JOIN PETS p ON p.PET_ID = o.PET_ID
-                      WHERE o.PLAYER_ID = $1 AND o.PET_ID > 0 AND {away} LIMIT 1"""
+                      WHERE o.PLAYER_ID = $1 AND o.PET_ID > 0 AND {away} AND {injured} LIMIT 1"""
 #: Seconds after which a "the table is not there" is looked at again.
 _READY_RECHECK = 600.0
 
@@ -1102,6 +1103,8 @@ MSG_SHOWN_AWAY = "\n🧭 **Na zleceniu:** „{mission}” - wraca {when}"
 #: The statuses of a move refused because a pet would have to move although it is on a mission:
 #: the active pet (:data:`MSG_PET_AWAY`) / the pet of the stable place in question (:data:`MSG_SLOT_AWAY`).
 AWAY, SLOT_AWAY = "away", "slot_away"
+#: :func:`mission_pet_in`: the pet is injured (``features/shrineperks.py``) - it cannot go.
+INJURED = "injured"
 
 
 class PetAway(Exception):
@@ -1203,13 +1206,17 @@ def _mission_name(offers: Any, chosen: Any) -> str:
 
 
 async def _present_pet(bot: "AlterBot", q: Any, player_id: int) -> Any:
-    """The ``PETS`` row of the player's active pet unless it is on a mission, or None.
+    """The ``PETS`` row of the player's active pet unless it is on a mission or injured, or None.
 
     Read-only - there is deliberately no ``lock`` (spec §7.1): a change locks
-    with :func:`_active_pet` and asks :func:`away_until` afterwards.
+    with :func:`_active_pet` and asks :func:`away_until` afterwards.  An
+    injured pet (``features/shrineperks.py``: a lost boss fight under the
+    shrine's perk) is out of play like one on a mission: no stats, no power,
+    no bond day - it simply is not "present".
     """
     away = sql_not_away("p.PET_ID", await missions_table_ready(bot))
-    return await q.fetchrow(_SQL_PRESENT_PET.format(away=away), player_id)
+    injured = shrineperks.sql_not_injured("p.PET_ID", await shrineperks.table_ready(bot))
+    return await q.fetchrow(_SQL_PRESENT_PET.format(away=away, injured=injured), player_id)
 
 
 def _called(pet: Any) -> str:
@@ -1299,9 +1306,10 @@ async def mission_pets(bot: "AlterBot", player_id: Any) -> tuple[list[MissionPet
     """The player's pets that can go on a mission now, and how many eggs stay at home.
 
     The pet at his side and those of his stable places - hatched (an egg
-    cannot go), with a ``PETS`` row, not on a mission already; never an egg
-    of the pouch.  In place order (the side first).  Read without a lock (a
-    list to choose from: :func:`mission_pet_in` decides again).
+    cannot go), with a ``PETS`` row, not on a mission already, not injured
+    (``features/shrineperks.py``); never an egg of the pouch.  In place order
+    (the side first).  Read without a lock (a list to choose from:
+    :func:`mission_pet_in` decides again).
     """
     player_id = _pid(player_id)
     owner = await _owner(bot.db, player_id, _owner_columns(*await _owner_shape(bot)))
@@ -1313,8 +1321,10 @@ async def mission_pets(bot: "AlterBot", player_id: Any) -> tuple[list[MissionPet
     if not wanted:
         return [], 0
     away = sql_not_away("p.PET_ID", await missions_table_ready(bot))
+    injured = shrineperks.sql_not_injured("p.PET_ID", await shrineperks.table_ready(bot))  # (out of play)
     rows: dict[int, Any] = {}
-    for row in await bot.db.fetch(f"SELECT p.* FROM PETS p WHERE p.PET_ID = ANY($1::numeric[]) AND {away}", wanted):
+    for row in await bot.db.fetch(
+            f"SELECT p.* FROM PETS p WHERE p.PET_ID = ANY($1::numeric[]) AND {away} AND {injured}", wanted):
         rows.setdefault(_int(row["pet_id"]), row)
     found, eggs = [], 0
     for place, pet_id in slots:
@@ -1335,7 +1345,8 @@ async def mission_pet_in(con: Any, bot: "AlterBot", player_id: int, key: str) ->
     "away" afterwards in a statement of its own (spec §7.1).  Returns
     ``(status, the pet's row, place)``: ``"ok"``; ``"changed"`` (the pet is no
     longer where the key says, or the key is not one); ``"no_data"`` (no
-    ``PETS`` row); ``"egg"``; ``"away"`` (on a mission already).
+    ``PETS`` row); ``"egg"``; ``"away"`` (on a mission already); ``"injured"``
+    (out of play after a lost boss fight: ``features/shrineperks.py``).
     """
     upgrades, big = await _owner_shape(bot)
     owner = await _owner(con, player_id, _owner_columns(upgrades, big), lock=True)
@@ -1352,6 +1363,8 @@ async def mission_pet_in(con: Any, bot: "AlterBot", player_id: int, key: str) ->
         return "egg", pet, place
     if await away_until(bot, con, pet_id):
         return AWAY, pet, place
+    if await shrineperks.table_ready(bot) and await con.fetchval(shrineperks._SQL_UNTIL, pet_id):
+        return INJURED, pet, place
     return _OK, pet, place
 
 
@@ -1727,11 +1740,14 @@ async def _shown(bot: "AlterBot", guild: Any, player: Any, pet: Any, items: Any,
     ``player``: the pet's owner (a member or a bare id) - a rarer frame, his
     seal and foil are shown only while he is a supporter (:func:`_is_supporter`).
     The embed's image always names the file returned here.  ``wait``: see
-    :func:`_pet_card`.  ``away``: see :func:`_pet_embed`.
+    :func:`_pet_card`.  ``away``: see :func:`_pet_embed`.  An injured pet
+    (``features/shrineperks.py``) says when it is back in play, under it all.
     """
     # Only a pet (or an egg) with something to show needs the answer (a bare id costs a lookup).
     cosmetics = ornaments_of(pet).any and await _is_supporter(bot, player)
     embed, source = _shown_embed(_pid(player), pet, items, cosmetics=cosmetics, away=away)
+    if until := await shrineperks.injured_until(bot, pet["pet_id"]):  # (a lost boss fight's perk)
+        embed.description = (embed.description or "") + shrineperks.MSG_SHOWN_INJURED.format(when=ui.when(until))
     image = await _pet_card(bot, guild, pet, source, cosmetics=cosmetics, wait=wait,
                             bond_level=await _bond_level(bot, player, pet))
     if image is not None and image != source:
@@ -2804,16 +2820,18 @@ async def get_pet_skills(bot: "AlterBot", player_id: Any) -> dict[str, Any]:
     return skills
 
 
-#: The auras of a player's pets (``$1``: their ids); the hatched ones only.  Read-only.
-_SQL_AURAS = """SELECT PET_ID, PET_LVL, AURA, AURA_PERC FROM PETS
-                WHERE PET_ID = ANY($1::numeric[]) AND PET_LVL >= 1 AND AURA <> ''"""
+#: The auras of a player's pets (``$1``: their ids); the hatched ones only, not the injured ones
+#: (``{injured}``: ``shrineperks.sql_not_injured``).  Read-only.
+_SQL_AURAS = """SELECT p.PET_ID, p.PET_LVL, p.AURA, p.AURA_PERC FROM PETS p
+                WHERE p.PET_ID = ANY($1::numeric[]) AND p.PET_LVL >= 1 AND p.AURA <> '' AND {injured}"""
 
 
 async def aura_bonus(bot: "AlterBot", player_id: Any) -> dict[str, int]:
     """``{stat: the sum of the auras}`` of every HATCHED pet the player owns (``auras.totals``).
 
     The pet at his side, his stable places and a pet on a mission alike (an
-    aura "działa zawsze"); an egg - also one in the pouch - has none.  Each pet
+    aura "działa zawsze"); an egg - also one in the pouch - has none, and an
+    injured pet (``features/shrineperks.py``) is out of play: not its aura.  Each pet
     counts once, each pet's aura at most its kind's maximum; nothing else
     limits the sum.  Two small reads (his ``PETOWNER`` row, the auras of those
     pets).  Without the columns (:func:`aura_columns_available`) nothing is
@@ -2832,7 +2850,8 @@ async def aura_bonus(bot: "AlterBot", player_id: Any) -> dict[str, int]:
         wanted = sorted({pet_id for pet_id in ids if pet_id > 0})
         if not wanted:
             return {}
-        return auras.totals(await bot.db.fetch(_SQL_AURAS, wanted))
+        injured = shrineperks.sql_not_injured("p.PET_ID", await shrineperks.table_ready(bot))
+        return auras.totals(await bot.db.fetch(_SQL_AURAS.format(injured=injured), wanted))
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001 - the aura is a bonus: the fight goes on without it
@@ -3407,6 +3426,7 @@ async def _sacrifice_in(con: Any, player_id: int, pet_id: int, keeps: bool, *, r
     pet = await _pet(con, pet_id, lock=True) if keeps else None
     kept = await album.keep(con, player_id, pet) if pet is not None else None
     gone = await con.fetchrow("DELETE FROM PETS WHERE PET_ID = $1 RETURNING SHINY, ULTRA_SHINY, MYTHIC", pet_id)
+    await shrineperks.forget_in(con, pet_id)  # (its id may be the next egg's: features/shrineperks.py)
     return Sacrificed(kept, petcards.tier_of(gone) if gone is not None else "")
 
 

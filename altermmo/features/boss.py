@@ -54,7 +54,7 @@ from ..core import challenge, fightlog, io, timing, ui
 from ..core.challenge import Outcome
 from ..settings import ASSETS_DIR, CONFIG_DIR, says_command
 from . import (achievements, bond, boss_cycle, bossvariants, database, expsum, fight_types, general, godshards,
-               items, modifiers, patrons, shortcuts, xpsteal)
+               items, modifiers, patrons, shortcuts, shrineperks, xpsteal)
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -113,6 +113,11 @@ LOOT_MIRROR = 14
 LOOT_SKILL_GEM = 15
 #: Appended to the drop line of a new skill gem (a player can collect several).
 SKILL_GEM_HINT = "Działa tylko aktywny klejnot - zmienisz go komendą **!wybierzklejnot numer**."
+#: After the line of an egg / a level the shrine's perk guaranteed (``modifiers.GUARANTEED_PET_REWARD``).
+GUARANTEE_MARK = " *(dar kapliczki)*"
+#: The lines of a guaranteed level / egg when the loot table has no such row to borrow the words from.
+GUARANTEE_LEVEL_TEXT = "Twój towarzysz awansował na wyższy poziom! Sprawdź wpisując **!towarzysz**."
+GUARANTEE_EGG_TEXT = "Czekaj... Co to? Jajko? Sprawdź wpisując **!towarzysz**."
 
 _LOOT_TABLES: dict[int, str] = {
     0: "loot_details_Normal",
@@ -800,7 +805,7 @@ async def _drop(scene: "Scene", hunter: Any, loot: dict[str, Any], *, bonus: boo
 
 
 async def rand_loot(scene: "Scene", rarity: int, hunter: Any, boost_percent: float, *,
-                    cosmetic_rerolls: int = 0) -> str:
+                    cosmetic_rerolls: int = 0, guaranteed_pet: bool = False) -> str:
     """Draw the loot of a boss of ``rarity`` for ``hunter``, grant it and post the drop embed.
 
     ``boost_percent`` raises every weight; a weight above 100 % is a certain
@@ -829,6 +834,12 @@ async def rand_loot(scene: "Scene", rarity: int, hunter: Any, boost_percent: flo
     boss) decides which rows may drop (a row's optional ``"sources"``), and a
     row with ``"boost": false`` is not raised by ``boost_percent``.  A row whose
     weight is not above 0 is skipped without a draw (``items.loot_weight``).
+
+    ``guaranteed_pet`` (the shrine's ``modifiers.GUARANTEED_PET_REWARD``, owner
+    2026-12-01: "Gwarantowane jajo lub level up z następnego bossa"): when the
+    drop itself brought no egg and no level, :func:`_guaranteed_pet_reward`
+    adds one - after every ordinary draw, so those stay what they were, and
+    never both (an egg or a level of the drop fulfils the promise).
     """
     bot = scene.bot
     boost = int(boost_percent)
@@ -838,10 +849,11 @@ async def rand_loot(scene: "Scene", rarity: int, hunter: Any, boost_percent: flo
     # The drop changed the pet at the hunter's side (a new egg there, a level): the drop embed
     # gets the "Pokaż towarzysza" button (owner, 2026-11-24; features/shortcuts.py).
     pet_changed = False
+    pet_reward = False  # this drop gave an egg (anywhere) or a level: the shrine's promise is kept
     notes: list[str] = []  # the album's note about a new egg: under the drop's lines (owner, 2026-11-24)
 
     async def drop(loot: dict[str, Any], bonus: bool) -> str:
-        nonlocal new_egg, pet_changed
+        nonlocal new_egg, pet_changed, pet_reward
         if new_egg and loot["id"] == LOOT_PET_LEVEL:
             log.info("Pet level rolled for %s together with a new egg: not granted (never both in one drop).",
                      hunter.id)
@@ -854,6 +866,8 @@ async def rand_loot(scene: "Scene", rarity: int, hunter: Any, boost_percent: flo
             pet_changed = True
         if line and loot["id"] == LOOT_PET_LEVEL:
             pet_changed = True
+        if line and loot["id"] in (LOOT_EGG, LOOT_PET_LEVEL):
+            pet_reward = True
         return line
 
     source = items.current_source(items.SOURCE_BOSS)
@@ -867,6 +881,13 @@ async def rand_loot(scene: "Scene", rarity: int, hunter: Any, boost_percent: flo
                 drop_message += await drop(loot, True)
         elif random.random() * 100 <= weight:
             drop_message += await drop(loot, False)
+    if guaranteed_pet and pet_reward:
+        log.info("Shrine's guarantee for %s: the drop itself brought an egg or a level.", hunter.id)
+    elif guaranteed_pet:
+        line, changed = await _guaranteed_pet_reward(scene, hunter, int(rarity), cosmetic_rerolls=cosmetic_rerolls,
+                                                     notes=notes)
+        drop_message += line
+        pet_changed = pet_changed or changed
 
     embed = discord.Embed(title="Boss Drop - " + str(hunter), url=LOOT_IMAGE,
                           description=_with_notes("Boss wydropił:\n" + drop_message, notes), color=0xFCDB03)
@@ -890,11 +911,59 @@ async def rand_loot(scene: "Scene", rarity: int, hunter: Any, boost_percent: flo
     return drop_message
 
 
+async def _guaranteed_pet_reward(scene: "Scene", hunter: Any, rarity: int, *, cosmetic_rerolls: int = 0,
+                                 notes: list[str] | None = None) -> tuple[str, bool]:
+    """The shrine's promised egg or level for a drop that brought neither: ``(its line, the pet at his side changed)``.
+
+    A level when the pet at the hunter's side can still take one (hatched or
+    an egg, below the top level, not on a mission) - ``pets.level_up_pet``
+    WITHOUT ``chance``: a promise is never cut by the class of the pet
+    (``pets.LEVEL_CHANCE_FACTOR``).  Otherwise an egg, by the loot's own egg
+    path (:func:`_drop`: the pouch or a free place, a special boss's cosmetic
+    repeats).  ``("", False)`` when neither can be given (no room for an egg):
+    logged.  Never raises (a failure is logged and told to the owner).
+    """
+    bot = scene.bot
+    rows = {loot.get("id"): loot for loot in _loot_table(rarity)}
+    try:
+        leveled = bool(await _pets().level_up_pet(scene, hunter, album_note=notes))
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - the rest of the drop stands
+        log.exception("Shrine's guaranteed level for %s (%s) failed.", hunter, hunter.id)
+        await bot.log_to_owner(
+            f"Nie udało się dać graczowi {hunter} (<@{hunter.id}>) awansu towarzysza z kapliczki "
+            f"(`{type(exc).__name__}: {exc}`). Przyznaj ręcznie (**!PetLvlUp**).", ping=True)
+        return "", False
+    if leveled:
+        log.info("Shrine's guarantee for %s: a pet level.", hunter.id)
+        descr = str((rows.get(LOOT_PET_LEVEL) or {}).get("descr") or GUARANTEE_LEVEL_TEXT)
+        return "👉 " + descr + GUARANTEE_MARK + "\n", True
+    egg = dict(rows.get(LOOT_EGG) or {"id": LOOT_EGG, "descr": GUARANTEE_EGG_TEXT})
+    granted: list[Any] = []
+    line = await _drop(scene, hunter, egg, bonus=False, granted_out=granted, notes=notes,
+                       cosmetic_rerolls=cosmetic_rerolls)
+    if not line:
+        log.info("Shrine's guarantee for %s: no level possible and no room for an egg - nothing given.", hunter.id)
+        return "", False
+    log.info("Shrine's guarantee for %s: an egg.", hunter.id)
+    return line.rstrip("\n") + GUARANTEE_MARK + "\n", bool(granted and granted[0] is True)
+
+
 def _with_notes(description: str, notes: Sequence[str]) -> str:
     """A drop's description with the album's notes about its egg under it (cut to Discord's limit)."""
     if not notes:
         return description
     return (description.rstrip("\n") + "\n\n" + "\n\n".join(notes))[:4096]
+
+
+def shrine_loot(mods: Any) -> dict[str, bool]:
+    """The extra keyword of :func:`rand_loot` for the shrine's promise (``modifiers.GUARANTEED_PET_REWARD``).
+
+    Empty while the perk is off: the loot is then rolled by exactly the call it
+    always was.  ``mods``: what ``modifiers.load_modifiers`` returned at the start of the fight.
+    """
+    return {"guaranteed_pet": True} if int(mods.get(modifiers.GUARANTEED_PET_REWARD, 0) or 0) > 0 else {}
 
 
 def _special_loot(variant: str, rarity: int) -> dict[str, int]:
@@ -1388,11 +1457,12 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
         lost = fight_types.FightResult(won=False, losers_to_ban=banned)
         await _decided(bot, lost)
         await items.settle_dust(bot, dust)
+        shrine = await shrineperks.after_loss(bot, [hunter], mods)  # (the shrine's loss perks: once, here)
         if timed_out:
-            await _say_lost(scene, MSG_TOO_SLOW_LOST)
+            await _say_lost(scene, MSG_TOO_SLOW_LOST + shrine)
             line = hunter.name + " nie zdążył wpisać komend i boss uciekł."
         else:
-            await _say_lost(scene, MSG_MISTAKE_LOST)
+            await _say_lost(scene, MSG_MISTAKE_LOST + shrine)
             line = hunter.name + " pomylił się i nie zabił bossa."
         await _report_lost_fight(bot, line, [hunter], rarity, is_player_boss, player_boss)
         log.info("Single boss fight lost by %s (%s) in turn %s.", hunter, "timeout" if timed_out else "mistake", turn)
@@ -1418,7 +1488,7 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
                    database.update_ranking_table(bot, hunter.id, rarity, mods["points_boost"]))
     drop = await _guarded(bot, "łup", rand_loot(scene, rarity, hunter,
                                                 mods["drop_boost_perc"] + pet["DROP_PERC"],
-                                                **_special_loot(variant, rarity)), default="")
+                                                **_special_loot(variant, rarity), **shrine_loot(mods)), default="")
     if rarity == 4:  # (the mythic boss's own Fragment Boga: an own roll, never a loot row - features/godshards.py)
         drop += await _guarded(bot, "fragment boga", godshards.drop_fragment(
             scene, hunter, godshards.SOURCE_MYTHIC), default="")
@@ -1969,7 +2039,8 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
         lost = fight_types.FightResult(won=False, losers_to_ban=banned)
         await _decided(bot, lost)
         await items.settle_dust(bot, dust)
-        await _say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST)
+        shrine = await shrineperks.after_loss(bot, players, mods)  # (every member: the ban's scope)
+        await _say_lost(scene, (MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST) + shrine)
         await _report_lost_fight(bot, party + " pomyliło się i nie zabili bossa.", players, rarity,
                                  is_player_boss, player_boss)
         log.info("Group boss fight lost by %s in turn %s.", party, turn)
@@ -1995,7 +2066,8 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
         await _guarded(bot, f"punkty rankingowe gracza {hunter}",
                        database.update_ranking_table(bot, hunter.id, rarity, mods["points_boost"]))
         drop = await _guarded(bot, f"łup gracza {hunter}", rand_loot(
-            scene, rarity, hunter, mods["drop_boost_perc"] + pets[hunter.id]["DROP_PERC"], **special_loot),
+            scene, rarity, hunter, mods["drop_boost_perc"] + pets[hunter.id]["DROP_PERC"],
+            **special_loot, **shrine_loot(mods)),
             default="")
         # (the legendary boss's own Fragment Boga, rolled for every rewarded member: features/godshards.py)
         drop += await _guarded(bot, f"fragment boga gracza {hunter}", godshards.drop_fragment(

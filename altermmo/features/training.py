@@ -58,7 +58,7 @@ from typing import TYPE_CHECKING, Any, Awaitable, Mapping, Sequence
 import discord
 
 from ..core import timing, ui
-from . import boss, daily, events, pets
+from . import boss, daily, events, pets, shrineperks
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -136,6 +136,9 @@ MSG_TRAINING_EGG = ("Twój towarzysz to jeszcze jajko - na trening jest za wcze�
 #: The companion at his side is on a companion mission (features/missions.py) until ``when``.
 MSG_TRAINING_AWAY = ("Twój towarzysz jest na zleceniu - wróci {when} i dopiero wtedy będzie mógł trenować "
                      "<:Bedge:970576892874854400>")
+#: The companion at his side is injured by the shrine's perk (features/shrineperks.py) until ``when``.
+MSG_TRAINING_INJURED = ("Twój towarzysz jest ranny - wraca do walki {when}, a do tego czasu nie może trenować "
+                        "<:Sadge:936907659142111273> Możesz wyciągnąć ze stajni innego (**!stajnia**).")
 MSG_TRAINING_NOBODY = "*Plac treningowy świeci pustkami...*"
 MSG_TRAINING_DROPPED = "🥚 Bez wyklutego towarzysza u boku nie ma treningu - tym razem odpadają: {players}."
 MSG_TRAINING_ALONE = ("Towarzysz **{pet}** ({mention}) nie ma dziś z kim trenować <:Sadge:936907659142111273> "
@@ -359,9 +362,10 @@ def _fighter(member: Any, pet: Any) -> Fighter:
                    stats={key: _stat(pet, key.lower()) for key in STAT_KEYS})
 
 
-#: ``{away}``: ``pets.sql_not_away`` - a companion on a mission is "no companion" (a read-only query).
+#: ``{away}``: ``pets.sql_not_away`` - a companion on a mission is "no companion" (a read-only query);
+#: ``{injured}``: ``shrineperks.sql_not_injured`` - nor is an injured one (out of play).
 _SQL_SNAPSHOT = """SELECT o.PLAYER_ID AS OWNER_ID, p.* FROM PETOWNER o JOIN PETS p ON p.PET_ID = o.PET_ID
-                   WHERE o.PLAYER_ID = ANY($1::numeric[]) AND o.PET_ID > 0 AND {away}"""
+                   WHERE o.PLAYER_ID = ANY($1::numeric[]) AND o.PET_ID > 0 AND {away} AND {injured}"""
 
 
 async def _snapshot(bot: "AlterBot", members: Sequence[Any]) -> tuple[list[Fighter], list[Any]]:
@@ -371,12 +375,15 @@ async def _snapshot(bot: "AlterBot", members: Sequence[Any]) -> tuple[list[Fight
     only these rows: a companion put into the stable, renamed or rerolled
     later fights as it was.  A player without an active companion, or with an
     egg, is dropped - and so is one whose companion is on a companion mission
-    (defensive: a mission cannot be sent while the sign-up holds the channel).
+    (defensive: a mission cannot be sent while the sign-up holds the channel),
+    or whose companion is injured (``features/shrineperks.py``: out of play).
     """
     if not members:
         return [], []
     away = pets.sql_not_away("p.PET_ID", await pets.missions_table_ready(bot))
-    rows = await bot.db.fetch(_SQL_SNAPSHOT.format(away=away), [int(member.id) for member in members])
+    injured = shrineperks.sql_not_injured("p.PET_ID", await shrineperks.table_ready(bot))
+    rows = await bot.db.fetch(_SQL_SNAPSHOT.format(away=away, injured=injured),
+                              [int(member.id) for member in members])
     active: dict[int, Any] = {}
     for row in rows:
         active.setdefault(pets._int(row["owner_id"]), row)
@@ -413,6 +420,9 @@ class _TrainingSignUp(events._SignUp):
             return ui.MSG_FAILED
         if until is not None:  # (on a companion mission: back at ``until``)
             return MSG_TRAINING_AWAY.format(when=ui.when(until))
+        hurt = await shrineperks.injured_until(bot, pet["pet_id"]) if pet is not None else None
+        if hurt is not None:  # (out of play after a lost boss fight: back at ``hurt``)
+            return MSG_TRAINING_INJURED.format(when=ui.when(hurt))
         if pet is None:
             return MSG_TRAINING_NO_PET
         if pets._int(pet["pet_lvl"]) < 1:

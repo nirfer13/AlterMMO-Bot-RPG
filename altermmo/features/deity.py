@@ -66,7 +66,7 @@ from ..core.scene import Scene
 from ..core.state import BossInfo, EventType
 from ..settings import ASSETS_DIR, CONFIG_DIR
 from . import (bond, boss, daily, database, feedback, fight_types, items, modifiers, petpowers, pets, shortcuts,
-               wine)
+               shrineperks, wine)
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -439,25 +439,27 @@ async def _fight(scene: _Tracked, hunter: Any, deity: Deity, *, test: bool) -> f
         if await items.dust_saves(scene, dust, hunter, timed_out=timed_out):
             hp += 1  # the sentence counts for nothing: one more to write
             continue
-        return await _lost(scene, hunter, deity, quote, dust, timed_out=timed_out, test=test)
+        return await _lost(scene, hunter, deity, quote, dust, timed_out=timed_out, test=test, mods=mods)
     return await _won(scene, hunter, deity, mods, pet, dust, test=test)
 
 
 async def _lost(scene: _Tracked, hunter: Any, deity: Deity, quote: Quote, dust: Any, *, timed_out: bool,
-                test: bool) -> fight_types.FightResult:
+                test: bool, mods: dict[str, Any] | None = None) -> fight_types.FightResult:
     bot, channel = scene.bot, scene.channel
     fightlog.lost(channel, timed_out=timed_out)
     lost = fight_types.FightResult(won=False, losers_to_ban=[] if test else [hunter])
+    shrine = ""  # (the shrine's loss perks: a deity is the "next boss" too - features/shrineperks.py)
     if not test:
         await boss._decided(bot, lost)
         await items.settle_dust(bot, dust)
+        shrine = await shrineperks.after_loss(bot, [hunter], mods or {})
     scene.sent.clear()  # (the panel goes under what is said from here on)
     lines = [MSG_LOST.format(name=deity.name, player_id=int(hunter.id)),
              (MSG_LOST_SLOW if timed_out else MSG_LOST_WRONG).format(text=quote.text, author=quote.author)]
     if test:
         lines.append(MSG_TEST_NOTE)
     try:
-        await scene.send("\n".join(lines), allowed_mentions=_mentions(hunter))
+        await scene.send("\n".join(lines) + shrine, allowed_mentions=_mentions(hunter))
     except asyncio.CancelledError:
         raise
     except Exception:  # noqa: BLE001 - the fight stays lost
@@ -496,7 +498,8 @@ async def _won(scene: _Tracked, hunter: Any, deity: Deity, mods: dict[str, Any],
     await boss._guarded(bot, "punkty rankingowe", database.update_ranking_table(
         bot, hunter.id, DEITY_RARITY, mods.get("points_boost", 0)))
     drop = await boss._guarded(bot, "łup", boss.rand_loot(
-        scene, DEITY_RARITY, hunter, float(mods.get("drop_boost_perc", 0) or 0) + pet["DROP_PERC"]), default="")
+        scene, DEITY_RARITY, hunter, float(mods.get("drop_boost_perc", 0) or 0) + pet["DROP_PERC"],
+        **boss.shrine_loot(mods)), default="")
     if roll_pet():
         await _gift(scene, hunter)
     await bot.log_to_owner(LOG_WON.format(name=hunter.name, deity=deity.name, drop=drop or ""), ping=True)
