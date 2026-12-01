@@ -180,7 +180,8 @@ _KEY_SPAWN_NOTICE = "boss_spawn_notice"
 #: How far back the general chat is searched for left-over notices after a start.
 NOTICE_SWEEP_LIMIT = 300
 #: Events that only wait for a command; everything else is an activity in progress.
-_PASSIVE_EVENTS = (EventType.SHRINE, EventType.CHEST, EventType.MERCHANT, EventType.DUNGEON)
+#: (The "Echa rozmów" of 2026-12-01 as well: open while their emojis are looked for, the channel free.)
+_PASSIVE_EVENTS = (EventType.SHRINE, EventType.CHEST, EventType.MERCHANT, EventType.DUNGEON, EventType.ECHOES)
 #: How long (seconds) the boss waits for a running hunt / event before it takes the channel,
 #: and how often it looks (``GameState.wait_until_idle``).  It never waits for the mine.
 IDLE_TIMEOUT = 1800.0

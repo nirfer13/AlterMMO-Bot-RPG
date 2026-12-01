@@ -56,6 +56,10 @@ class EventType(enum.Enum):
     #: The Żniwiarz (``features/reaper.py``): never drawn by the event loop - he comes after a
     #: sacrifice (or ``!SpawnReaper``), so he is not in the events cog's ``EVENT_ORDER``.
     REAPER = 15
+    #: "Echa rozmów" (``features/echoes.py``, 2026-12-01): never drawn by the event loop - a busy chat on
+    #: the boss channel may set it off (or ``!SpawnEcho``).  Open like the merchant while it runs.
+    #: (Numbered apart from the others on purpose: events of parallel work take the next free numbers.)
+    ECHOES = 20
 
 
 class Busy(RuntimeError):

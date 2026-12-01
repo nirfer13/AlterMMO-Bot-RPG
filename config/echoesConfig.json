@@ -1,0 +1,25 @@
+{
+    "_opis": "Echa rozmow (features/echoes.py): gdy na kanale gry robi sie gwarno, pod kilkoma wczesniejszymi wiadomosciami graczy pojawiaja sie emotki; kto pierwszy kliknie emotke, ten ja zgarnia, a nagrody sa wydawane dopiero wtedy, gdy znajda sie WSZYSTKIE (inaczej nikt nic nie dostaje). Licza sie wiadomosci graczy na kanale gry (nie boty, nie komendy, nie odpowiedzi w trakcie walki). 'window_minutes' = z ilu ostatnich minut liczyc wiadomosci; wydarzenie moze sie zaczac, gdy jest ich WIECEJ niz 'messages_more_than' od co najmniej 'min_authors' roznych graczy. Wtedy losowanie: 'chance_percent' procent, najwyzej raz na 'roll_every_minutes' minut, najwyzej jedno wydarzenie dziennie. 'duration_seconds' = ile SEKUND gracze maja na znalezienie wszystkich emotek (liczone od chwili, gdy wszystkie emotki sa juz dodane i ogloszenie wyslane; 60 = minuta). Emotek jest 'emojis_base' + jedna za kazdego gracza ponad 'min_authors', najwyzej 'emojis_max'; kazda pod inna wiadomoscia, wybrana z 'host_pool' ostatnich wiadomosci graczy starszych niz 'host_min_age_seconds' sekund; gdy takich wiadomosci jest mniej niz 'emojis_min', wydarzenie sie nie zaczyna. 'progress_every_seconds' = jak czesto (najczesciej) odswiezac licznik 'Znalezione: X/N'. 'rewards' = emotki i nagrody: 'emoji', 'reward' ('scrolls' = Zwoj odrodzenia, 'shards' = Fragmenty zwojow, albo klucz przedmiotu: bait, revive_scroll, rope, tower_key, dust, feather...), 'count' = ile sztuk, 'weight' = waga losowania (0 = nie wypada), 'name' = jak nagroda jest wypisana w podsumowaniu (opcjonalnie). 'enabled' = false wylacza wydarzenie (komenda !SpawnEcho dalej dziala). Plik jest czytany na biezaco - restart bota nie jest potrzebny. Blad w pliku = wydarzenie wylaczone, a wlasciciel dostaje wiadomosc na kanale logow.",
+    "enabled": true,
+    "window_minutes": 30,
+    "messages_more_than": 30,
+    "min_authors": 4,
+    "chance_percent": 30,
+    "roll_every_minutes": 5,
+    "duration_seconds": 60,
+    "emojis_base": 5,
+    "emojis_max": 8,
+    "emojis_min": 4,
+    "host_pool": 40,
+    "host_min_age_seconds": 60,
+    "progress_every_seconds": 2,
+    "rewards": [
+        {"emoji": "📜", "reward": "scrolls", "count": 1, "weight": 30, "name": "Zwój odrodzenia"},
+        {"emoji": "🧩", "reward": "shards", "count": 3, "weight": 30, "name": "3 Fragmenty zwojów"},
+        {"emoji": "🪤", "reward": "bait", "count": 1, "weight": 15},
+        {"emoji": "🕊️", "reward": "revive_scroll", "count": 1, "weight": 10},
+        {"emoji": "🪢", "reward": "rope", "count": 1, "weight": 8},
+        {"emoji": "🗝️", "reward": "tower_key", "count": 1, "weight": 5},
+        {"emoji": "✨", "reward": "dust", "count": 1, "weight": 2}
+    ]
+}
