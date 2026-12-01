@@ -1448,19 +1448,23 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
     bot = scene.bot
     channel = scene.channel
     rarity = int(rarity)
+    from . import veterans
 
-    await scene.send(MSG_SINGLE_START.format(user_id=hunter.id))
+    # An experienced player skips the rules and their pause (owner, 2026-12-01: features/veterans.py).
+    skip_rules = await veterans.experienced(bot, [hunter])
+    if not skip_rules:
+        await scene.send(MSG_SINGLE_START.format(user_id=hunter.id))
     mods = await modifiers.load_modifiers(bot)
     pet = await _pet_skills(bot, hunter.id)
     from . import wine
 
     pet, drank = wine.pour_one(bot, hunter.id, pet)  # (a 100-letnie wino: more time - features/wine.py)
-    await wine.say_felt(scene, [hunter], [hunter.id] if drank else [])
+    felt = await wine.say_felt(scene, [hunter], [hunter.id] if drank else [])
     dust = await items.reserve_dust(bot, [hunter])  # (read now: nothing waits for the database in a round)
     from . import voiddim
 
     powers = await voiddim.prepare(scene, [hunter])  # (the companions' powers, before the countdown: voiddim.py)
-    await timing.pause(6)
+    await veterans.lead_in(skip_rules, 6, noticed=felt or powers.void)
     await database.update_history_table(bot, hunter.name)
     await challenge.countdown(channel)
 
@@ -2057,19 +2061,23 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
     players = list(players)
     party = "Party " + str(players[0].name)
     mentions = _mentions(players)
+    from . import veterans
 
+    # The rules and their pause are skipped only when EVERY member is experienced (features/veterans.py).
+    skip_rules = await veterans.experienced(bot, players)
     mods = await modifiers.load_modifiers(bot)
     pets = {player.id: await _pet_skills(bot, player.id) for player in players}
     from . import wine
 
-    await wine.say_felt(scene, players, wine.pour(bot, pets))  # (a 100-letnie wino: features/wine.py)
+    felt = await wine.say_felt(scene, players, wine.pour(bot, pets))  # (a 100-letnie wino: features/wine.py)
     dust = await items.reserve_dust(bot, players)  # (read now: nothing waits for the database in a round)
 
-    await scene.send(MSG_GROUP_START.format(mentions=mentions))
+    if not skip_rules:
+        await scene.send(MSG_GROUP_START.format(mentions=mentions))
     from . import voiddim
 
     powers = await voiddim.prepare(scene, players)  # (the companions' powers, before the countdown: voiddim.py)
-    await timing.pause(17)
+    await veterans.lead_in(skip_rules, 17, noticed=felt or powers.void)
     await database.update_history_table(bot, party)
 
     boss_hp = _scaled_hp(random_boss_hp(rarity),

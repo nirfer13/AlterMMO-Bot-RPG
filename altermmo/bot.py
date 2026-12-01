@@ -22,7 +22,7 @@ from .core.scene import Scene
 from .core.state import GameState
 from .core.storage import IdListFile, JsonFile, migrate_legacy_file
 from .core.supervisor import Supervisor
-from .features import boss_cycle, feedback, pace, petcards
+from .features import boss_cycle, feedback, pace, petcards, veterans
 from .features.boss_cycle import BossCycle
 from .settings import COMMAND_PREFIX, COMMAND_PREFIXES, PROJECT_ROOT, Ids, Settings, Timings
 
@@ -460,6 +460,9 @@ class AlterBot(commands.Bot):
             # what may be off for this run (nothing retries the ALTER before a restart).  Only a
             # database failure gets here - the notes above never raise for a broken module.
             self._startup_notes.append(MSG_DATABASE_DOWN_AT_START.format(error=type(exc).__name__))
+        # Every decided fight is counted from now on; today's veterans come from the fight archive
+        # once (features/veterans.py: the experienced skip the rules; never raises).
+        veterans.install(self)
         if not petcards.pillow_available():
             log.error("Pillow is not installed: pet cards (frames, seals, Holo) are off.")
             self._startup_notes.append(MSG_NO_PILLOW)

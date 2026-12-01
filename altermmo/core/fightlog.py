@@ -405,6 +405,11 @@ _watches: dict[tuple[int, int], _Watch] = {}
 #: Background tasks started through :func:`spawn` (cancelled by :func:`stop`).
 _tasks: set[asyncio.Task] = set()
 
+#: Told of every DECIDED fight (won, lost, a draw - not an interrupted one) the moment it is decided:
+#: ``features/veterans.py`` counts the fighters' fights (owner, 2026-12-01: the experienced skip the rules).
+#: Synchronous and quick (it may only start background work); whatever it raises is swallowed.
+decided_hook: Callable[[Fight], None] | None = None
+
 
 def _never_raises(default: Any = None) -> Callable[[F], F]:
     """The journal is a by-product: whatever goes wrong in it must not reach a fight."""
@@ -521,6 +526,17 @@ def _close(channel: Any, end: End, *, losers: Iterable[int] = (), winners: Itera
     return fight
 
 
+def _decided(fight: Fight) -> None:
+    """Tell :data:`decided_hook` that ``fight`` was decided.  Never raises."""
+    hook = decided_hook
+    if hook is None:
+        return
+    try:
+        hook(fight)
+    except Exception:  # noqa: BLE001 - a by-product, see _never_raises
+        log.exception("Fight journal: the hook of a decided fight failed (the fight is not affected).")
+
+
 def _last_asked(fight: Fight) -> Round | None:
     """The newest round in which somebody was asked a word."""
     return next((entry for entry in reversed(fight.rounds) if entry.outcome is not Outcome.PET_ATTACK), None)
@@ -547,6 +563,7 @@ def lost(channel: Any, *, timed_out: bool | None = None) -> Fight | None:
     else:
         fight.reason = "timeout" if timed_out else "mistake" if timed_out is not None else ""
     log.info("%s", lost_line(fight))
+    _decided(fight)
     _settle(fight)
     return fight
 
@@ -559,6 +576,7 @@ def won(channel: Any, *, winner: Any = None, loser: Any = None) -> Fight | None:
         return None
     if loser is None:
         fight.winners = tuple(player_id for player_id, _ in fight.fighters)
+        _decided(fight)
         _settle(fight)
         return fight
     loser_id = _ident(loser)[0]
@@ -570,6 +588,7 @@ def won(channel: Any, *, winner: Any = None, loser: Any = None) -> Fight | None:
                            if entry.outcome in (Outcome.TIMEOUT, Outcome.WRONG_WORD)), None)
     fight.reason = "duel"
     log.info("%s", lost_line(fight))
+    _decided(fight)
     _settle(fight)
     return fight
 
@@ -579,6 +598,7 @@ def draw(channel: Any) -> Fight | None:
     """The fight on ``channel`` ended without a winner or a loser."""
     fight = _close(channel, End.DRAW)
     if fight is not None:
+        _decided(fight)
         _settle(fight)
     return fight
 

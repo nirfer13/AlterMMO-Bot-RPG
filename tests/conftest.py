@@ -377,6 +377,41 @@ def _no_pace_database(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_veterans_database(monkeypatch):
+    """The experienced players' counter (features/veterans.py) neither reads, counts nor seeds unless a test asks.
+
+    Every boss fight, hunt and tower floor reads its fighters' fights and
+    scrolls before the countdown, and every decided fight would be counted in
+    the background: against the ``game`` fixture's database the read would sit
+    out its timeout and a write left running would outlive a ``game_db`` test.
+    So by default nobody is experienced (the rules are shown, as the existing
+    tests expect), nothing is counted, the archive is not seeded and no bot's
+    hook stays in the journal.  A test of the counter puts the real functions
+    back (``veterans._real_read`` / ``_real_write`` / ``_real_seed_table`` /
+    ``_real_seed``).
+    """
+    from altermmo.core import fightlog
+    from altermmo.features import veterans
+
+    async def read(bot, ids):
+        return {}
+
+    async def write(bot, ids):
+        return False
+
+    async def seed_table(bot, found):
+        return None
+
+    async def seed(bot):
+        return 0
+
+    for name, fake in (("_read", read), ("_write", write), ("_seed_table", seed_table), ("seed", seed)):
+        monkeypatch.setattr(veterans, f"_real_{name.lstrip('_')}", getattr(veterans, name), raising=False)
+        monkeypatch.setattr(veterans, name, fake)
+    monkeypatch.setattr(fightlog, "decided_hook", None)
+
+
+@pytest.fixture(autouse=True)
 def _no_void_dimension(monkeypatch):
     """No fight happens in the Wymiar Pustki unless a test asks for it (features/voiddim.py).
 

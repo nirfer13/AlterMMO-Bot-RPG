@@ -881,18 +881,23 @@ async def hunt_mobs(scene: "Scene", rarity: int, is_player_boss: bool, player_bo
 
     hunters = await _gather_hunters(scene, first, panel)
     mentions = _mentions(hunters)
-    await scene.send((MSG_GROUP_START if len(hunters) > 1 else MSG_SOLO_START).format(mentions=mentions))
+    from . import veterans
+
+    # Experienced hunters (all of them) skip the rules and their pause (owner, 2026-12-01: features/veterans.py).
+    skip_rules = await veterans.experienced(bot, hunters)
+    if not skip_rules:
+        await scene.send((MSG_GROUP_START if len(hunters) > 1 else MSG_SOLO_START).format(mentions=mentions))
 
     mods = await modifiers.load_modifiers(bot)
     pets = {hunter.id: await pet_skills(bot, hunter.id) for hunter in hunters}
     from . import wine
 
-    await wine.say_felt(scene, hunters, wine.pour(bot, pets))  # (a 100-letnie wino: features/wine.py)
+    felt = await wine.say_felt(scene, hunters, wine.pour(bot, pets))  # (a 100-letnie wino: features/wine.py)
     dust = await items.reserve_dust(bot, hunters)  # (read now: nothing waits for the database in a round)
     from . import voiddim
 
     powers = await voiddim.prepare(scene, hunters)  # (the companions' powers, before the countdown: voiddim.py)
-    await timing.pause(9)
+    await veterans.lead_in(skip_rules, 9, noticed=felt or powers.void)
     await challenge.countdown(channel)
 
     mob_hp = scaled_hp(random_boss_hp(rarity), mods["hp_boost_perc"] - mods["hp_reduced_perc"]
