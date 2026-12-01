@@ -871,13 +871,16 @@ async def hunt_mobs(scene: "Scene", rarity: int, is_player_boss: bool, player_bo
 
     await wine.say_felt(scene, hunters, wine.pour(bot, pets))  # (a 100-letnie wino: features/wine.py)
     dust = await items.reserve_dust(bot, hunters)  # (read now: nothing waits for the database in a round)
+    from . import voiddim
+
+    powers = await voiddim.prepare(scene, hunters)  # (the companions' powers, before the countdown: voiddim.py)
     await timing.pause(9)
     await challenge.countdown(channel)
 
     mob_hp = scaled_hp(random_boss_hp(rarity), mods["hp_boost_perc"] - mods["hp_reduced_perc"]
                        - pets[hunters[0].id]["LOWHP_PERC"])
     shown_hp = mob_hp  # (the shown turn time: a round undone by a dust adds time, never a turn)
-    actions = modifiers.fight_actions(mods, MOB_ACTIONS, "Potwór")
+    actions = powers.actions(modifiers.fight_actions(mods, MOB_ACTIONS, "Potwór"), "Potwór")
     log.info("Hunt: %s vs a monster of rarity %s, hp %s.", [str(hunter) for hunter in hunters], rarity, mob_hp)
 
     fightlog.begin(channel, fightlog.KIND_HUNT, hunters, detail=rarity)
@@ -891,9 +894,9 @@ async def hunt_mobs(scene: "Scene", rarity: int, is_player_boss: bool, player_bo
 
         if not roll(pet["REPLACE_PERC"]):
             if turn == 1:
-                limit = FIRST_ROUND_TIME
+                limit = powers.limit(hunter, FIRST_ROUND_TIME)
             else:
-                limit = (5 - rarity) * (100 - mods["time_reduced_perc"] + pet["SLOW_PERC"]) / 100
+                limit = powers.limit(hunter, 5 - rarity, 100 - mods["time_reduced_perc"] + pet["SLOW_PERC"])
             result = await fight_round(bot, channel, str(turn) + ". **" + str(hunter) + "**: " + prompt,
                                        players=hunters, limit=limit, word=word, asked=hunter, turn=turn)
             if result is None:

@@ -1275,6 +1275,9 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
     pet, drank = wine.pour_one(bot, hunter.id, pet)  # (a 100-letnie wino: more time - features/wine.py)
     await wine.say_felt(scene, [hunter], [hunter.id] if drank else [])
     dust = await items.reserve_dust(bot, [hunter])  # (read now: nothing waits for the database in a round)
+    from . import voiddim
+
+    powers = await voiddim.prepare(scene, [hunter])  # (the companions' powers, before the countdown: voiddim.py)
     await timing.pause(6)
     await database.update_history_table(bot, hunter.name)
     await challenge.countdown(channel)
@@ -1282,11 +1285,12 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
     # The mythic boss keeps its own words: the "changed commands" of the shrine are short
     # and would make it the easiest fight (owner's decision).
     actions = MYTHIC_ACTIONS if rarity == 4 else modifiers.fight_actions(mods, BOSS_ACTIONS, "Boss")
+    actions = powers.actions(actions, "Boss")  # (the Wymiar Pustki's words come over all of them)
     boss_hp = _scaled_hp(random_boss_hp(rarity),
                          mods["hp_boost_perc"] - mods["hp_reduced_perc"] - pet["LOWHP_PERC"])
     base_time = MYTHIC_ROUND_TIME if rarity == 4 else 5 - rarity
-    round_time = base_time * (100 - mods["time_reduced_perc"] + mods["time_increased_perc"]
-                              + pet["SLOW_PERC"]) / 100
+    round_percent = 100 - mods["time_reduced_perc"] + mods["time_increased_perc"] + pet["SLOW_PERC"]
+    round_time = base_time * round_percent / 100
     banned = [hunter] if mods["ban_loser"] > 0 else []
     record_hp = boss_hp  # (the record's turn time: a round undone by a dust adds time, never a turn)
     log.info("Single boss fight: %s (%s) vs rarity %s, hp %s, %.2f s per word.",
@@ -1300,7 +1304,8 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
         word, prompt = actions[random.randint(0, len(actions) - 1)]
 
         if not _roll(pet["REPLACE_PERC"]):
-            limit = FIRST_ROUND_TIME if turn == 1 else round_time
+            limit = (powers.limit(hunter, FIRST_ROUND_TIME) if turn == 1
+                     else powers.limit(hunter, base_time, round_percent))
             result = await _boss_round(bot, channel, str(turn) + ". " + prompt, players=[hunter], limit=limit,
                                        word=word, asked=hunter, turn=turn)
             timed_out = result.outcome is Outcome.TIMEOUT
@@ -1408,6 +1413,10 @@ async def duel_fight(scene: "Scene", participants: Sequence[Any], ban: bool = Tr
         if avatar is not None:
             embed.set_thumbnail(url=avatar)
         await scene.send(embed=embed)
+    from . import voiddim
+
+    powers = await voiddim.prepare(scene, duelers)  # (the companions' powers, before the countdown: voiddim.py)
+    actions = powers.actions(DUEL_ACTIONS, "Przeciwnik")
 
     # Who starts: the first one to type the spell.
     spell = random.choice(SPELL_WORDS)
@@ -1450,14 +1459,14 @@ async def duel_fight(scene: "Scene", participants: Sequence[Any], ban: bool = Tr
             await bond.after_fight(scene, duelers)  # (played to its end: features/bond.py)
             return False, None
 
-        word, prompt = DUEL_ACTIONS[random.randint(0, len(DUEL_ACTIONS) - 1)]
+        word, prompt = actions[random.randint(0, len(actions) - 1)]
         me = (starter + turn - 1) % 2
         foe = 1 - me
         fighter = duelers[me]
         pet = pets[me]
 
         if not _roll(pet["REPLACE_PERC"]):
-            limit = DUEL_ROUND_TIME * (100 + pet["SLOW_PERC"]) / 100
+            limit = powers.limit(fighter, DUEL_ROUND_TIME, 100 + pet["SLOW_PERC"])
             result = await _ask(bot, channel, str(turn) + ". **" + str(fighter.name) + "**: " + prompt,
                                 players=duelers, limit=limit, word=word, asked=fighter, turn=turn)
             if result is None:
@@ -1491,7 +1500,7 @@ async def duel_fight(scene: "Scene", participants: Sequence[Any], ban: bool = Tr
                 damage = (limit - result.elapsed) / 3
                 await scene.send(MSG_DUEL_MISTAKE_WEAK)
         else:
-            limit = DUEL_ROUND_TIME
+            limit = powers.scaled(DUEL_ROUND_TIME)
             fightlog.pet_attack(channel, turn, fighter, word)
             sent_at = time.monotonic()
             await scene.send("~~" + str(turn) + ". " + str(fighter.name) + ":" + prompt + "~~ " + MSG_PET_ATTACKS)
@@ -1843,6 +1852,9 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
     dust = await items.reserve_dust(bot, players)  # (read now: nothing waits for the database in a round)
 
     await scene.send(MSG_GROUP_START.format(mentions=mentions))
+    from . import voiddim
+
+    powers = await voiddim.prepare(scene, players)  # (the companions' powers, before the countdown: voiddim.py)
     await timing.pause(17)
     await database.update_history_table(bot, party)
 
@@ -1851,7 +1863,7 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
                          - sum(pets[player.id]["LOWHP_PERC"] for player in players))
     chances = GROUP_SPARE_CHANCES
     banned = list(players) if mods["ban_loser"] > 0 else []
-    actions = modifiers.fight_actions(mods, BOSS_ACTIONS, "Boss")
+    actions = powers.actions(modifiers.fight_actions(mods, BOSS_ACTIONS, "Boss"), "Boss")
     record_hp = boss_hp  # (the record's turn time: a round undone by a dust adds time, never a turn)
     log.info("Group boss fight: %s, hp %s.", party, boss_hp)
     await challenge.countdown(channel)
@@ -1867,10 +1879,10 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
 
         if not _roll(pet["REPLACE_PERC"]):
             if turn == 1:
-                limit = FIRST_ROUND_TIME
+                limit = powers.limit(hunter, FIRST_ROUND_TIME)
             else:
-                limit = GROUP_ROUND_TIME * (100 - mods["time_reduced_perc"] + mods["time_increased_perc"]
-                                            + pet["SLOW_PERC"]) / 100
+                limit = powers.limit(hunter, GROUP_ROUND_TIME, 100 - mods["time_reduced_perc"]
+                                     + mods["time_increased_perc"] + pet["SLOW_PERC"])
             result = await _boss_round(bot, channel, str(turn) + ". **" + str(hunter) + "**: " + prompt,
                                        players=players, limit=limit, word=word, asked=hunter, turn=turn)
             timed_out = result.outcome is Outcome.TIMEOUT

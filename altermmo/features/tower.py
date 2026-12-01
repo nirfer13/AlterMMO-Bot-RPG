@@ -281,13 +281,18 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
 
     pet, drank = wine.pour_one(bot, hunter.id, pet)  # (a 100-letnie wino: this floor - features/wine.py)
     await wine.say_felt(scene, [hunter], [hunter.id] if drank else [])
+    from . import voiddim
+
+    powers = await voiddim.prepare(scene, [hunter])  # (the companions' powers, this floor - voiddim.py)
     await timing.pause(8)
     await challenge.countdown(channel)
 
     floor_hp = daily.scaled_hp(random_tower_hp(tower_level), -pet["LOWHP_PERC"])
     shown_hp = floor_hp  # (the shown turn time: a round undone by a dust adds time, never a turn)
     dust = progress.get("dust") if progress is not None else None
-    round_time = float(ROUND_TIME_BASE / max(tower_level, 1)) * (100 + pet["SLOW_PERC"]) / 100
+    round_seconds = float(ROUND_TIME_BASE / max(tower_level, 1))
+    round_time = round_seconds * (100 + pet["SLOW_PERC"]) / 100
+    actions = powers.actions(daily.MOB_ACTIONS, "Potwór")
     log.info("Tower: %s (%s) on floor %s, hp %s, %.2f s per word.", hunter, hunter.id, tower_level,
              floor_hp, round_time)
 
@@ -296,10 +301,11 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
     turn = 0
     while True:
         turn += 1
-        word, prompt = daily.MOB_ACTIONS[random.randint(0, len(daily.MOB_ACTIONS) - 1)]
+        word, prompt = actions[random.randint(0, len(actions) - 1)]
 
         if not daily.roll(pet["REPLACE_PERC"]):
-            limit = FIRST_ROUND_TIME if turn == 1 else round_time
+            limit = (powers.limit(hunter, FIRST_ROUND_TIME) if turn == 1
+                     else powers.limit(hunter, round_seconds, 100 + pet["SLOW_PERC"]))
             result = await daily.fight_round(bot, channel,
                                              str(turn) + ". **" + str(hunter) + "**: " + prompt,
                                              players=[hunter], limit=limit,
