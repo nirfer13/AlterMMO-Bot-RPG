@@ -736,3 +736,13 @@ def test_broken_theft_file_entries_are_ignored(game):
     assert [xpsteal.pending(bot, player) for player in (1, 2, 3, 4, 5)] == [[], [], [1000], [2500], []]
     assert xpsteal._consume(bot, 3) == 1000 and xpsteal._consume(bot, 1) is None   # broken ones skipped
     assert bot.store.xp_thefts.load() == {"1": None, "2": 2500, "4": [2500]}
+
+
+def test_off_peak_every_drawable_event_has_the_same_chance():
+    """Owner, 2026-12-01: "Wyrównaj w ciągu dnia dwie pierwsze kategorie" - 10 events, 10 % each."""
+    from altermmo.cogs import events as events_cog
+    from altermmo.core.state import EventType
+
+    drawable = {event: weight for event, weight in zip(events_cog.EVENT_ORDER, events_cog.OFF_PEAK_WEIGHTS) if weight}
+    assert set(drawable.values()) == {1} and len(drawable) == 10
+    assert not {EventType.PARTY, EventType.DUEL, EventType.TRAINING} & set(drawable)

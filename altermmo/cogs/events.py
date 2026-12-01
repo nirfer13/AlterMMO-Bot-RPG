@@ -76,7 +76,10 @@ EVENT_ORDER = (EventType.SHRINE, EventType.CHEST, EventType.INVASION, EventType.
 #: ``features/story.py``) have the mine's weight too - one event type for all of them; which
 #: story comes is drawn by the weights in their files (``config/stories/``).
 PEAK_WEIGHTS = (1, 1, 2, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1)
-OFF_PEAK_WEIGHTS = (2, 2, 1, 0, 2, 2, 2, 0, 0, 1, 1, 1, 1)
+#: Owner, 2026-12-01 ("Wyrównaj w ciągu dnia dwie pierwsze kategorie"): off-peak every drawable event
+#: has the same chance (it was 2 for the shrine, chest, memory, hunting and Dova, 1 for the rest);
+#: the party, the duel and the training stay evening/weekend events.
+OFF_PEAK_WEIGHTS = (1, 1, 1, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1)
 DEBUG_WEIGHTS = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)
 PEAK_HOURS = range(18, 22)
 #: A ritual is not started when the scheduled boss is due sooner than the
