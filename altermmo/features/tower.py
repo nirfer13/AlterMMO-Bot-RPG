@@ -47,7 +47,7 @@ from ..core import challenge, fightlog, guards, io, timing, ui
 from ..core.challenge import Outcome
 from ..core.state import BossPhase
 from ..settings import ASSETS_DIR
-from . import bond, boss, daily, database, items
+from . import bond, boss, daily, database, items, shortcuts
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -81,9 +81,13 @@ TOWER_IMAGE = ("https://www.altermmo.pl/wp-content/uploads/alter0000_Huge_myster
                "lights_inside._F_2fe81cd9-bff9-4bbe-af41-8101162ec6b9.png")
 TOWER_COLOUR = 0xFF0019
 
+#: The rules before a floor: one short line each (owner, 2026-12-01: "w bardziej przystępnej formie").
 MSG_FIGHT_START = ("Rozpoczyna się walka w Wieży Śmierci, <@{user_id}>! Każde piętro to coraz trudniejszy "
-                   "boss do pokonania <:REEeee:790963160495947856>! Wpisz pojawiające się słowa tak szybko, "
-                   "jak to możliwe! Wielkość liter nie ma znaczenia! Wpisz słowa bez spacji! Przygotuj się!")
+                   "boss do pokonania <:REEeee:790963160495947856>!\n"
+                   "⌨️ Wpisuj pojawiające się słowa **jak najszybciej**.\n"
+                   "🔤 Wielkość liter **nie ma znaczenia**.\n"
+                   "🚫 Słowa wpisuj **bez spacji**.\n"
+                   "Przygotuj się!")
 MSG_FLOOR_CLEARED = "Brawo <@{user_id}> <:ok:990161663053422592> Piętro zaliczone!"
 MSG_MISTAKE_LOST = ("Pomyliłeś się! <:PepeHands:783992337377918986> Spróbuj ponownie w przyszłym tygodniu - albo "
                     "wcześniej, z Kluczem do wieży! <:RIP:912797982917816341> Twój rekord został zapisany!")
@@ -342,11 +346,14 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
 
         fightlog.lost(channel, timed_out=timed_out)
         # (Guarded: a lost floor stays lost when the message cannot be sent - it must not turn
-        # into "a technical problem" that gives the attempt back.)
-        await daily.say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST)
+        # into "a technical problem" that gives the attempt back.  A lost floor ends the run: its
+        # last message gets "Wróć do Panelu gry" - boss._closing.)
+        await daily.say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST,
+                             view=await boss._closing(scene, [hunter]))
         log.info("Tower: %s lost on floor %s (%s) in turn %s.", hunter, tower_level,
                  "timeout" if timed_out else "mistake", turn)
-        await bond.after_fight(scene, [hunter])  # (a shared day with the pet at one's side: features/bond.py)
+        # (a shared day with the pet at one's side: features/bond.py; credited by boss._closing)
+        await bond.after_fight(scene, [hunter], credited=True, view=shortcuts.panel_view(bot, channel))
         return False
 
     # -- the floor is cleared: from here on nothing may turn it into a failure --
@@ -359,13 +366,17 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
                         scene.send(MSG_FLOOR_CLEARED.format(user_id=hunter.id)), context=context)
     await daily.guarded(bot, "czas walki", scene.send(daily.fight_time_message(fight_time, shown_hp)),
                         context=context)
+    top = tower_level >= TOWER_FLOORS  # (the top floor: the run's end - "Wróć do Panelu gry")
+    if top:
+        await bond.credit_fighters(scene, [hunter])  # (its news comes after the drop embed: rand_loot)
     with items.loot_source(items.SOURCE_TOWER):  # (some rows never drop in the tower: features/items.py)
         await daily.guarded(bot, f"łup <@{hunter.id}> za piętro {tower_level}",
-                            boss.rand_loot(scene, floor_loot_rarity(tower_level), hunter, pet["DROP_PERC"]),
+                            boss.rand_loot(scene, floor_loot_rarity(tower_level), hunter, pet["DROP_PERC"],
+                                           panel=top),
                             context=context)
     await daily.guarded(bot, f"rekord wieży <@{hunter.id}> (piętro {tower_level})",
                         _store_record(bot, hunter.id, tower_level, fight_time), context=context)
-    await bond.after_fight(scene, [hunter])
+    await bond.after_fight(scene, [hunter], credited=top, view=shortcuts.panel_view(bot, channel) if top else None)
     return True
 
 

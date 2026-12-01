@@ -73,7 +73,7 @@ def loot(monkeypatch):
     """Record ``daily.rand_loot`` calls instead of granting loot."""
     calls: list[tuple] = []
 
-    async def rand_loot(scene, rarity, hunter, boost_percent):
+    async def rand_loot(scene, rarity, hunter, boost_percent, **kwargs):
         calls.append((rarity, hunter, boost_percent))
         return ""
 
@@ -87,7 +87,7 @@ def loot_sources(loot, monkeypatch):
     sources: list = []
     recorded = events.daily.rand_loot
 
-    async def rand_loot(scene, rarity, hunter, boost_percent):
+    async def rand_loot(scene, rarity, hunter, boost_percent, **kwargs):
         sources.append(items.LOOT_SOURCE.get())
         return await recorded(scene, rarity, hunter, boost_percent)
 
@@ -315,8 +315,8 @@ async def test_party_winner_left_the_server(game, loot, quick, monkeypatch):
     join_on(game, "Zdrowie Mecenas!", ala, ola)
     toast_answers(game, (ala, TOAST, 0))
 
-    def leave(message) -> None:
-        if "Ranking pijaków!" in message.text and ala in game.guild.members:
+    def leave(message) -> None:  # (on the ranking's picture: the winner is looked up before the ranking)
+        if "1.png" in message.files and ala in game.guild.members:
             game.guild.members.remove(ala)
 
     game.channel.send_hooks.append(leave)
@@ -651,7 +651,7 @@ def duels(monkeypatch):
     """Scripted ``boss.duel_fight``: the first fighter wins unless ``duels.results`` says otherwise."""
     record = SimpleNamespace(calls=[], results=[])
 
-    async def duel_fight(scene, participants, ban=True):
+    async def duel_fight(scene, participants, ban=True, **kwargs):
         record.calls.append((list(participants), ban))
         if record.results:
             return record.results.pop(0)

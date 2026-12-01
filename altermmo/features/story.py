@@ -844,10 +844,11 @@ class StoryPage:
                 return True, self.run.offered[click.key]
 
     async def close(self, card: Card, lines: Sequence[str]) -> None:
-        """The last page: the ending with its reward, no buttons."""
+        """The last page: the ending with its reward - no buttons but "Wróć do Panelu gry" (the event's end)."""
         run, story = self.run, self.run.story
         picture, thumbnail = story.picture(card.picture), story.picture(card.thumbnail)
-        await self.view.close(embed=page(story, card, run, lines=lines, picture=picture, thumbnail=thumbnail))
+        await self.view.close(embed=page(story, card, run, lines=lines, picture=picture, thumbnail=thumbnail),
+                              **events._closing(self.scene))
 
 
 async def spawn_story(scene: "Scene", wanted: str | None = None) -> bool:
@@ -876,7 +877,7 @@ async def spawn_story(scene: "Scene", wanted: str | None = None) -> bool:
                          else events._with_line(embed, MSG_PLAYER.format(mention=player.mention)))
         await events._answer_late_clicks(view, MSG_TOO_LATE, chosen=player)
     if player is None:
-        await scene.send(MSG_NOBODY.format(title=story.title))
+        await scene.send(MSG_NOBODY.format(title=story.title), **events._closing(scene))
         return False
     run = Run(story=story, player=player)
     run.deadline = time.monotonic() + timing.timeout(story.limit_seconds)

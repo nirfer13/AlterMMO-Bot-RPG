@@ -115,7 +115,7 @@ import discord
 from ..core import challenge, fightlog, io, timing, ui
 from ..core.state import BossPhase, EventType
 from ..settings import ASSETS_DIR, CONFIG_DIR
-from . import daily, godshards, items
+from . import daily, godshards, items, shortcuts
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -184,10 +184,11 @@ MSG_SOUL: Mapping[str, str] = {
     "M": "*Mityczna dusza. Nawet Żniwiarz rzadko takie widuje.*",
 }
 #: The challenge and the rules (shown until the fight is over; gone when nobody accepted).
+#: (One rule a line - owner, 2026-12-01: "w bardziej przystępnej formie, żeby łatwo to przeczytać".)
 MSG_CHALLENGE = ("*Dusze należą do mnie. Chcesz coś ode mnie dostać? Pokaż, że w ciemności widzisz lepiej niż ja.*"
-                 "\n\nW każdej rundzie Żniwiarz wskaże czaszkę 💀, trupią główkę ☠️ albo kość 🦴 - znajdź ją wśród "
-                 "przycisków i kliknij, zanim minie czas. Jedna pomyłka albo spóźnienie i Żniwiarz odchodzi z duszą, "
-                 "a Ty z niczym.")
+                 "\n\n🎯 W każdej rundzie Żniwiarz wskaże **czaszkę 💀, trupią główkę ☠️ albo kość 🦴**."
+                 "\n🔍 **Znajdź ją** wśród przycisków i kliknij, zanim minie czas."
+                 "\n💀 Jedna pomyłka albo spóźnienie - Żniwiarz **odchodzi z duszą**, a Ty z niczym.")
 #: Only while the button is there (Discord's live "za minutę").
 MSG_ACCEPT_UNTIL = "Kliknij **Stań do walki** - czas mija {when}."
 MSG_ACCEPTED = "⚔️ <@{player_id}> staje do walki!"
@@ -811,6 +812,20 @@ class Reaper:
             await items.settle_dust(bot, guard)  # (never raises)
         if result == _Fight.WON:
             await self._prize()
+        elif result == _Fight.LOST and self.fight.panel_left:
+            await self._panel_alone()
+
+    async def _panel_alone(self) -> None:
+        """ "Wróć do Panelu gry" on a message of its own (a lost fight's full grid had no room).  Never raises."""
+        view = shortcuts.panel_view(self.bot, self.channel)
+        if view is None:
+            return
+        try:
+            await io.send(self.channel, view=view)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - only a shortcut
+            log.info("Reaper: the panel's link could not be posted (%s: %s).", type(exc).__name__, exc)
 
     def _appearance(self, *, picture_name: str | None, when: str | None = None, line: str | None = None,
                     challenge_shown: bool = True) -> discord.Embed:
@@ -849,8 +864,10 @@ class Reaper:
             click = await view.next(seconds)
             if click is None:
                 log.info("Reaper: %s did not accept in time.", self.player_id)
+                # (He is gone: the visit's last message gets "Wróć do Panelu gry" in place of the button.)
                 await view.close(embed=self._appearance(picture_name=name, line=MSG_NOT_ACCEPTED,
-                                                        challenge_shown=False))
+                                                        challenge_shown=False),
+                                 view=shortcuts.panel_view(self.bot, self.channel))
                 return False
             accepted = self._appearance(picture_name=name, line=MSG_ACCEPTED.format(player_id=self.player_id))
             answered = await ui.update(click.interaction, embed=accepted, view=None)
@@ -864,7 +881,11 @@ class Reaper:
 
     async def _prize(self) -> None:
         """The Proch poświęcenia (stored first, told afterwards; once), a monster's drop and, rarely, his Fragment
-        Boga (``godshards.drop_fragment``).  Never raises."""
+        Boga (``godshards.drop_fragment``).  Never raises.
+
+        The visit's last message gets "Wróć do Panelu gry" (owner, 2026-12-01): the drop, or the
+        fragment's message after it (stored before the drop, told after it - ``find_fragment``).
+        """
         if self.paid:
             return
         self.paid = True  # (claimed before anything is awaited)
@@ -879,10 +900,18 @@ class Reaper:
             raise
         except Exception as exc:  # noqa: BLE001 - the ash is stored; only the words are missing
             log.warning("Reaper: the prize of %s could not be told (%s: %s).", self.player_id, type(exc).__name__, exc)
+        found = None
+        try:  # (his own Fragment Boga: features/godshards.py; it never raises)
+            found = await godshards.find_fragment(self.scene.with_author(member), member, godshards.SOURCE_REAPER)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - the ash is given; the owner reads the log
+            log.exception("Reaper: the god fragment roll of %s failed.", self.player_id)
         config = self.config
         boost = _rng.randint(config.boost_min, config.boost_max)
         try:
-            await daily.rand_loot(self.scene.with_author(member), config.loot_rarity, member, boost)
+            await daily.rand_loot(self.scene.with_author(member), config.loot_rarity, member, boost,
+                                  panel=not (found and found.text))
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - half given or not: the owner checks
@@ -890,12 +919,13 @@ class Reaper:
             with contextlib.suppress(Exception):
                 await bot.log_to_owner(LOG_LOOT_FAILED.format(player_id=self.player_id, error=type(exc).__name__),
                                        ping=True)
-        try:  # (his own Fragment Boga, after the ash and the loot: features/godshards.py; it never raises)
-            await godshards.drop_fragment(self.scene.with_author(member), member, godshards.SOURCE_REAPER)
-        except asyncio.CancelledError:
-            raise
-        except Exception:  # noqa: BLE001 - the ash and the loot are given; the owner reads the log
-            log.exception("Reaper: the god fragment roll of %s failed.", self.player_id)
+        if found is not None:  # (after the ash and the loot)
+            try:
+                await godshards.tell_fragment(self.scene.with_author(member), found, panel=True)
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 - the fragment is given; the owner reads the log
+                log.exception("Reaper: the god fragment of %s could not be told.", self.player_id)
 
     async def _store_ash(self) -> bool:
         """One Proch poświęcenia into the player's items (never retried).  Never raises."""
@@ -1004,6 +1034,9 @@ class _Fight:
         self.ended = False
         self.finished = False
         self.first = True
+        #: A lost fight whose last layout filled the grid: "Wróć do Panelu gry" comes on a message of
+        #: its own after the fight (:meth:`Reaper._panel_alone`) - no room for it under the buttons.
+        self.panel_left = False
         #: The last Discord stamp known and the bot's monotonic when it was learnt (:meth:`_estimate`).
         stamp = getattr(message, "created_at", None)
         self.anchor: tuple[datetime, float] | None = (stamp, time.monotonic()) if isinstance(stamp, datetime) else None
@@ -1336,6 +1369,11 @@ class _Fight:
                 line = LINE_TIMEOUT.format(number=layout.number)
             self.lines.append(line)
             end = MSG_LOST_SLOW
+        # The visit's last message: "Wróć do Panelu gry" under the grid while there is room (Discord: 25
+        # buttons a message), else on a message of its own after the fight (self.panel_left).
+        buttons = len(self.view.children)
+        shortcuts.with_panel(self.bot, self.channel, self.view)
+        self.panel_left = len(self.view.children) == buttons
         await self._end(click, layout, {"embed": self._embed(end=end), "view": self.view}, end)
         fightlog.lost(self.channel, timed_out=decision.kind != self.WRONG)
         log.info("Reaper: %s lost in round %s (%s).", self.player_id, layout.number, decision.kind)

@@ -220,7 +220,7 @@ def rewards(monkeypatch):
         record.scrolls.append((number, player_id))
         return True
 
-    async def rand_loot(scene, rarity, hunter, boost_percent):
+    async def rand_loot(scene, rarity, hunter, boost_percent, **kwargs):
         if ("loot", hunter.id) in record.broken:
             raise RuntimeError("loot table unreadable")
         record.loot.append((rarity, hunter, boost_percent))
@@ -1467,7 +1467,7 @@ async def test_rewards_land_in_the_database_once_and_nothing_else_changes(game_d
     game, db = game_db, game_db.bot.db
     loot: list = []
 
-    async def rand_loot(scene, rarity, hunter, boost_percent):
+    async def rand_loot(scene, rarity, hunter, boost_percent, **kwargs):
         loot.append((rarity, hunter, boost_percent))
         return ""
 

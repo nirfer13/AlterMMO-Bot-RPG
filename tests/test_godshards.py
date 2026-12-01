@@ -72,7 +72,7 @@ def rigged(monkeypatch, order=(ETERNITY, WRATH, DEATH), shown=(DEATH, ETERNITY, 
     return order, shown
 
 
-ORDER_FRAGMENT = "Złącz je w tej kolejności"
+ORDER_FRAGMENT = "Kliknij je **w tej kolejności**"
 
 
 # -- the items ---------------------------------------------------------------------------------------
@@ -227,8 +227,8 @@ async def test_a_lost_mythic_fight_rolls_nothing(game_db, lucky, monkeypatch):
 async def test_the_reaper_drops_the_death_after_the_ash_and_the_loot(game_db, rules, lucky, monkeypatch):  # noqa: F811
     order: list[str] = []
 
-    async def rand_loot(scene, rarity, hunter, boost_percent):
-        order.append("loot")
+    async def rand_loot(scene, rarity, hunter, boost_percent, **kwargs):
+        order.append(f"loot, closing: {kwargs.get('panel')}")       # (the fragment's message closes the visit)
         return ""
 
     monkeypatch.setattr(daily, "rand_loot", rand_loot)
@@ -237,7 +237,7 @@ async def test_the_reaper_drops_the_death_after_the_ash_and_the_loot(game_db, ru
     await visit._prize()
     await visit._prize()                                                       # (paid once)
     assert await counts(game_db, ala) == {WRATH: 0, ETERNITY: 0, DEATH: 1, PARTICLE: 0}
-    assert await stored(game_db.bot.db, ala.id, items.ASH) == 1 and order == ["loot"]
+    assert await stored(game_db.bot.db, ala.id, items.ASH) == 1 and order == ["loot, closing: False"]
     texts = [message.content for message in game_db.channel.sent]
     assert texts[0].startswith(reaper.MSG_PRIZE_HEAD) and texts[-1] == drop_text(ala, DEATH, complete=False)
 
@@ -255,7 +255,10 @@ async def test_the_right_order_joins_the_fragments_once(game_db, monkeypatch):
     assert await godshards.combine(game_db.scene(ala)) is True
     assert await counts(game_db, ala) == {WRATH: 1, ETERNITY: 1, DEATH: 1, PARTICLE: 1}
     asked = next(message for message in game_db.channel.sent if ORDER_FRAGMENT in message.content)
-    assert asked.content == f"<@{ala.id}>, fragmenty drżą w Twoich dłoniach... Złącz je w tej kolejności: 🌌 ➜ 🔥 ➜ 🕯️"
+    assert asked.content == (f"<@{ala.id}>, fragmenty drżą w Twoich dłoniach...\n"   # (one rule a line, 2026-12-01)
+                             "🧩 Kliknij je **w tej kolejności**: 🌌 ➜ 🔥 ➜ 🕯️\n"
+                             "⏳ Na każde kliknięcie masz **8 s**.\n"
+                             "🔁 Pomyłka niczego nie zabiera - możesz spróbować **ponownie**.")
     buttons = asked.view.children
     assert [button.custom_id for button in buttons] == [ui.FLOW_PREFIX + key for key in shown]
     assert [str(button.emoji) for button in buttons] == ["🕯️", "🌌", "🔥"] and not any(b.label for b in buttons)

@@ -558,7 +558,7 @@ class EventsCog(commands.Cog, name="Events"):
         failure: Exception | None = None
         try:
             if event_type is EventType.SHRINE:
-                await modifiers.random_modifiers(scene, True)
+                await modifiers.random_modifiers(scene, True, panel=True)  # (the end: "Wróć do Panelu gry")
             else:
                 await events.open_chest(scene)
         except Exception as exc:  # noqa: BLE001 - reported below; the event is over all the same

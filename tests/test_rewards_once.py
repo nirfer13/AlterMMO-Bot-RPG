@@ -55,7 +55,7 @@ def drops(monkeypatch):
     """The tower's floor loot (boss loot table) as a recorder: a list of (rarity, hunter id)."""
     seen: list[tuple] = []
 
-    async def fake_loot(scene, rarity, hunter, boost):
+    async def fake_loot(scene, rarity, hunter, boost, **kwargs):
         seen.append((rarity, hunter.id))
         return ""
 
@@ -69,7 +69,7 @@ def hunt_loot(monkeypatch):
     """The hunt's rewards without a database: the loot is recorded (hunter ids)."""
     seen: list[int] = []
 
-    async def fake_loot(scene, rarity, hunter, boost):
+    async def fake_loot(scene, rarity, hunter, boost, **kwargs):
         seen.append(hunter.id)
         return ""
 
@@ -229,7 +229,7 @@ async def test_tower_cancelled_while_the_first_loot_is_handed_out_keeps_the_cool
     handed_out: list[int] = []
     in_loot = asyncio.Event()
 
-    async def slow_loot(scene, rarity, player, boost):
+    async def slow_loot(scene, rarity, player, boost, **kwargs):
         handed_out.append(player.id)
         in_loot.set()
         await asyncio.get_running_loop().create_future()        # the bot stops right here
@@ -329,7 +329,7 @@ async def test_hunt_cancelled_during_the_reward_hand_out_keeps_the_daily_cooldow
     handed_out: list[int] = []
     in_loot = asyncio.Event()
 
-    async def slow_loot(scene, rarity, player, boost):
+    async def slow_loot(scene, rarity, player, boost, **kwargs):
         handed_out.append(player.id)
         in_loot.set()
         await asyncio.get_running_loop().create_future()        # the bot stops right here

@@ -88,7 +88,7 @@ def prizes(monkeypatch):
         given.ash.append((int(player_id), key))
         return len(given.ash)
 
-    async def rand_loot(scene, rarity, hunter, boost_percent):
+    async def rand_loot(scene, rarity, hunter, boost_percent, **kwargs):
         given.loot.append((rarity, hunter.id, boost_percent))
         return ""
 
@@ -569,10 +569,10 @@ async def test_the_appearance_pings_only_the_player_with_the_picture_and_one_but
     assert embed.title == "💀 Żniwiarz" and embed.colour.value == 0x8B1A1A
     assert embed.image.url == "attachment://0.png" and message.files == ["0.png"]
     assert embed.description.startswith("Ołtarz jeszcze nie ostygł, gdy z mroku wyłania się **Żniwiarz**.")
-    # The rules name all three targets and both ways to lose (review 2026-11-30).
-    assert ("W każdej rundzie Żniwiarz wskaże czaszkę 💀, trupią główkę ☠️ albo kość 🦴 - znajdź ją wśród "
-            "przycisków i kliknij, zanim minie czas. Jedna pomyłka albo spóźnienie i Żniwiarz odchodzi z duszą, "
-            "a Ty z niczym.") in embed.description
+    # The rules name all three targets and both ways to lose (review 2026-11-30), one rule a line (2026-12-01).
+    assert ("🎯 W każdej rundzie Żniwiarz wskaże **czaszkę 💀, trupią główkę ☠️ albo kość 🦴**.\n"
+            "🔍 **Znajdź ją** wśród przycisków i kliknij, zanim minie czas.\n"
+            "💀 Jedna pomyłka albo spóźnienie - Żniwiarz **odchodzi z duszą**, a Ty z niczym.") in embed.description
     assert f"w Twoją stronę, <@{ala.id}>." in embed.description and "Kliknij **Stań do walki** - czas mija <t:" \
         in embed.description
     [button] = message.view.children
@@ -1026,7 +1026,7 @@ async def test_the_prize_is_paid_once_and_a_failed_store_pings_the_owner(game, r
         given.append(key)
         raise ConnectionError("database")
 
-    async def rand_loot(scene, rarity, hunter, boost_percent):
+    async def rand_loot(scene, rarity, hunter, boost_percent, **kwargs):
         given.append("loot")
         return ""
 

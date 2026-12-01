@@ -507,11 +507,13 @@ def prayer_text(modifier: str, value: int, *, sacrefice: bool = False) -> tuple[
     return title, desc
 
 
-async def announce_modifier(scene: "Scene", modifier: str, value: int, *, sacrefice: bool = False) -> None:
+async def announce_modifier(scene: "Scene", modifier: str, value: int, *, sacrefice: bool = False,
+                            view: Any = None) -> None:
     """Announce a drawn outcome that is already in force (the shrine's embed).  Never raises.
 
     A failed post must not make the caller treat the prayer as "did not
     happen" (and allow a second one): the owner is told what works instead.
+    ``view``: buttons under the embed (the prayer's "Wróć do Panelu gry", :func:`random_modifiers`).
     """
     title, desc = prayer_text(modifier, value, sacrefice=sacrefice)
     embed = discord.Embed(title=title,
@@ -520,7 +522,7 @@ async def announce_modifier(scene: "Scene", modifier: str, value: int, *, sacref
     embed.set_thumbnail(url=SHRINE_THUMBNAIL)
     embed.set_footer(text='Powodzenia!')
     try:
-        await scene.send(embed=embed)
+        await scene.send(embed=embed, **({"view": view} if view is not None else {}))
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001
@@ -553,10 +555,11 @@ def prayer_text_many(drawn: Sequence[tuple[str, int]], *, sacrefice: bool = Fals
     return title, desc
 
 
-async def announce_modifiers(scene: "Scene", drawn: Sequence[tuple[str, int]], *, sacrefice: bool = False) -> None:
+async def announce_modifiers(scene: "Scene", drawn: Sequence[tuple[str, int]], *, sacrefice: bool = False,
+                             view: Any = None) -> None:
     """Announce outcomes already in force: one of them as always, several in one embed.  Never raises."""
     if len(drawn) == 1:
-        await announce_modifier(scene, drawn[0][0], drawn[0][1], sacrefice=sacrefice)
+        await announce_modifier(scene, drawn[0][0], drawn[0][1], sacrefice=sacrefice, view=view)
         return
     title, desc = prayer_text_many(drawn, sacrefice=sacrefice)
     embed = discord.Embed(title=title,
@@ -565,7 +568,7 @@ async def announce_modifiers(scene: "Scene", drawn: Sequence[tuple[str, int]], *
     embed.set_thumbnail(url=SHRINE_THUMBNAIL)
     embed.set_footer(text='Powodzenia!')
     try:
-        await scene.send(embed=embed)
+        await scene.send(embed=embed, **({"view": view} if view is not None else {}))
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001
@@ -576,7 +579,7 @@ async def announce_modifiers(scene: "Scene", drawn: Sequence[tuple[str, int]], *
 
 
 async def random_modifiers(scene: "Scene", msg: bool = True, sacrefice: bool = False, *,
-                           multi: bool | None = None) -> str:
+                           multi: bool | None = None, panel: bool = False) -> str:
     """Draw a random modifier for the next boss, save it and (``msg``) announce it.
 
     ``sacrefice`` (legacy spelling) only changes the wording: a pet was
@@ -590,6 +593,8 @@ async def random_modifiers(scene: "Scene", msg: bool = True, sacrefice: bool = F
     prayers) may not.  The first draw is exactly the draw there always was;
     the next ones leave out what was drawn and its opposite (``ash.OPPOSITES``:
     "+15 % życia" next to "-10 % życia" would undo each other).
+    ``panel=True`` (the shrine's prayer - the event's end): "Wróć do Panelu gry"
+    under the announcement (``shortcuts.panel_view``).
     """
     bot = scene.bot
     count = roll_count() if (msg if multi is None else multi) else 1
@@ -620,5 +625,8 @@ async def random_modifiers(scene: "Scene", msg: bool = True, sacrefice: bool = F
         log.info("Shrine: daily hunting cooldown reset.")
 
     if msg:
-        await announce_modifiers(scene, drawn, sacrefice=sacrefice)
+        from . import shortcuts  # (lazily: the shortcuts reach the hub)
+
+        await announce_modifiers(scene, drawn, sacrefice=sacrefice,
+                                 view=shortcuts.panel_view(bot, scene.channel) if panel else None)
     return drawn[0][0]

@@ -670,8 +670,9 @@ async def _hand_out(scene: "Scene", winner: Fighter, finalist: Fighter, fought: 
                                  pets.assign_scroll(scene, FINALIST_SCROLLS, finalist.member.id)))
     await _say(scene, MSG_TRAINING_REWARDS.format(winner=winner.member.mention, finalist=finalist.member.mention),
                allowed_mentions=QUIET)
-    granted.append(await _reward(bot, REWARD_LOOT, winner.member,
-                                 daily.rand_loot(scene, WINNER_LOOT_RARITY, winner.member, WINNER_LOOT_BOOST)))
+    granted.append(await _reward(bot, REWARD_LOOT, winner.member,  # (the event's last message: panel=True)
+                                 daily.rand_loot(scene, WINNER_LOOT_RARITY, winner.member, WINNER_LOOT_BOOST,
+                                                 panel=True)))
     if not all(granted):
         await _say(scene, MSG_TRAINING_REWARD_FAILED)
 
@@ -703,12 +704,12 @@ async def spawn_training(scene: "Scene", *, rng: Any = random) -> Any:
         mentions = [member.mention for member in dropped]
         await scene.send(_listed(MSG_TRAINING_DROPPED, mentions), allowed_mentions=QUIET)
     if not fighters:
-        await scene.send(MSG_TRAINING_NOBODY)
+        await scene.send(MSG_TRAINING_NOBODY, **events._closing(scene))
         return None
     if len(fighters) == 1:
         alone = fighters[0]
         await _say(scene, MSG_TRAINING_ALONE.format(pet=alone.shown, mention=alone.member.mention),
-                   allowed_mentions=_ping(alone.member))
+                   allowed_mentions=_ping(alone.member), **events._closing(scene))
         if not await _reward(bot, REWARD_SHARD, alone.member,
                              pets.assign_shard(scene, FIGHTER_SHARDS, alone.member.id)):
             await _say(scene, MSG_TRAINING_REWARD_FAILED)

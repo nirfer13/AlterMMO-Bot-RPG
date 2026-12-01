@@ -295,8 +295,11 @@ def _name(pet: Any) -> str:
     return _pets()._called(pet)
 
 
-async def announce(scene: "Scene", player: Any, pet: Any, level: int) -> bool:
-    """The embed of a bond that has just grown, with the pet's card (now with its glow).  Never raises."""
+async def announce(scene: "Scene", player: Any, pet: Any, level: int, *, view: Any = None) -> bool:
+    """The embed of a bond that has just grown, with the pet's card (now with its glow).  Never raises.
+
+    ``view``: buttons under it (the "Wróć do Panelu gry" of a fight's last message, :func:`flush`).
+    """
     found = stage(level)
     if found is None:
         return False
@@ -312,7 +315,7 @@ async def announce(scene: "Scene", player: Any, pet: Any, level: int) -> bool:
         if image is not None:
             embed.set_image(url=f"attachment://{image.name}")
             files = {"file_path": image}
-        await scene.send(embed=embed, **files)
+        await scene.send(embed=embed, **files, **({"view": view} if view is not None else {}))
         return True
     except asyncio.CancelledError:
         raise
@@ -322,12 +325,35 @@ async def announce(scene: "Scene", player: Any, pet: Any, level: int) -> bool:
         return False
 
 
-async def after_fight(scene: "Scene", fighters: Iterable[Any]) -> None:
+async def after_fight(scene: "Scene", fighters: Iterable[Any], *, credited: bool = False,
+                      view: Any = None) -> None:
     """A fight was played to its end: one shared day for each fighter and his pet, the news of a new stage.
 
     Called by every typed fight once it is decided (won or lost), after its
     loot.  Never raises: a failure is logged and the bond does not grow this
     time.  Also posts what a treat of this fight left waiting (:func:`flush`).
+
+    ``credited=True``: the fight credited the day already (:func:`credit_fighters`,
+    before its closing message) - only the news that still waits is posted,
+    ``view`` under the last of it: the "Wróć do Panelu gry" of the fight's end
+    (owner, 2026-12-01), which then is no longer under the closing message.
+    """
+    fighters = list(fighters)
+    if not credited:
+        await credit_fighters(scene, fighters)
+    last = max((index for index, fighter in enumerate(fighters) if has_news(scene.bot, fighter)), default=-1)
+    for index, fighter in enumerate(fighters):
+        await flush(scene, fighter, view=view if index == last else None)
+
+
+async def credit_fighters(scene: "Scene", fighters: Iterable[Any]) -> None:
+    """The shared day of a decided fight for each fighter; the news of a new stage waits.  Never raises.
+
+    A fight calls it before its closing message (the loss, the last drop),
+    so that it knows whether a bond's embed will come after it
+    (:func:`news_waiting`) - the fight's truly last message gets "Wróć do
+    Panelu gry".  The news is posted by the fighter's drop (``rand_loot`` ->
+    :func:`flush`) or by ``after_fight(credited=True)``.
     """
     for fighter in fighters:
         player_id = _pid(fighter)
@@ -340,7 +366,11 @@ async def after_fight(scene: "Scene", fighters: Iterable[Any]) -> None:
             grown = None
         if grown is not None:
             _pending(scene.bot).setdefault(player_id, []).append((fighter, *grown))
-        await flush(scene, fighter)
+
+
+def news_waiting(bot: "AlterBot", fighters: Iterable[Any]) -> bool:
+    """True when the news of one of ``fighters`` waits for its embed (:func:`has_news`)."""
+    return any(has_news(bot, fighter) for fighter in fighters)
 
 
 def _pending(bot: "AlterBot") -> dict[int, list[tuple[Any, Any, int]]]:
@@ -364,8 +394,18 @@ async def treat_drop(scene: "Scene", hunter: Any) -> bool:
     return True
 
 
-async def flush(scene: "Scene", player: Any) -> None:
-    """Post the embeds of the player's bond news that wait.  Never raises."""
+def has_news(bot: "AlterBot", player: Any) -> bool:
+    """True when :func:`flush` would post an embed for ``player`` now (a drop's last message, ``rand_loot``)."""
+    return any(stage(level) is not None for _who, _pet, level in _pending(bot).get(_pid(player), []))
+
+
+async def flush(scene: "Scene", player: Any, *, view: Any = None) -> None:
+    """Post the embeds of the player's bond news that wait.  Never raises.
+
+    ``view`` goes under the last of them ("Wróć do Panelu gry" of a drop that
+    closes a fight: ``rand_loot(panel=True)``).
+    """
     news = _pending(scene.bot).pop(_pid(player), [])
-    for who, pet, level in news:
-        await announce(scene, who, pet, level)
+    last = max((index for index, (_who, _pet, level) in enumerate(news) if stage(level) is not None), default=-1)
+    for index, (who, pet, level) in enumerate(news):
+        await announce(scene, who, pet, level, **({"view": view} if index == last and view is not None else {}))

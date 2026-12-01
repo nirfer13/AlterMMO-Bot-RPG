@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import itertools
 import logging
 import random
@@ -46,7 +47,7 @@ from typing import TYPE_CHECKING, Any
 import discord
 
 from ..core import challenge, timing, ui
-from . import items
+from . import items, shortcuts
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -87,7 +88,12 @@ LOG_DROP_NO_STORE = ("Fragment Boga: gracz <@{player_id}> wylosował **{name}**,
                      "`!DajPrzedmiot @gracz {key} 1`")
 
 #: ``!zloz``: the minigame's message (``{order}``: the emojis to click, joined by arrows).
-MSG_ORDER = "<@{player_id}>, fragmenty drżą w Twoich dłoniach... Złącz je w tej kolejności: {order}"
+#: One rule a line (owner, 2026-12-01: "w bardziej przystępnej formie, żeby łatwo to przeczytać"; ``{seconds}``:
+#: :data:`STEP_TIMEOUT`).
+MSG_ORDER = ("<@{player_id}>, fragmenty drżą w Twoich dłoniach...\n"
+             "🧩 Kliknij je **w tej kolejności**: {order}\n"
+             "⏳ Na każde kliknięcie masz **{seconds} s**.\n"
+             "🔁 Pomyłka niczego nie zabiera - możesz spróbować **ponownie**.")
 ORDER_ARROW = " ➜ "
 MSG_SCATTERED = ("Fragmenty rozsypują się w Twoich dłoniach, <@{player_id}>, i wracają do sakwy. Nic nie przepadło "
                  "- spróbuj jeszcze raz (**!zloz**).")
@@ -135,7 +141,18 @@ async def _tell_owner(bot: "AlterBot", text: str) -> None:
         await bot.log_to_owner(text, ping=True)
 
 
-async def drop_fragment(scene: "Scene", member: Any, source: str) -> str:
+@dataclasses.dataclass(frozen=True)
+class Found:
+    """A fragment that has dropped (:func:`find_fragment`), not told yet (:func:`tell_fragment`)."""
+
+    member: Any
+    #: The line for the owner's loot log.
+    line: str
+    #: The player's message; "" when he hears nothing (not stored for sure: the owner gives it by hand).
+    text: str = ""
+
+
+async def drop_fragment(scene: "Scene", member: Any, source: str, *, panel: bool = False) -> str:
     """After a won fight's loot: ``source``'s fragment for ``member`` with :data:`CHANCE` %.  Never raises.
 
     ``source`` is one of :data:`FRAGMENT_OF` (``"legend"``, ``"mythic"``,
@@ -146,20 +163,31 @@ async def drop_fragment(scene: "Scene", member: Any, source: str) -> str:
     dropped).  A store that is not there or a database that did not answer:
     the player hears nothing, the owner is pinged with the ``!DajPrzedmiot``
     line that gives it by hand.
+
+    The two halves apart (:func:`find_fragment`, then :func:`tell_fragment`):
+    a fight that must know before its drop embed whether a fragment's message
+    will follow it - the one of the two that is last gets "Wróć do Panelu gry"
+    (``panel``, owner, 2026-12-01).
     """
+    found = await find_fragment(scene, member, source)
+    return "" if found is None else await tell_fragment(scene, found, panel=panel)
+
+
+async def find_fragment(scene: "Scene", member: Any, source: str) -> Found | None:
+    """The roll and the store of :func:`drop_fragment`, nothing told yet; None when nothing dropped.  Never raises."""
     key = FRAGMENT_OF.get(source)
     if key is None:
         log.error("God fragments: unknown source %r - no roll.", source)
-        return ""
+        return None
     if not roll():
-        return ""
+        return None
     bot, item = scene.bot, items.BY_KEY[key]
     try:
         player_id = int(member.id)
     except (AttributeError, TypeError, ValueError):
         log.error("God fragments: %r is no player - no fragment.", member)
-        return ""
-    lost = LINE_LOG_LOST.format(emoji=item.emoji, name=item.name)
+        return None
+    lost = Found(member, LINE_LOG_LOST.format(emoji=item.emoji, name=item.name))
     try:
         if not await items.table_ready(bot):
             log.warning("God fragments: the %s of %s is left out - the item store is not there.", key, player_id)
@@ -182,13 +210,32 @@ async def drop_fragment(scene: "Scene", member: Any, source: str) -> str:
              complete)
     text = "\n".join((MSG_DROP.format(player_id=player_id, emoji=item.emoji, name=item.name),
                       MSG_DROP_ALL if complete else MSG_DROP_MORE, items.DROP_HINT))
+    return Found(member, LINE_LOG.format(emoji=item.emoji, name=item.name), text)
+
+
+async def tell_fragment(scene: "Scene", found: Found, *, panel: bool = False) -> str:
+    """Post ``found``'s message (only its player pinged); returns its loot-log line.  Never raises.
+
+    ``panel=True``: the message closes a fight - "Wróć do Panelu gry" under it
+    (``shortcuts.panel_view``).  Nothing to tell (``found.text`` empty): nothing posted.
+    """
+    if not found.text:
+        return found.line
+    extra = _closing(scene) if panel else {}
     try:
-        await scene.send(text, allowed_mentions=_mentions(member))
+        await scene.send(found.text, allowed_mentions=_mentions(found.member), **extra)
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001 - the fragment is stored; only the words are missing
-        log.warning("God fragments: the drop of %s could not be told (%s: %s).", player_id, type(exc).__name__, exc)
-    return LINE_LOG.format(emoji=item.emoji, name=item.name)
+        log.warning("God fragments: the drop of %s could not be told (%s: %s).", getattr(found.member, "id", "?"),
+                    type(exc).__name__, exc)
+    return found.line
+
+
+def _closing(scene: "Scene") -> dict[str, Any]:
+    """``view=`` with "Wróć do Panelu gry" for a closing message ({} when no panel is known)."""
+    view = shortcuts.panel_view(scene.bot, scene.channel)
+    return {} if view is None else {"view": view}
 
 
 # -- !zloz ----------------------------------------------------------------------------------------
@@ -254,17 +301,19 @@ async def combine(scene: "Scene") -> bool:
         _combining.discard(player_id)
 
 
-async def _say(scene: "Scene", member: Any, text: str) -> None:
+async def _say(scene: "Scene", member: Any, text: str, *, panel: bool = False) -> None:
     """A line of the joining for ``member`` (only he is pinged).  Never raises.
 
     Left out while a typed fight is on the channel (owner's rule: nothing
     between a fight's prompts) - one may start while the database is asked.
+    ``panel=True``: the joining's result - "Wróć do Panelu gry" under it (owner, 2026-12-01).
     """
     if challenge.fight_on(scene.channel):
         log.info("God fragments: a fight is on - the line for %s is left out.", getattr(member, "id", member))
         return
+    extra = _closing(scene) if panel else {}
     try:
-        await scene.send(text.format(player_id=int(member.id)), allowed_mentions=_mentions(member))
+        await scene.send(text.format(player_id=int(member.id)), allowed_mentions=_mentions(member), **extra)
     except asyncio.CancelledError:
         raise
     except Exception:  # noqa: BLE001
@@ -302,7 +351,7 @@ async def _combine(scene: "Scene", member: Any, player_id: int) -> bool:
         log.info("God fragments: a fight started during the minigame of %s; nothing taken.", player_id)
         return False
     if not solved:
-        await _say(scene, member, MSG_SCATTERED)
+        await _say(scene, member, MSG_SCATTERED, panel=True)
         return False
     try:
         joined = await join(bot, player_id)
@@ -313,7 +362,7 @@ async def _combine(scene: "Scene", member: Any, player_id: int) -> bool:
         await _tell_owner(bot, LOG_JOIN_UNSURE.format(player_id=player_id, error=type(exc).__name__))
         await _say(scene, member, ui.MSG_FAILED)
         return False
-    await _say(scene, member, MSG_JOINED if joined else MSG_GONE)
+    await _say(scene, member, MSG_JOINED if joined else MSG_GONE, panel=True)
     return joined
 
 
@@ -325,7 +374,8 @@ async def _play(scene: "Scene", member: Any, order: tuple[str, ...], shown: tupl
     """
     emoji = {key: items.BY_KEY[key].emoji for key in items.GOD_FRAGMENTS}
     choices = [ui.Choice(key, emoji=emoji[key]) for key in shown]
-    text = MSG_ORDER.format(player_id=int(member.id), order=ORDER_ARROW.join(emoji[key] for key in order))
+    text = MSG_ORDER.format(player_id=int(member.id), order=ORDER_ARROW.join(emoji[key] for key in order),
+                            seconds=f"{STEP_TIMEOUT:g}")
     if challenge.fight_on(scene.channel):  # (one started while the fragments were counted: nothing posted)
         return False
     async with ui.ClickView(choices, only=[member]) as view:

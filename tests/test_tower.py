@@ -28,8 +28,8 @@ ZERO = {"CRIT_PERC": 0.0, "REPLACE_PERC": 0.0, "DEF_PERC": 0.0, "DROP_PERC": 0.0
         "LOWHP_PERC": 0.0, "SLOW_PERC": 0.0}
 
 MSG_START = ("Rozpoczyna się walka w Wieży Śmierci, <@{id}>! Każde piętro to coraz trudniejszy boss do "
-             "pokonania <:REEeee:790963160495947856>! Wpisz pojawiające się słowa tak szybko, jak to możliwe! "
-             "Wielkość liter nie ma znaczenia! Wpisz słowa bez spacji! Przygotuj się!")
+             "pokonania <:REEeee:790963160495947856>!\n⌨️ Wpisuj pojawiające się słowa **jak najszybciej**.\n"
+             "🔤 Wielkość liter **nie ma znaczenia**.\n🚫 Słowa wpisuj **bez spacji**.\nPrzygotuj się!")
 MSG_MISTAKE = ("Pomyliłeś się! <:PepeHands:783992337377918986> Spróbuj ponownie w przyszłym tygodniu - albo "
                "wcześniej, z Kluczem do wieży! <:RIP:912797982917816341> Twój rekord został zapisany!")
 MSG_TOO_SLOW = ("Niestety nie zdążyłeś! <:Bedge:970576892874854400>  Spróbuj ponownie w przyszłym tygodniu - albo "
@@ -62,7 +62,7 @@ def drops(monkeypatch):
     """Replace the boss loot by a recorder: a list of (rarity, hunter id, boost)."""
     seen: list[tuple] = []
 
-    async def fake_loot(scene, rarity, hunter, boost):
+    async def fake_loot(scene, rarity, hunter, boost, **kwargs):
         seen.append((rarity, hunter.id, boost))
         return ""
 
@@ -379,7 +379,7 @@ async def test_tower_loot_never_gets_the_bonus_of_a_special_boss(game, skills, s
     seen: list[tuple] = []
 
     async def loot(scene, rarity, hunter, boost, **extra):
-        seen.append((rarity, hunter.id, extra))
+        seen.append((rarity, hunter.id, {key: value for key, value in extra.items() if key != "panel"}))
         return ""
 
     monkeypatch.setattr(boss, "rand_loot", loot)
@@ -516,7 +516,7 @@ async def test_cleared_floor_stays_cleared_when_bookkeeping_fails(game_db, monke
     bot = game_db.bot
     hunter = game_db.add_member("Ala", roles=[patrons.CRAFTER_ROLE])
 
-    async def no_loot(scene, rarity, player, boost):
+    async def no_loot(scene, rarity, player, boost, **kwargs):
         raise DatabaseUnavailable("database gone")
 
     monkeypatch.setattr(boss, "rand_loot", no_loot)

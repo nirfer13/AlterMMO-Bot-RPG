@@ -703,9 +703,9 @@ async def spawn_merchant(scene: Scene) -> list[Offer]:
     log.info("Merchant leaves (sold: %s)%s.", ", ".join(sold) or "nothing", " - sent away" if sent_away else "")
     if sent_away:
         return stock
-    departure = picture(DEPARTURE)
+    departure = picture(DEPARTURE)  # (his last message: "Wróć do Panelu gry" under it)
     if departure is not None:
-        await scene.send(file_path=departure)
+        await scene.send(file_path=departure, **events._closing(scene))
     else:
-        await scene.send(MSG_GONE_TEXT)
+        await scene.send(MSG_GONE_TEXT, **events._closing(scene))
     return stock

@@ -440,9 +440,10 @@ async def test_solo_hunt_won(game_db, loot, monkeypatch):
     assert await daily.hunt_mobs(game_db.scene(hunter), 1, False, None) is True
 
     channel = game_db.channel
-    assert channel.contains(
-        f"Polowanie się rozpoczyna <@{hunter.id}> <:REEeee:790963160495947856>! Wpisz pojawiające się słowa "
-        "tak szybko, jak to możliwe! Wielkość liter nie ma znaczenia! Wpisz słowa bez spacji! Przygotuj się!")
+    assert channel.contains(                                  # (one rule a line: owner, 2026-12-01)
+        f"Polowanie się rozpoczyna <@{hunter.id}> <:REEeee:790963160495947856>!\n"
+        "⌨️ Wpisuj pojawiające się słowa **jak najszybciej**.\n🔤 Wielkość liter **nie ma znaczenia**.\n"
+        "🚫 Słowa wpisuj **bez spacji**.\nPrzygotuj się!")
     assert channel.contains("Uwaga!!! 3... 2... 1...")
     asked = prompts(channel)
     assert len(asked) == 3 and all(re.match(rf"^{n}\. \*\*O'Brien\*\*: ", p) for n, p in enumerate(asked, 1))
@@ -478,7 +479,7 @@ async def test_party_hunt_won(game_db, monkeypatch):
     team_answers(game_db, [ala, ola, ela])
     real_loot, boosts = daily.rand_loot, {}
 
-    async def loot_spy(scene, rarity, hunter, boost):
+    async def loot_spy(scene, rarity, hunter, boost, **kwargs):
         boosts[hunter.id] = (rarity, boost)
         return await real_loot(scene, rarity, hunter, boost)
 
@@ -494,9 +495,9 @@ async def test_party_hunt_won(game_db, monkeypatch):
     channel = game_db.channel
     mentions = f"<@{ala.id}> <@{ola.id}> <@{ela.id}> "
     assert channel.contains(
-        "Rozpoczęliście polowanie " + mentions + "<:REEeee:790963160495947856>! Wpiszcie **słowa przypisane "
-        "do Was** tak szybko, jak to możliwe! Wielkość liter nie ma znaczenia! Wpiszcie słowa bez spacji! "
-        "Przygotujcie się!")
+        "Rozpoczęliście polowanie " + mentions + "<:REEeee:790963160495947856>!\n"
+        "👥 Każdy wpisuje **słowa przypisane do siebie**.\n⌨️ Wpisujcie je **jak najszybciej**.\n"
+        "🔤 Wielkość liter **nie ma znaczenia**.\n🚫 Słowa wpisujcie **bez spacji**.\nPrzygotujcie się!")
     assert [re.match(r"^\d+\. \*\*(.+?)\*\*", p).group(1) for p in prompts(channel)] == ["Ala", "Ola", "Ela", "Ala"]
     assert channel.contains("Brawo " + mentions + "<:ok:990161663053422592> Potwór pokonany!")
 
@@ -1389,7 +1390,7 @@ async def _nothing(*args, **kwargs):
     return None
 
 
-async def _no_loot(scene, rarity, hunter, boost):
+async def _no_loot(scene, rarity, hunter, boost, **kwargs):
     return ""
 
 
