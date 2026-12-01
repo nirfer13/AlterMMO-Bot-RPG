@@ -174,7 +174,11 @@ def sacrifices(monkeypatch):
 def test_pet_types_and_pools_are_the_legacy_ones():
     assert [member.value for member in PetType] == [
         "Bear", "Boar", "Cat", "Rabbit", "Sheep", "Dragon", "Phoenix", "Unicorn", "Snake", "AnimeGirl",
-        "Elemental", "Dog", "Guinea", "Skeleton", "Monkey", "Eagle", "Ghost", "Void"]
+        "Elemental", "Dog", "Guinea", "Skeleton", "Monkey", "Eagle", "Ghost", "Void", "Nereth"]
+    # Pani martwych wód (2026-12-01) is the second mythic species - never from the random mythic roll.
+    assert pets.MYTHIC_EGGS == (PetType.VOID, PetType.NERETH) and pets.ROLLED_MYTHIC_EGGS == (PetType.VOID,)
+    assert pets.POLISH_TYPES["Nereth"] == "Pani martwych wód"
+    assert PetType.NERETH not in pets.TRANSFORM_TYPES and PetType.NERETH not in pets.PREMIUM_TYPES
     assert [t.value for t in pets.STANDARD_EGGS] == ["Bear", "Boar", "Cat", "Rabbit", "Sheep", "Dog", "Eagle"]
     assert [t.value for t in pets.PATRON_EGGS] == [
         "Bear", "Boar", "Cat", "Rabbit", "Sheep", "Dog", "Eagle", "Dragon", "Ghost", "Phoenix", "Unicorn",
@@ -199,9 +203,10 @@ def test_every_pet_and_egg_picture_exists():
             assert (ASSETS_DIR / "eggs" / "premium" / pet_type.value / f"{variant}.png").is_file()
     for variant in range(11):
         assert (ASSETS_DIR / "eggs" / "standard" / f"{variant}.png").is_file()
-    assert (ASSETS_DIR / "eggs" / "mythic" / "Void" / "0.gif").is_file()
-    for number in (0, 10, 100):
-        assert (ASSETS_DIR / "pets" / "Void" / f"{number}.gif").is_file()
+    for pet_type in pets.MYTHIC_EGGS:
+        assert (ASSETS_DIR / "eggs" / "mythic" / pet_type.value / "0.gif").is_file()
+        for number in (0, 10, 100):
+            assert (ASSETS_DIR / "pets" / pet_type.value / f"{number}.gif").is_file()
 
 
 @pytest.mark.parametrize("roll, shiny, ultra, mythic", [
@@ -647,7 +652,7 @@ async def test_show_egg(game_db):
     assert embed.title == "Jajko" and embed.colour.value == 0xfffffc
     assert embed.description == (
         f"Oto Twój towarzysz, <@{player.id}>. Opiekuj się nim, a być może kiedyś coś z niego wyrośnie...\n"
-        "\n**💎 PRZEDMIOTY:**\nZwoje odrodzenia: 0\nFragmenty zwojów: 0\nKamienie olśnienia: 0\nLustra wizualiów: 0")
+        "\n**📜 ZWOJE:**\nZwoje odrodzenia: 0\nFragmenty zwojów: 0")
     assert embed.footer.text == "Na zawsze ponosisz odpowiedzialność za to, co oswoiłeś."
     assert message.files == ["7.png"] and embed.image.url == "attachment://7.png"
 
@@ -675,7 +680,7 @@ async def test_show_grown_pet_with_stats_and_shard_conversion(game_db):
         "📜 **STATYSTYKI:**\nPoziom: 3\nTalent: Mistrz\n\n"
         "Szansa na zastąpienie ataku: 7 %\nSzansa na krytyczne uderzenie: 10 %\n"
         "Spowolnienie przeciwnika: 12 %\nRzadszy drop o: 4 %\nWyczuwanie bossa: Tak\n"
-        "\n**💎 PRZEDMIOTY:**\nZwoje odrodzenia: 4\nFragmenty zwojów: 3\nKamienie olśnienia: 1\nLustra wizualiów: 0"
+        "\n**📜 ZWOJE:**\nZwoje odrodzenia: 4\nFragmenty zwojów: 3"
         "\n\n*Rzadki towarzysz. Miałeś niesamowite szczęście.*")
     assert message.files == ["101.png"] and embed.image.url == "attachment://101.png"
     row = await owner_row(db, player.id)
@@ -702,7 +707,8 @@ async def test_show_mythic_pet_and_null_items(game_db):
     assert embed.title == "Istota pustki" and embed.colour.value == 0xff4815
     assert "Talent: Ekspert\n\n" in embed.description and "Wygląd" not in embed.description
     assert embed.description.endswith(
-        "Zwoje odrodzenia: 1\nFragmenty zwojów: 0\nKamienie olśnienia: 0\nLustra wizualiów: 0"
+        "Talent: Ekspert\n\n" + pets.MSG_ABILITY_LINES["void"] + "\n"
+        "\n**📜 ZWOJE:**\nZwoje odrodzenia: 1\nFragmenty zwojów: 0"
         "\n\n*Mityczny towarzysz.*")
     assert game_db.channel.messages[-1].files == ["10.gif"]
 
@@ -1024,7 +1030,7 @@ async def test_transform_refusals(game_db):
     await add_pet(db, 6, pet_lvl=1)
     assert await pets.transform_pet(game_db.scene(rich), rich) is False
     assert game_db.channel.messages[-1].content == (
-        f"Nie masz żadnych lustr wizualiów <@{rich.id}> <:Sadge:936907659142111273> Wpisz **!towarzysz**, "
+        f"Nie masz żadnych lustr wizualiów <@{rich.id}> <:Sadge:936907659142111273> Wpisz **!przedmioty**, "
         "żeby sprawdzić ich ilość. Lustra możesz zdobyć na polowaniu lub po zabiciu bossów, jednak są one "
         "bardzo rzadkie.")
     await db.execute("UPDATE PETOWNER SET MIRRORS = 1")
@@ -1057,7 +1063,7 @@ async def test_enlightenment_adds_talent_for_a_stone(game_db, monkeypatch):
 
     assert await pets.enlight_pet(game_db.scene(player), player) is False
     assert game_db.channel.messages[-1].content == (
-        f"Nie masz żadnych kamieni olśnienia <@{player.id}> <:Sadge:936907659142111273> Wpisz **!towarzysz**, "
+        f"Nie masz żadnych kamieni olśnienia <@{player.id}> <:Sadge:936907659142111273> Wpisz **!przedmioty**, "
         "żeby sprawdzić ich ilość. Kamienie olśnienia możesz zdobyć na polowaniu lub po zabiciu bossów, "
         "jednak są one bardzo rzadkie.")
     await db.execute("UPDATE PETOWNER SET REBIRTH_STONES = 2")
@@ -1635,7 +1641,7 @@ async def test_cog_registers_the_legacy_commands(cog):
         "wyczuwanie": ["powiadomienia", "powiadomieniaboss"], "wyjmijjajko": ["wj", "wyjmij"],
         "PetLvlUp": [], "AddScroll": [], "AddShard": [], "GenerateEgg": [],
         "createPetOwnersDatabase": [], "createPetsDatabase": [], "ReassignPet": [], "DajPieczec": [],
-        "DajRamke": ["DajRamkę"]}
+        "DajRamke": ["DajRamkę"], "DajMitycznegoTowarzysza": []}
     cooldown = cog.name_pet._buckets._cooldown
     assert (cooldown.rate, cooldown.per, cog.name_pet._buckets.type) == (1, 23 * 3600, commands.BucketType.user)
     assert all(command._buckets._cooldown is None for command in cog.get_commands() if command.name != "nazwij")

@@ -261,8 +261,9 @@ def test_odd_rows_never_raise():
 
 def test_the_slots_are_every_species_at_every_stage_the_void_included(monkeypatch):
     slots = albumrank.score_slots()
-    assert len(slots) == len(pets.PetType) * 4 == 72
+    assert len(slots) == len(pets.PetType) * 4 == 76                  # (19 species since Nereth, 2026-12-01)
     assert ("Void", 0) in slots and ("Void", 3) in slots and ("Cat", 4) not in slots
+    assert ("Nereth", 0) in slots and ("Nereth", 3) in slots
     monkeypatch.setattr(pets, "MAX_LEVEL", 4)
     assert ("Cat", 4) in albumrank.score_slots() and card_points(row(level=4)) == 10
 

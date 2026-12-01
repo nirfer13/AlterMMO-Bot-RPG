@@ -15,6 +15,11 @@ partial Holo, ``nie`` none, left out: unchanged), ``!DajRamke <player_id> <id|ba
 its frame result (``S1``, ``R9-A`` ... of the pet's own class; ``baza`` = the
 base frame of the class): the owner's way to look at the cards and to put a
 mistake right - players get their cosmetics only from the rolls of a new egg.
+
+``!DajMitycznegoTowarzysza @gracz <Void|Nereth>`` (administrators) gives a
+mythic egg of that species (``pets.give_mythic_egg``: at his side, else the
+pouch, else a free stable place; announced like every mythic egg) - for the
+owner's tests and to give back a deity's egg that found no room.
 """
 
 from __future__ import annotations
@@ -33,6 +38,15 @@ log = logging.getLogger(__name__)
 
 
 MSG_NAME_MISSING = "Po spacji podaj imię towarzysza np. **!nazwij Burek**."
+
+# -- !DajMitycznegoTowarzysza (administrators) ------------------------------------------
+#: The species the command knows, by their names typed in any case (the enum's value).
+MYTHIC_BY_NAME: dict[str, pets.PetType] = {kind.value.casefold(): kind for kind in pets.MYTHIC_EGGS}
+MSG_MYTHIC_SPECIES = ("Podaj gatunek mitycznego towarzysza: " + " albo ".join(
+    f"**{kind.value}**" for kind in pets.MYTHIC_EGGS) + ", np. **!DajMitycznegoTowarzysza @gracz "
+    + pets.MYTHIC_EGGS[-1].value + "**.")
+MSG_MYTHIC_NO_ROOM = ("<@{player_id}> nie ma miejsca na nowe jajko - ani przy sobie, ani w sakwie, ani w stajni "
+                      "(albo baza danych nie odpowiedziała). Jajko nie zostało przyznane.")
 
 # -- !DajPieczec (administrators) -------------------------------------------------------
 MSG_SEAL_SET = ("Towarzysz gracza <@{player_id}> (PET_ID {pet_id}) ma teraz: pieczęć - **{seal}**, "
@@ -274,6 +288,25 @@ class PetsCog(commands.Cog, name="Pets"):
     async def generate_egg(self, ctx: commands.Context) -> None:
         pet_id = await pets.generate_pet_egg(Scene.from_ctx(ctx))
         await io.send(ctx.channel, f"Wygenerowano jajko (PET_ID {pet_id}).")
+
+    @commands.command(name="DajMitycznegoTowarzysza",
+                      brief="Give the player a mythic egg of a species: Void or Nereth (admin).")
+    @guards.owner_or_admin()
+    @guards.not_during_fight()
+    async def give_mythic(self, ctx: commands.Context, member: discord.Member, species: str = "") -> None:
+        # (For the owner's tests and screenshots, and to give back a deity's egg that found no room.)
+        # Silent while a typed fight runs on the channel: the egg's announcement (with the hunters'
+        # ping) and its notices would land between the fight's prompts (owner's rule).
+        pet_type = MYTHIC_BY_NAME.get(species.strip().casefold())
+        if pet_type is None:
+            await io.send(ctx.channel, MSG_MYTHIC_SPECIES)
+            return
+        if await pets.give_mythic_egg(Scene.from_ctx(ctx), member, pet_type):
+            await io.safe_react(ctx.message, "✅")
+            return
+        await io.send(ctx.channel, MSG_MYTHIC_NO_ROOM.format(player_id=member.id),
+                      allowed_mentions=discord.AllowedMentions.none())
+        await io.safe_react(ctx.message, "❌")
 
     @commands.command(name="DajPieczec",
                       brief="Set the seal (0-3) and the foil (tak/nie/częściowa) of a member's active pet "

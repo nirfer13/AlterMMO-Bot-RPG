@@ -342,7 +342,7 @@ async def _grant_loot(scene: "Scene", hunter: Any, loot: dict[str, Any], *,
         await _pets().assign_shard(scene, 1, hunter.id)
         return True
     if loot_id == LOOT_PET_LEVEL:
-        return bool(await _pets().level_up_pet(scene, hunter, album_note=notes))
+        return bool(await _pets().level_up_pet(scene, hunter, album_note=notes, chance=True))
     if loot_id == LOOT_REBIRTH_STONE:
         return bool(await _pets().assign_rebirth_stone(scene, 1, hunter.id))
     if loot_id == LOOT_MIRROR:

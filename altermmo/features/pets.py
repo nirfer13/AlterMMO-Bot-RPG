@@ -154,7 +154,7 @@ import discord
 
 from ..core import challenge, clock, io, timing, ui, waiting
 from ..settings import ASSETS_DIR, COMMAND_PREFIX
-from . import achievements, auras, bond, bossdetect, items, modifiers, patrons, petcards
+from . import achievements, auras, bond, bossdetect, items, modifiers, patrons, petcards, petpowers
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -185,6 +185,9 @@ class PetType(str, Enum):
     GHOST = 'Ghost'
 
     VOID = 'Void'
+    #: "Pani martwych wód" (owner, 2026-12-01): the second mythic companion - only from a deity
+    #: (and the owner's ``!DajMitycznegoTowarzysza``), never from an ordinary egg (:data:`ROLLED_MYTHIC_EGGS`).
+    NERETH = 'Nereth'
 
 
 # -- schema (the production tables, plus the two cosmetic columns of PETS) -------------
@@ -303,8 +306,11 @@ STANDARD_EGGS: tuple[PetType, ...] = (
 PATRON_EGGS: tuple[PetType, ...] = (
     *STANDARD_EGGS, PetType.DRAGON, PetType.GHOST, PetType.PHOENIX, PetType.UNICORN, PetType.SNAKE,
     PetType.ANIME_GIRL, PetType.ELEMENTAL, PetType.GUINEA, PetType.SKELETON, PetType.MONKEY)
-#: The only mythic pet.
-MYTHIC_EGGS: tuple[PetType, ...] = (PetType.VOID,)
+#: Every mythic species (an egg of one is a "Mythic" egg; the album's collection leaves them all out).
+MYTHIC_EGGS: tuple[PetType, ...] = (PetType.VOID, PetType.NERETH)
+#: What the random mythic roll of an ordinary egg can give.  The owner (2026-12-01): Pani martwych wód
+#: comes only from a deity ("ale nie voidowego") - she is not in this pool.
+ROLLED_MYTHIC_EGGS: tuple[PetType, ...] = (PetType.VOID,)
 #: What a mirror can turn a pet into.
 TRANSFORM_TYPES: tuple[PetType, ...] = (
     PetType.BEAR, PetType.BOAR, PetType.CAT, PetType.RABBIT, PetType.SHEEP, PetType.DRAGON,
@@ -394,6 +400,38 @@ _GAINS: dict[str, tuple[tuple[int, int], ...]] = {
 _DEFAULT_GAINS: tuple[tuple[int, int], ...] = ((8, 12), (6, 11), (5, 8), (3, 5))
 
 MAX_LEVEL = 3
+#: The CHANCE of a level by the pet's class (``petcards.tier_of``: a mythic pet is always also
+#: (ultra) shiny, so the class decides, mythic first).  The owner (2026-12-01, not for the patch
+#: notes): "każdy mityczny towarzysz awansuje rzadziej o 75%, ultra shiny o 50%, shiny o 25%".
+#: It cuts every chance of a level - a boss's or monster's loot (``level_up_pet(..., chance=True)``)
+#: and the companion missions (``missions.draw_rewards``) - never a guaranteed one (the mine's
+#: treasury, the story, the owner's ``!PetLvlUp``).
+LEVEL_CHANCE_FACTOR: dict[str, Fraction] = {
+    "M": Fraction(1, 4), "U": Fraction(1, 2), "S": Fraction(3, 4), "": Fraction(1)}
+#: The dice of :func:`level_roll` - its own, so the cut draws nothing from the global ``random``
+#: the tests rig (and an ordinary pet, factor 1, draws nothing at all).
+_level_rng = random.Random()
+
+
+def level_chance_factor(pet: Any) -> Fraction:
+    """How much of a level's chance the pet keeps (:data:`LEVEL_CHANCE_FACTOR`); 1 for no pet."""
+    if pet is None:
+        return Fraction(1)
+    return LEVEL_CHANCE_FACTOR.get(petcards.tier_of(pet), Fraction(1))
+
+
+def level_roll(factor: Fraction) -> bool:
+    """Whether a level that came by chance is kept by a pet of this :func:`level_chance_factor`.
+
+    A module-level hook (like ``reaper.roll``): the tests switch the cut off
+    (``tests/conftest.py``) and switch it on again when they test it.  A
+    factor of 1 or more keeps the level without a draw.
+    """
+    if factor >= 1:
+        return True
+    return _level_rng.random() < factor
+
+
 #: A level 3 pet with at most this talent can be enlightened.
 ENLIGHT_MAX_SKILLS = 6
 #: The Pióro Żar-ptaka (owner, 2026-11-26, ``items_decisions.md`` §3): a level 3 pet with a talent above
@@ -415,7 +453,22 @@ POLISH_TYPES: dict[str, str] = {
     "Rabbit": "Królik", "Sheep": "Owca", "Unicorn": "Jednorożec", "Snake": "Wąż",
     "AnimeGirl": "Dziewczynka Anime", "Elemental": "Żywiołak", "Dog": "Pies",
     "Guinea": "Świnka morska", "Skeleton": "Szkielet", "Monkey": "Małpa", "Eagle": "Orzeł",
-    "Ghost": "Zjawa", "Void": "Istota pustki",
+    "Ghost": "Zjawa", "Void": "Istota pustki", "Nereth": "Pani martwych wód",
+}
+#: The power a mythic companion brings into a fight, by species (owner, 2026-12-01; the fights read it
+#: through :func:`fight_ability` / ``petpowers.abilities``): the Void's "Wymiar Pustki", the Lady's
+#: "Martwe wody".  Only a hatched mythic pet at the player's side has it.
+MYTHIC_ABILITIES: dict[str, str] = {
+    PetType.VOID.value: petpowers.VOID, PetType.NERETH.value: petpowers.DEAD_WATERS}
+#: The line of that power in the pet's window (:func:`_pet_embed`, a hatched pet only - an egg never
+#: tells its species).  The owner: of the Void only an enigmatic mention, no numbers; the Lady's says
+#: exactly what she does ("napisz to w opisie towarzysza").
+MSG_ABILITY_LINES: dict[str, str] = {
+    petpowers.VOID: ("🌌 *Bywa, że walka z nim u boku toczy się gdzie indziej - tam, gdzie słowa brzmią "
+                     "obco, a czas płynie wolniej.*"),
+    petpowers.DEAD_WATERS: (f"🌊 **Martwe wody:** każda walka zaczyna się od dodatkowego spowolnienia "
+                            f"przeciwnika o {petpowers.DEAD_WATERS_START}%, które co turę słabnie o "
+                            f"{petpowers.DEAD_WATERS_STEP}%."),
 }
 TALENTS: tuple[str, ...] = ("Miernota", "Nowicjusz", "Uczeń", "Przeciętny", "Ekspert", "Mistrz",
                             "Oświecony", "Transcendentny", "Pozaziemski", "Boski")
@@ -1422,6 +1475,36 @@ def ornament_lines(pet: Any) -> list[str]:
     return lines
 
 
+def _ability_of(pet: Any) -> str:
+    """The power (:data:`MYTHIC_ABILITIES`) of a ``PETS`` row: a hatched mythic pet's, else ``""``.
+
+    An egg (level 0) has none yet - and must not tell its species anyway.
+    """
+    try:
+        if pet is None or _int(pet["pet_lvl"]) < 1 or petcards.tier_of(pet) != "M":
+            return ""
+        return MYTHIC_ABILITIES.get(str(pet["type"]), "")
+    except (KeyError, IndexError, TypeError, ValueError):
+        return ""
+
+
+async def fight_ability(bot: "AlterBot", player_id: Any) -> str:
+    """The power the player's companion brings into a fight: ``petpowers.VOID`` / ``petpowers.DEAD_WATERS`` / ``""``.
+
+    The active pet at his side (:func:`_present_pet`: not on a mission),
+    hatched and mythic, of a species with a power (:data:`MYTHIC_ABILITIES`).
+    Read once per fighter before a fight.  Never raises: a database that
+    cannot answer means no power (``""``) - the fight goes on without it.
+    """
+    try:
+        return _ability_of(await _present_pet(bot, bot.db, _pid(player_id)))
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - a fight never waits or fails for a pet's power
+        log.warning("The pet power of player %s could not be read: %s: %s", player_id, type(exc).__name__, exc)
+        return ""
+
+
 def _class_look(pet: Any) -> tuple[int, str]:
     """``(embed colour, the sentence under the pet)`` of the pet's class; ``""`` for an ordinary one."""
     if pet["mythic"]:
@@ -1439,16 +1522,19 @@ def _pet_embed(player_id: int, pet: Any, items: Any, *, cosmetics: bool = True,
 
     ``away``: the pet is on a companion mission - ``(when it is back, the
     mission's name)``, said after the sentence of its class.  The summoning
-    scrolls (``items["summon_scrolls"]``, when read) are listed with the items
-    while the player has any.
+    scrolls (``items["summon_scrolls"]``, when read) are listed with the
+    other scrolls while the player has any.
+
+    Only scrolls are listed (owner, 2026-12-01: only the scrolls and their
+    fragments, no mirror, no stones) - those two are in ``!przedmioty``.  A
+    hatched mythic pet has the line of its power (:data:`MSG_ABILITY_LINES`)
+    after its aura's.
     """
     summons = 0
     with contextlib.suppress(KeyError, IndexError, TypeError):
         summons = _int(items["summon_scrolls"])
-    scroll_desc = (f"\n**💎 PRZEDMIOTY:**\nZwoje odrodzenia: {_int(items['reroll_scroll'])}\n" +
-                   f"Fragmenty zwojów: {_int(items['reroll_scroll_shard'])}\n"
-                   f"Kamienie olśnienia: {_int(items['rebirth_stones'])}" +
-                   f"\nLustra wizualiów: {_int(items['mirrors'])}" +
+    scroll_desc = (f"\n**📜 ZWOJE:**\nZwoje odrodzenia: {_int(items['reroll_scroll'])}\n" +
+                   f"Fragmenty zwojów: {_int(items['reroll_scroll_shard'])}" +
                    (f"\nZwoje przywołania: {summons}" if summons > 0 else ""))
 
     color, words = _class_look(pet)
@@ -1498,6 +1584,9 @@ def _pet_embed(player_id: int, pet: Any, items: Any, *, cosmetics: bool = True,
         # The aura (2026-11-26) helps from wherever the pet is - the line says so.
         if aura_line := auras.shown_line(pet):
             skill_desc += aura_line + "\n"
+        # The power of a mythic companion (owner, 2026-12-01) - a hatched one only (this branch).
+        if ability_line := MSG_ABILITY_LINES.get(_ability_of(pet)):
+            skill_desc += ability_line + "\n"
         description = ("Oto Twój towarzysz, <@" + str(player_id) + ">.\n\n" + skill_desc
                        + scroll_desc + add_desc)
 
@@ -1720,7 +1809,7 @@ async def show_pet(scene: "Scene", player: Any, *, buttons: bool = True) -> bool
 # -- eggs -----------------------------------------------------------------------------
 
 def _roll_egg(player: Any, *, cosmetics: bool = True, frames: bool = True, rerolls: int = 0,
-              min_class: int = 0) -> dict[str, Any]:
+              min_class: int = 0, species: PetType | str | None = None) -> dict[str, Any]:
     """Draw a new egg for ``player``.
 
     Supporters (patrons, crafters, Twitch subscribers, YouTube supporters) can
@@ -1758,19 +1847,33 @@ def _roll_egg(player: Any, *, cosmetics: bool = True, frames: bool = True, rerol
     cosmetics still follow the supporter rule.  With ``min_class=0`` nothing
     changes, not even the sequence of draws.  ``player`` None (he left the
     server) is no supporter.
+
+    ``species`` (a mythic species of :data:`MYTHIC_EGGS`: the egg a deity
+    gives, the owner's ``!DajMitycznegoTowarzysza``, see
+    :func:`give_mythic_egg`): the egg IS of that species - mythic (and so
+    shiny and ultra shiny), "Mythic" quality, variant 0; nothing is drawn for
+    it but the supporter's cosmetics (of the mythic class, as for any mythic
+    egg; ``min_class`` does not matter).  Any other species is a ValueError.
     """
     supporter = player is not None and patrons.check_if_patron(player)
-    percentage = random.randint(0, 1000)
-    if 0 < min_class and percentage < min_class and percentage < MYTHIC_FROM:
-        percentage = random.randint(min(int(min_class), MYTHIC_FROM - 1), MYTHIC_FROM - 1)
-    mythic = percentage >= MYTHIC_FROM
-    if mythic:
-        pets_list = MYTHIC_EGGS
-    elif supporter:
-        pets_list = PATRON_EGGS
+    if species is not None:
+        pet = PetType(species)
+        if pet not in MYTHIC_EGGS:
+            raise ValueError(f"only a mythic species can be forced, not {pet.value}")
+        percentage = 1000
+        mythic = True
     else:
-        pets_list = STANDARD_EGGS
-    pet = PetType(random.choice(pets_list))
+        percentage = random.randint(0, 1000)
+        if 0 < min_class and percentage < min_class and percentage < MYTHIC_FROM:
+            percentage = random.randint(min(int(min_class), MYTHIC_FROM - 1), MYTHIC_FROM - 1)
+        mythic = percentage >= MYTHIC_FROM
+        if mythic:
+            pets_list = ROLLED_MYTHIC_EGGS
+        elif supporter:
+            pets_list = PATRON_EGGS
+        else:
+            pets_list = STANDARD_EGGS
+        pet = PetType(random.choice(pets_list))
 
     if pet in MYTHIC_EGGS:
         quality, variant = "Mythic", 0
@@ -2536,7 +2639,7 @@ async def assign_mirror(scene: "Scene", number: Any, player_id: Any) -> bool:
 # -- growing --------------------------------------------------------------------------
 
 async def level_up_pet(scene: "Scene", player_id: Any, *, album_note: list[str] | None = None,
-                       aura_note: list[str] | None = None) -> bool:
+                       aura_note: list[str] | None = None, chance: bool = False) -> bool:
     """Level up the player's pet (an egg hatches); False without a pet or at the top level.
 
     ``album_note`` (a drop: ``boss.rand_loot`` / ``daily.rand_loot``; ``player_id`` is then the
@@ -2554,6 +2657,11 @@ async def level_up_pet(scene: "Scene", player_id: Any, *, album_note: list[str] 
     line out).  The lock comes first and "away" is asked in a statement of its
     own (spec §7.1: a NOT EXISTS inside the ``FOR UPDATE OF p`` that waited for
     the send's lock would not see the send, and would level the pet just sent).
+
+    ``chance=True`` (the level came from a loot roll: ``boss._grant_loot`` /
+    ``daily._grant_loot``): the pet keeps it only with the chance of its class
+    (:func:`level_chance_factor`, :func:`level_roll`, decided on the locked
+    row); otherwise False - nothing granted, as if the roll had missed.
     """
     player = player_id
     player_id = _pid(player_id)
@@ -2565,6 +2673,10 @@ async def level_up_pet(scene: "Scene", player_id: Any, *, album_note: list[str] 
             return False
         if await away_until(scene.bot, con, pet["pet_id"]):
             log.info("Pet %s of player %s is on a mission; no level.", pet["pet_id"], player_id)
+            return False
+        if chance and not level_roll(level_chance_factor(pet)):
+            log.info("Pet %s of player %s: the level's chance is cut by its class (%s); no level.",
+                     pet["pet_id"], player_id, petcards.tier_of(pet) or "ordinary")
             return False
         level, add_skill = await _grow_in(con, pet, aura_config=config, aura_out=changes)
     log.info("Pet %s of player %s reached level %s (+%s talent).", pet["pet_id"], player_id, level, add_skill)
@@ -3051,7 +3163,7 @@ async def transform_pet(scene: "Scene", player: Any, *, expected_pet: int | None
                         "towarzysza <:Sadge:936907659142111273> Rangi do zdobycia możesz zobaczyć na tym "
                         "kanale <#688296443156365354>."),
             "poor": ("Nie masz żadnych lustr wizualiów " + mention + " <:Sadge:936907659142111273> "
-                     "Wpisz **!towarzysz**, żeby sprawdzić ich ilość. Lustra możesz zdobyć na polowaniu "
+                     "Wpisz **!przedmioty**, żeby sprawdzić ich ilość. Lustra możesz zdobyć na polowaniu "
                      "lub po zabiciu bossów, jednak są one bardzo rzadkie."),
         })
 
@@ -3162,7 +3274,7 @@ async def enlight_pet(scene: "Scene", player: Any, *, expected_pet: int | None =
             "few_stones": (f"Oświecenie z {items.BY_KEY[items.FEATHER].emoji} **Piórem Żar-ptaka** wymaga też **{FEATHER_STONES} Kamieni olśnienia** " + mention
                            + " <:Sadge:936907659142111273> Wpisz **!przedmioty**, żeby sprawdzić, co nosisz."),
             "poor": ("Nie masz żadnych kamieni olśnienia " + mention + " <:Sadge:936907659142111273> "
-                     "Wpisz **!towarzysz**, żeby sprawdzić ich ilość. Kamienie olśnienia możesz zdobyć na "
+                     "Wpisz **!przedmioty**, żeby sprawdzić ich ilość. Kamienie olśnienia możesz zdobyć na "
                      "polowaniu lub po zabiciu bossów, jednak są one bardzo rzadkie."),
         })
 
@@ -3841,7 +3953,7 @@ async def egg_places(bot: "AlterBot", player_id: Any) -> EggPlaces:
 
 
 def roll_egg(player: Any, *, cosmetics: bool = True, frames: bool = True, rerolls: int = 0,
-             min_class: int = 0) -> dict[str, Any]:
+             min_class: int = 0, species: PetType | str | None = None) -> dict[str, Any]:
     """A new egg for ``player``, rolled exactly as :func:`assign_pet` rolls one - but not stored yet.
 
     The egg of the mine: the game's normal egg (a supporter's may be of a
@@ -3853,9 +3965,11 @@ def roll_egg(player: Any, *, cosmetics: bool = True, frames: bool = True, reroll
     The companion missions pass ``rerolls`` (a supporter's cosmetic roll may be
     repeated, as for a special boss's egg) and ``min_class`` (the egg is at
     least of that class; mythic as likely as ever) - see :func:`_roll_egg`.
-    ``player`` may be None (he left the server: no supporter).
+    ``player`` may be None (he left the server: no supporter).  ``species``: a
+    mythic egg of that species (:func:`give_mythic_egg`).
     """
-    return _roll_egg(player, cosmetics=cosmetics, frames=frames, rerolls=rerolls, min_class=min_class)
+    return _roll_egg(player, cosmetics=cosmetics, frames=frames, rerolls=rerolls, min_class=min_class,
+                     species=species)
 
 
 def egg_row(egg: dict[str, Any]) -> dict[str, Any]:
@@ -3993,6 +4107,51 @@ async def place_egg(scene: "Scene", player: Any, egg: dict[str, Any], where: str
         except Exception:  # noqa: BLE001 - committed: the caller must hear what happened to the egg
             log.exception("Egg of player %s (%s): a hook after the commit failed.", player_id, status)
     return result
+
+
+#: :func:`give_mythic_egg`: where the egg went when it is not at the player's side (the pouch has
+#: :data:`MSG_EGG_TO_POUCH`).
+MSG_MYTHIC_TO_STABLE = ("🏠 <@{player_id}>, Twój towarzysz zostaje przy Tobie, a nowe jajko trafia do stajni "
+                        "(miejsce {place}). W stajni jajko nie rośnie - żeby je wychować, weź je do siebie z listy "
+                        "pod **!stajnia**.")
+
+
+async def give_mythic_egg(scene: "Scene", member: Any, species: PetType | str) -> bool:
+    """Give the player a mythic egg of ``species`` (:data:`MYTHIC_EGGS`); True when it was placed.
+
+    For a deity's gift (Pani martwych wód, 2026-12-01) and the owner's
+    ``!DajMitycznegoTowarzysza``.  The egg is rolled with ``species``
+    (:func:`roll_egg`: mythic, the supporter's cosmetics of the mythic class)
+    and placed where there is room without a sacrifice (:func:`place_egg`,
+    :data:`EGG_ANYWHERE`: at his side, else the pouch, else a free stable
+    place) with the usual hooks - the announcement of a mythic egg, the
+    trophies.  An egg in the pouch or the stable gets one more line saying
+    where it is.  False when there was no room (nothing stored: the caller
+    tells the player and the owner) or the database failed (logged; nothing
+    stored either).  A species that is not mythic is a ValueError.
+    """
+    pet_type = PetType(species)
+    if pet_type not in MYTHIC_EGGS:
+        raise ValueError(f"{pet_type.value} is not a mythic species")
+    player_id = _pid(member)
+    try:
+        cosmetics, frames = await _cosmetic_state(scene.bot)
+        egg = roll_egg(member, cosmetics=cosmetics, frames=frames, species=pet_type)
+        placed = await place_egg(scene, member, egg, EGG_ANYWHERE)
+    except asyncio.CancelledError:
+        raise
+    except Exception:  # noqa: BLE001 - nothing was stored: the caller says so (and who can fix it)
+        log.exception("A mythic %s egg for player %s could not be stored.", pet_type.value, player_id)
+        return False
+    if not placed.done:
+        log.info("A mythic %s egg for player %s: no room anywhere.", pet_type.value, player_id)
+        return False
+    log.info("Player %s got a mythic %s egg (%s, pet %s).", player_id, pet_type.value, placed.status, placed.pet_id)
+    if placed.status == EGG_IN_POUCH:
+        await _say_safely(scene, MSG_EGG_TO_POUCH.format(player_id=player_id))
+    elif placed.status == EGG_IN_STABLE:
+        await _say_safely(scene, MSG_MYTHIC_TO_STABLE.format(player_id=player_id, place=placed.place))
+    return True
 
 
 async def place_egg_in(con: Any, player_id: int, egg: dict[str, Any], where: str, *, upgrades: bool,

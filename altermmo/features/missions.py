@@ -665,7 +665,8 @@ def _paid(expected: Fraction) -> int:
     return whole + (1 if rest > 0 and random.random() < rest else 0)
 
 
-def draw_rewards(config: Config, offer: Mapping[str, Any], *, great: bool = False, level: int = 0) -> list[dict]:
+def draw_rewards(config: Config, offer: Mapping[str, Any], *, great: bool = False, level: int = 0,
+                 level_factor: Fraction = Fraction(1)) -> list[dict]:
     """The rewards of a success on ``offer`` (``level``: the pet's level at the send).
 
     Each kind is an independent draw (in :data:`REWARD_KINDS` order; a kind
@@ -673,7 +674,8 @@ def draw_rewards(config: Config, offer: Mapping[str, Any], *, great: bool = Fals
     times the offer's multiplier (twice that on a Wielki sukces), the rest
     chances times the multiplier (capped at 1); the ★ kind counts double; the
     Zwój przywołania's chance depends on the hours only; a level only for a
-    pet at level 1-2.
+    pet at level 1-2, its chance times ``level_factor`` (the pet's class,
+    ``pets.level_chance_factor``: owner, 2026-12-01).
     """
     tier = config.tier(int(offer["tier"]))
     mult, star, hours = _exact(offer["mult"]), offer.get("star"), int(offer["hours"])
@@ -688,12 +690,15 @@ def draw_rewards(config: Config, offer: Mapping[str, Any], *, great: bool = Fals
         if kind == "level" and not 1 <= level < pets.MAX_LEVEL:
             continue
         chance = tier.summon.get(hours, Fraction(0)) * boost if kind == "summon" else tier.success[kind] * mult * boost
+        if kind == "level":
+            chance *= level_factor
         if chance > 0 and random.random() < min(chance, Fraction(1)):
             rewards.append({"kind": kind})
     return rewards
 
 
-def roll_outcome(config: Config, offer: Mapping[str, Any], chance: int, *, level: int = 0) -> dict[str, Any]:
+def roll_outcome(config: Config, offer: Mapping[str, Any], chance: int, *, level: int = 0,
+                 level_factor: Fraction = Fraction(1)) -> dict[str, Any]:
     """What the mission will bring - drawn at the send (§3.4); the claim only pays it.
 
     ``roll = randrange(100)``: a success when below ``chance``, a Wielki sukces
@@ -711,7 +716,7 @@ def roll_outcome(config: Config, offer: Mapping[str, Any], chance: int, *, level
     mission = find_mission(config, offer.get("key"))
     return {"result": GREAT if great else SUCCESS, "roll": roll,
             "line": mission.success if mission is not None else MSG_SUCCESS_FALLBACK,
-            "rewards": draw_rewards(config, offer, great=great, level=level)}
+            "rewards": draw_rewards(config, offer, great=great, level=level, level_factor=level_factor)}
 
 
 def snapshot(pet: Any) -> dict[str, Any]:
@@ -938,7 +943,8 @@ async def send(bot: "AlterBot", member: Any, mission_id: int, choice: int, pet_k
                 return Sent(CHANCE_CHANGED, chance)
             if _boss_fight(bot):  # (as late as it can be: the attack may have come during the locks)
                 return Sent(BOSS)
-            outcome = roll_outcome(config, offer, chance, level=pets._int(pet["pet_lvl"]))
+            outcome = roll_outcome(config, offer, chance, level=pets._int(pet["pet_lvl"]),
+                                   level_factor=pets.level_chance_factor(pet))
             sent = await con.fetchrow(_SQL_SEND, mission_id, choice, pet["pet_id"], place, _dump(snapshot(pet)),
                                       chance, outcome["roll"], _dump(outcome), int(offer["hours"]))
     except asyncpg.UniqueViolationError:  # (PET_MISSIONS_ONE_AWAY_IDX: impossible under the lock)

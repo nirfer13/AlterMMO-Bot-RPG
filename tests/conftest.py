@@ -254,6 +254,42 @@ def _no_bond_without_a_database(monkeypatch):
     monkeypatch.setattr(bond, "level_of", level_of)
 
 
+@pytest.fixture(autouse=True)
+def _no_level_cut(monkeypatch):
+    """A level that came by chance is kept whatever the pet's class, unless a test asks for the cut.
+
+    Since 2026-12-01 a (ultra) shiny or mythic pet keeps a loot level only with
+    a part of the chance (``pets.level_roll`` with its own dice,
+    ``pets.LEVEL_CHANCE_FACTOR``) - which would make every test that levels
+    such a pet by a drop a matter of luck.  Every test starts with a roll that
+    always keeps the level; a test of the cut puts the real one back.
+    """
+    from altermmo.features import pets
+
+    monkeypatch.setattr(pets, "level_roll", lambda factor: True)
+
+
+@pytest.fixture(autouse=True)
+def _no_pet_powers_without_a_database(monkeypatch):
+    """A bot without a database (the ``game`` fixture): no fighter brings a mythic companion's power.
+
+    The fights read every fighter's power once before the countdown
+    (``pets.fight_ability`` through ``petpowers.abilities``); against the
+    ``game`` fixture's database that read would sit out the database layer's
+    retries.  With a real database (``game_db``) it is read for real.
+    """
+    from altermmo.features import pets
+
+    real = pets.fight_ability
+
+    async def fight_ability(bot, player_id):
+        if not getattr(getattr(bot, "db", None), "_dsn", ""):
+            return ""
+        return await real(bot, player_id)
+
+    monkeypatch.setattr(pets, "fight_ability", fight_ability)
+
+
 #: The ``bossVariants.json`` of ``special_bosses``: every boss is special, one variant ("mgla"),
 #: the first picture of every rarity has it, repeats 1..5 for rarity 0..4.
 SPECIAL_BOSSES = {
