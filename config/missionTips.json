@@ -17,7 +17,7 @@
   },
   {
     "id": "klejnot-spowolnienie-ozdoba",
-    "text": "„Dodatkowe spowolnienie” wypisane na klejnocie umiejętności to tylko ozdoba – nie działa w żadnej walce."
+    "text": "„Dodatkowe spowolnienie” wypisane na Twoim aktywnym klejnocie umiejętności działa w każdej walce: dodaje się do Spowolnienia przeciwnika Twojego towarzysza, a działa nawet wtedy, gdy nie masz go przy sobie. Klejnoty w sakwie go nie dają."
   },
   {
     "id": "boss-rzadkosc-od-czasu",
@@ -473,7 +473,7 @@
   },
   {
     "id": "kupiec-ceny",
-    "text": "Ceny u kupca: Losowe jajko ok. 18–33 zwojów, Zestaw do wypoczynku 10, Powiększenie stajni 100 (do 10 miejsc), Sakwa na jajko ok. 175–325, Zwój przywołania 100, Losowy klejnot 1000."
+    "text": "Ceny u kupca: Losowe jajko ok. 18–33 zwojów, Zestaw do wypoczynku 10, Powiększenie stajni o jedno miejsce 100 (najwyżej do 10 miejsc), Sakwa na jajko ok. 175–325, Zwój przywołania 100, Losowy klejnot 1000."
   },
   {
     "id": "kupiec-pioro",

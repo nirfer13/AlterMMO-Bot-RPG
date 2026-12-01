@@ -371,6 +371,30 @@ async def generate_skill_gem(scene: "Scene") -> int:
         return await _insert_gem(con)
 
 
+#: The slow written on the ACTIVE gem ("Dodatkowe spowolnienie") works in the fights (owner, 2026-12-01:
+#: "31 powinno działać w walce" - until then it was only shown on the gem).  The gems in the pouch do not.
+_SQL_ACTIVE_GEM_SLOW = """SELECT COALESCE(MAX(s.SLOW_PERC), 0) FROM PETOWNER o JOIN SKILLS s ON s.SKILL_ID = o.SKILL_GEM
+                          WHERE o.PLAYER_ID = $1 AND o.SKILL_GEM > 0"""
+
+
+async def active_gem_slow(bot: "AlterBot", player_id: Any) -> int:
+    """The "Dodatkowe spowolnienie" of the player's ACTIVE gem in percent (0 without one).  Never raises.
+
+    Added to the fighter's ``SLOW_PERC`` by :func:`pets.get_pet_skills`, so it
+    works wherever the pet's slow works (bosses, hunts, the tower, duels, the
+    deity), also for a player without a pet at his side.  A database problem
+    counts as no gem: the fight goes on as before.
+    """
+    try:
+        value = await bot.db.fetchval(_SQL_ACTIVE_GEM_SLOW, int(getattr(player_id, "id", player_id)))
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - a fight never waits for the gem
+        log.warning("The active gem's slow of %s could not be read (%s: %s).", player_id, type(exc).__name__, exc)
+        return 0
+    return max(0, _int(value))
+
+
 async def _gem_of(q: Any, player_id: int) -> int | None:
     """The id of the player's ACTIVE gem: 0 when there is none, None without a ``PETOWNER`` row.
 

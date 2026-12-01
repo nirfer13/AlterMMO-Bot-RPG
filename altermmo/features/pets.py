@@ -2818,6 +2818,10 @@ async def get_pet_skills(bot: "AlterBot", player_id: Any) -> dict[str, Any]:
     for stat, value in (await aura_bonus(bot, player_id)).items():
         if stat in skills:
             skills[stat] += value
+    # The active skill gem's slow (owner, 2026-12-01: "powinno działać w walce"), whatever is at his side.
+    from . import skills as gems  # (lazily: the skill gems import this module)
+
+    skills["SLOW_PERC"] += await gems.active_gem_slow(bot, player_id)
     return skills
 
 

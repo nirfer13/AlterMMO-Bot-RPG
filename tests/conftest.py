@@ -330,6 +330,26 @@ def _no_level_cut(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_gem_slow_without_a_database(monkeypatch):
+    """A bot without a database (the ``game`` fixture): no fighter's active gem adds slow.
+
+    ``pets.get_pet_skills`` reads the active skill gem's slow once per fighter
+    (``skills.active_gem_slow``); against the ``game`` fixture's database that
+    read would sit out the database layer's retries.  With ``game_db`` it is real.
+    """
+    from altermmo.features import skills
+
+    real = skills.active_gem_slow
+
+    async def active_gem_slow(bot, player_id):
+        if not getattr(getattr(bot, "db", None), "_dsn", ""):
+            return 0
+        return await real(bot, player_id)
+
+    monkeypatch.setattr(skills, "active_gem_slow", active_gem_slow)
+
+
+@pytest.fixture(autouse=True)
 def _no_pet_powers_without_a_database(monkeypatch):
     """A bot without a database (the ``game`` fixture): no fighter brings a mythic companion's power.
 
