@@ -177,7 +177,8 @@ INTRO = ("Od trzydziestu lat nad szybem wisiała zgaszona lampa. Dziś znów pł
 #: czym polega" - no reward table, no chance of reaching the treasury; each chamber shows its own loot).
 #: (One rule a line - owner, 2026-12-01: "w bardziej przystępnej formie, żeby łatwo to przeczytać".)
 RULES = ("⬇️ Schodzisz w głąb kopalni **komora po komorze**.\n"
-         "💰 W każdej widzisz **łup**, który wyniesiesz, jeśli wrócisz teraz, i szansę na zejście niżej.\n"
+         "💰 W każdej widzisz **łup**, który wyniesiesz, jeśli wrócisz teraz.\n"
+         "🎲 Widzisz też **szansę** na zejście niżej.\n"
          "💎 Im głębiej, tym **cenniejszy** łup.\n"
          "🕳️ Nieudane zejście to powrót **z pustymi rękami**.")
 #: On the announcement and on every page of a running expedition.

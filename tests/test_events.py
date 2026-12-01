@@ -315,8 +315,8 @@ async def test_party_winner_left_the_server(game, loot, quick, monkeypatch):
     join_on(game, "Zdrowie Mecenas!", ala, ola)
     toast_answers(game, (ala, TOAST, 0))
 
-    def leave(message) -> None:
-        if "Ranking pijaków!" in message.text and ala in game.guild.members:
+    def leave(message) -> None:  # (on the ranking's picture: the winner is looked up before the ranking)
+        if "1.png" in message.files and ala in game.guild.members:
             game.guild.members.remove(ala)
 
     game.channel.send_hooks.append(leave)

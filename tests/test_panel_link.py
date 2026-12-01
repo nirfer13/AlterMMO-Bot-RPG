@@ -27,6 +27,7 @@ from altermmo.features import (bond, boss, daily, dungeon, events, godshards, hu
                                shortcuts, story, tower, training, xpsteal)
 
 from test_boss import duel_setup, on_bot_message, team_answers
+from test_events import join_on, toast_answers
 from test_reaper import accepted_fight, press, quick, rules, start, until, wrong_index  # noqa: F401 - (fixtures)
 
 #: The id of the pinned panel message the tests "remember".
@@ -541,3 +542,109 @@ async def test_a_bond_day_is_credited_once_per_fight(game_db, monkeypatch, won):
         game_db.auto_answer(hunter, wrong_on_round=2)
     assert (await boss.single_fight(game_db.scene(hunter), hunter, 1, False, None)).won is won
     assert credited == [hunter.id]
+
+
+# -- the endings a fight or an event reaches less often (review) ------------------------------------------
+
+async def test_a_drawn_duel_ends_with_the_link_under_the_draw(game_db, known, monkeypatch, short_timeouts):
+    remember(game_db, known)
+    ala, ola = game_db.add_member("Ala"), game_db.add_member("Ola")
+    monkeypatch.setattr(boss, "DUEL_MAX_TURNS", 3)                     # (nobody types: three turns, a draw)
+    assert await boss.duel_fight(game_db.scene(), [ala, ola]) == (False, None)
+    assert closing(game_db, known).content == boss.MSG_DUEL_DRAW
+
+
+async def test_a_repelled_invasion_ends_with_the_link_under_the_last_defenders_drop(game_db, known, monkeypatch):
+    remember(game_db, known)
+    monkeypatch.setattr(timing, "TIMEOUT_SCALE", 0.01)
+    monkeypatch.setattr(events.random, "randint", lambda low, high: low)  # (chance 0: repelled)
+    ala, ola = game_db.add_member("Ala"), game_db.add_member("Ola")
+    join_on(game_db, "Inwazja na wioskę!", ala, ola)
+    await events.spawn_invasion(game_db.scene())
+    assert closing(game_db, known).embeds[0].title == "Drop - Ola"
+
+
+def party_guests(game, monkeypatch, *, toasts: bool = True):
+    """A party of Ala and Ola for the Mecenas; Ala drinks every toast (``toasts``) - nobody drinks without."""
+    monkeypatch.setattr(timing, "TIMEOUT_SCALE", 0.01)
+    monkeypatch.setattr(events.random, "choice", lambda pool: list(pool)[0])
+    game.add_member("Mecenas", roles=[patrons.CRAFTER_ROLE])
+    ala, ola = game.add_member("Ala"), game.add_member("Ola")
+    join_on(game, "Zdrowie Mecenas!", ala, ola)
+    if toasts:
+        toast_answers(game, (ala, events.TOASTS[0], 0))
+    return ala
+
+
+@pytest.mark.parametrize("bottle", [False, True], ids=["drop", "bottle"])
+async def test_a_won_party_ends_with_the_link_under_its_last_message(game_db, known, monkeypatch, bottle):
+    """The winner's drop - or Stasiek's bottle told after it (decided before it)."""
+    remember(game_db, known)
+    party_guests(game_db, monkeypatch)
+
+    async def party_prize(bot, winner):
+        return "BUTELKA" if bottle else ""
+
+    monkeypatch.setattr(events.wine, "party_prize", party_prize)
+    await events.spawn_party(game_db.scene())
+    last = closing(game_db, known)
+    if bottle:
+        assert last.content == "BUTELKA"
+        assert game_db.channel.bot_messages[-2].embeds[0].title == "Drop - Ala"
+    else:
+        assert last.embeds[0].title == "Drop - Ala"
+
+
+async def test_a_party_nobody_drank_at_ends_with_the_link_under_the_last_round(game_db, known, monkeypatch):
+    remember(game_db, known)
+    party_guests(game_db, monkeypatch, toasts=False)
+    await events.spawn_party(game_db.scene())
+    assert closing(game_db, known).content == events.MSG_PARTY_NOBODY
+    assert game_db.channel.count(events.MSG_PARTY_NOBODY) == events.PARTY_ROUNDS
+
+
+async def test_a_party_whose_winner_left_ends_with_the_link_under_the_ranking(game_db, known, monkeypatch):
+    remember(game_db, known)
+    ala = party_guests(game_db, monkeypatch)
+
+    def leave(message) -> None:  # (before the ranking: the winner is looked up first)
+        if "1.png" in message.files and ala in game_db.guild.members:
+            game_db.guild.members.remove(ala)
+
+    game_db.channel.send_hooks.append(leave)
+    await events.spawn_party(game_db.scene())
+    assert closing(game_db, known).embeds[0].title == events.PARTY_RANKING_TITLE
+    assert not game_db.channel.contains("Drop - Ala")
+
+
+async def test_a_partys_bottle_is_told_even_when_the_drop_fails(game, monkeypatch):
+    """The bottle is stored before the drop now: a failing drop must not swallow its line (raised after it)."""
+    remember(game, True)
+    party_guests(game, monkeypatch)
+
+    async def party_prize(bot, winner):
+        return "BUTELKA"
+
+    async def rand_loot(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(events.wine, "party_prize", party_prize)
+    monkeypatch.setattr(events.daily, "rand_loot", rand_loot)
+    with pytest.raises(RuntimeError, match="boom"):
+        await events.spawn_party(game.scene())
+    assert closing(game, True).content == "BUTELKA"
+
+
+async def test_scattered_fragments_carry_the_link(game_db, known, monkeypatch):
+    """A failed joining (wrong order or too slow) ends the attempt: its line carries the link."""
+    remember(game_db, known)
+    ala = game_db.add_member("Ala")
+    for key in items.GOD_FRAGMENTS:
+        await items.grant(game_db.bot, ala.id, key)
+
+    async def failed(scene, member, order, shown):
+        return False
+
+    monkeypatch.setattr(godshards, "_play", failed)
+    assert await godshards.combine(game_db.scene(ala)) is False
+    assert closing(game_db, known).content == godshards.MSG_SCATTERED.format(player_id=ala.id)

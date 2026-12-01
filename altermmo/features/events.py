@@ -657,20 +657,29 @@ async def spawn_party(scene: "Scene") -> None:
                           color=0xfcba03)
     embed.set_thumbnail(url=PARTY_RANKING_URL)
     embed.set_footer(text=PARTY_RANKING_FOOTER)
-    await scene.send(embed=embed)
+    # (Looked up before the ranking is shown: a winner who left the server gets no loot - then the
+    # ranking is the party's last message and carries "Wróć do Panelu gry".)
+    winner = await bot.member(winner_id)
+    await scene.send(embed=embed, **(_closing(scene) if winner is None else {}))
 
     boost_percent = random.randint(0, 50)
-    winner = await bot.member(winner_id)
     if winner is None:
         log.info("Party winner %s left the server; no loot.", winner_id)
         return
     # Stasiek's bottle (rolled on its own: features/wine.py) is decided before the drop and told after
     # it, as always: the party's last message - the drop or the bottle's line - gets "Wróć do Panelu gry".
+    # A stored bottle is told even when the drop fails (the failure is raised afterwards, as it was).
     prize = await wine.party_prize(bot, winner)
-    await daily.rand_loot(scene, 2, winner, boost_percent, panel=not prize)
+    loot_error: Exception | None = None
+    try:
+        await daily.rand_loot(scene, 2, winner, boost_percent, panel=not prize)
+    except Exception as exc:  # noqa: BLE001 - re-raised below
+        loot_error = exc
     if prize:
         await scene.send(prize, allowed_mentions=discord.AllowedMentions(everyone=False, roles=False,
                                                                          users=[winner]), **_closing(scene))
+    if loot_error is not None:
+        raise loot_error
 
 
 # -- memory --------------------------------------------------------------------------
