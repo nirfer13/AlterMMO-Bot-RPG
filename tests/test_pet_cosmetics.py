@@ -306,7 +306,7 @@ def test_seal_and_foil_do_not_depend_on_the_class_of_the_pet(monkeypatch, egg_ro
         assert egg["FRAME"] == ("" if not tier else petcards.POOLS[tier][-1].id)
         assert len(asked) == (3 if tier else 2)
         # The legacy draws are what they were: the cosmetic rolls come after them, from another die.
-        assert ranges[0] == (0, 1000) and pools == [list(pets.MYTHIC_EGGS if mythic else pets.PATRON_EGGS)]
+        assert ranges[0] == (0, 1000) and pools == [list(pets.ROLLED_MYTHIC_EGGS if mythic else pets.PATRON_EGGS)]
 
 
 def test_legacy_draws_are_unchanged_by_the_frames(monkeypatch):
@@ -699,14 +699,14 @@ def grown_row(**columns) -> dict:
     (dict(mythic=True, frame="R9", seal=1, holo=True), "Ramka: Oko Otchłani\nPieczęć: Tropiciela\nFolia: Holo\n")])
 def test_embed_names_the_cosmetics_of_a_hatched_pet(columns, lines):
     embed = pets._pet_embed(1, grown_row(**columns), ITEMS)
-    assert embed.description.split("\n\n**💎")[0].split("\n\n*")[0] == (
+    assert embed.description.split("\n\n**📜 ZWOJE")[0].split("\n\n*")[0] == (
         "Oto Twój towarzysz, <@1>.\n\n📜 **STATYSTYKI:**\nPoziom: 2\nTalent: Przeciętny\n"
         + lines + "\nSzansa na krytyczne uderzenie: 4 %")
     if not any(key in columns for key in ("shiny", "mythic")):
         assert embed.description == (
             "Oto Twój towarzysz, <@1>.\n\n📜 **STATYSTYKI:**\nPoziom: 2\nTalent: Przeciętny\n"
             + lines + "\nSzansa na krytyczne uderzenie: 4 %\n"
-            "\n**💎 PRZEDMIOTY:**\nZwoje odrodzenia: 0\nFragmenty zwojów: 0\nKamienie olśnienia: 0\nLustra wizualiów: 0")
+            "\n**📜 ZWOJE:**\nZwoje odrodzenia: 0\nFragmenty zwojów: 0")
 
 
 @pytest.mark.parametrize("quality, kind, mythic", [("Standard", "Cat", False), ("Premium", "Dragon", False),
@@ -745,13 +745,13 @@ def test_egg_names_its_cosmetics_too():
     rich = pets._pet_embed(1, grown_row(pet_lvl=0, seal=3, holo=True), ITEMS)
     assert rich.title == plain.title == "Jajko Burek"
     assert "Pieczęć" not in plain.description and "Folia" not in plain.description
-    assert "wyrośnie...\n\n**💎 PRZEDMIOTY:**" in plain.description            # an egg without them: as it was
-    assert "wyrośnie...\n\nPieczęć: Arcyłowcy\nFolia: Holo\n\n**💎 PRZEDMIOTY:**" in rich.description
+    assert "wyrośnie...\n\n**📜 ZWOJE:**" in plain.description            # an egg without them: as it was
+    assert "wyrośnie...\n\nPieczęć: Arcyłowcy\nFolia: Holo\n\n**📜 ZWOJE:**" in rich.description
     assert rich.description.replace("\nPieczęć: Arcyłowcy\nFolia: Holo\n", "") == plain.description
     # The owner does not support right now: one line says why they are gone.
     hidden = pets._pet_embed(1, grown_row(pet_lvl=0, seal=3, holo=True), ITEMS, cosmetics=False)
     assert "Pieczęć:" not in hidden.description and "Folia: Holo" not in hidden.description
-    assert f"wyrośnie...\n\n{pets.MSG_COSMETICS_HIDDEN}\n\n**💎 PRZEDMIOTY:**" in hidden.description
+    assert f"wyrośnie...\n\n{pets.MSG_COSMETICS_HIDDEN}\n\n**📜 ZWOJE:**" in hidden.description
 
 
 # -- the card that is sent --------------------------------------------------------------

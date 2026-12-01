@@ -58,8 +58,9 @@ class PetStub:
         self.bonus.append(bonus)
         return await self._give("assign_pet", hunter.id)
 
-    async def level_up_pet(self, scene, player, *, album_note=None):
+    async def level_up_pet(self, scene, player, *, album_note=None, chance=False):
         assert isinstance(album_note, list)                    # a drop collects the album's note for its embed
+        assert chance is True                                  # a drop's level is a chance (cut by the pet's class)
         return await self._give("level_up_pet", getattr(player, "id", player))
 
     async def assign_rebirth_stone(self, scene, number, player_id):

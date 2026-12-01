@@ -105,8 +105,8 @@ async def own_pet(db, player_id: int, pet_id: int = 5, **columns) -> None:
 
 def test_the_collection_is_every_non_mythic_species_at_every_stage():
     species = album.collection_species()
-    assert species == tuple(kind.value for kind in PetType if kind is not PetType.VOID)
-    assert len(species) == 17 and "Void" not in species and len(set(species)) == 17
+    assert species == tuple(kind.value for kind in PetType if kind not in pets.MYTHIC_EGGS)
+    assert len(species) == 17 and "Void" not in species and "Nereth" not in species and len(set(species)) == 17
     assert album.stages() == (0, 1, 2, 3) == tuple(range(pets.MAX_LEVEL + 1))
     assert album.slot_count() == len(album.collection_slots()) == 68
     assert ("Void", 0) not in album.collection_slots() and ("Cat", 3) in album.collection_slots()
@@ -118,7 +118,7 @@ def test_the_collection_follows_the_constants(monkeypatch):
     """Computed, not written down: a new species or stage changes the target by itself."""
     monkeypatch.setattr(pets, "MAX_LEVEL", 4)
     assert album.slot_count() == 17 * 5 and album.stages()[-1] == 4
-    monkeypatch.setattr(pets, "MYTHIC_EGGS", (PetType.VOID, PetType.GHOST))
+    monkeypatch.setattr(pets, "MYTHIC_EGGS", (PetType.VOID, PetType.NERETH, PetType.GHOST))
     assert album.slot_count() == 16 * 5 and "Ghost" not in album.collection_species()
 
 
