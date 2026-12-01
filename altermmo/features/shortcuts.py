@@ -21,6 +21,14 @@ który od razu pokazuje album."
   player who has a Klucz do wieży (``tower.start_tower``, 2026-11-26): "Użyj
   klucza" is his ``!klucz`` - a gameplay click with the tower's own answers
   (``hub.tower_clicked(use_key=True)``), not a display.
+* :func:`with_panel` adds "Wróć do Panelu gry" under the closing message of a
+  fight or an event (owner, 2026-12-01: "Na koniec walk, eventów dawaj również
+  przycisk wróć do panelu gry, który automatycznie przescrolluje kanał do góry
+  i ktoś może przejść do kolejnych akcji").  A bot cannot scroll anybody's
+  channel; a LINK button to the pinned panel message does it: Discord jumps to
+  the linked message when it is clicked.  A link button has no ``custom_id``,
+  sends no interaction and belongs to nobody - anybody may use it, and a view
+  keeps being "fully dynamic" with it (discord.py stores nothing for it).
 
 A button belongs to the player of its message: his id is part of the
 ``custom_id`` (``altermmo:show:pet:<id>``), so the button keeps working after a
@@ -62,6 +70,10 @@ MISSIONS_ID = ui.PREFIX + "show:missions:{player_id}:{mission_id}"
 KEY_LABEL = "Użyj klucza"
 KEY_EMOJI = "🗝️"
 KEY_ID = ui.PREFIX + "tower:key:{player_id}"
+PANEL_LABEL = "Wróć do Panelu gry"
+PANEL_EMOJI = "⬆️"
+#: Where a link to a message leads (Discord jumps to that message in the channel).
+JUMP_URL = "https://discord.com/channels/{guild}/{channel}/{message}"
 
 
 async def _clicked(interaction: Any, player_id: int, what: str, entry_id: int | None = None) -> bool:
@@ -209,6 +221,62 @@ def missions_view(player_id: Any, mission_id: int) -> discord.ui.View:
 def key_view(player_id: Any) -> discord.ui.View:
     """The "Użyj klucza" button of ``player_id`` (a member or an id) under the closed tower door."""
     return _view(KeyButton(int(getattr(player_id, "id", player_id))))
+
+
+def panel_url(bot: Any, channel: Any = None) -> str | None:
+    """The link to the pinned "Panel gry" on ``channel`` (default: the boss channel), or None.
+
+    Read from ``runtime.json`` (``hub.panel_key``), where :func:`hub.post_panel`
+    remembers the panel it pinned; None when no panel was posted there (or the
+    store cannot be read).  Never raises.
+    """
+    try:
+        from . import hub  # (lazily: the hub imports half of the game)
+
+        channel_id = int(getattr(channel, "id", channel) or bot.ids.boss_channel)
+        where = bot.store.runtime_get(hub.panel_key(bot, channel_id))
+        if not isinstance(where, dict) or not where.get("message"):
+            return None
+        guild = getattr(getattr(channel, "guild", None), "id", None) or bot.ids.guild
+        return JUMP_URL.format(guild=int(guild), channel=int(where.get("channel") or channel_id),
+                               message=int(where["message"]))
+    except Exception:  # noqa: BLE001 - no button is better than a broken closing message
+        log.debug("No link to the game panel.", exc_info=True)
+        return None
+
+
+def panel_button(bot: Any, channel: Any = None) -> discord.ui.Button | None:
+    """The "Wróć do Panelu gry" link button for ``channel`` (default: the boss channel), or None."""
+    url = panel_url(bot, channel)
+    if url is None:
+        return None
+    return discord.ui.Button(label=PANEL_LABEL, emoji=PANEL_EMOJI, style=discord.ButtonStyle.link, url=url)
+
+
+def with_panel(bot: Any, channel: Any = None, view: discord.ui.View | None = None) -> discord.ui.View | None:
+    """``view`` (or a new view) with "Wróć do Panelu gry" added - for the LAST message of a fight or an event.
+
+    Returns ``view`` unchanged when no panel is known for ``channel`` (then it
+    may be None: ``send(view=None)`` sends no buttons - but ``message.edit(view=None)``
+    REMOVES the buttons, so when editing pass ``view=`` only when the result is not None).  A view that already has 25 items is returned unchanged.
+    Never raises.
+    """
+    button = panel_button(bot, channel)
+    if button is None:
+        return view
+    try:
+        if view is None:
+            view = discord.ui.View(timeout=None)
+        if len(view.children) < 25:
+            view.add_item(button)
+    except Exception:  # noqa: BLE001 - e.g. a full row: the message goes without the link
+        log.debug("Could not add the panel link to a view.", exc_info=True)
+    return view
+
+
+def panel_view(bot: Any, channel: Any = None) -> discord.ui.View | None:
+    """A view with only "Wróć do Panelu gry" (None when no panel is known)."""
+    return with_panel(bot, channel)
 
 
 def register(bot: Any) -> bool:

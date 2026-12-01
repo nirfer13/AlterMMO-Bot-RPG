@@ -399,3 +399,32 @@ async def test_other_sign_ups_have_no_chance_line(game, quick, monkeypatch):
     monkeypatch.setattr(events.daily, "rand_loot", lambda *args, **kwargs: asyncio.sleep(0))
     sign_up = events._SignUp(game.scene(), discord.Embed(title="Coś", description="Opis"), emoji="⚔️")
     assert "🛡️" not in sign_up.render().description
+
+
+# -- "Wróć do Panelu gry" (owner, 2026-12-01) ----------------------------------------------
+
+async def test_the_panel_link_leads_to_the_pinned_panel(game):
+    bot = game.bot
+    assert shortcuts.panel_view(bot) is None  # no panel posted yet: no button
+    bot.store.runtime_set(hub.panel_key(bot, bot.ids.boss_channel), {"channel": bot.ids.boss_channel, "message": 42})
+    view = shortcuts.panel_view(bot, game.channel)
+    (button,) = view.children
+    assert button.style is discord.ButtonStyle.link and button.label == shortcuts.PANEL_LABEL
+    assert button.url == f"https://discord.com/channels/{game.channel.guild.id}/{bot.ids.boss_channel}/42"
+    assert not view.is_dispatchable()  # a link sends no interaction: discord.py stores nothing for it
+
+
+async def test_the_panel_link_joins_an_existing_view_and_keeps_it_fully_dynamic(game):
+    bot = game.bot
+    bot.store.runtime_set(hub.panel_key(bot, bot.ids.boss_channel), {"channel": bot.ids.boss_channel, "message": 7})
+    view = shortcuts.with_panel(bot, game.channel, shortcuts.pet_view(123))
+    pet, link = view.children
+    assert isinstance(pet, shortcuts.PetButton) and link.label == shortcuts.PANEL_LABEL
+    assert shortcuts.with_panel(bot, game.channel, None) is not None
+
+
+def test_the_panel_link_never_raises():
+    broken = SimpleNamespace(store=None, ids=None)
+    assert shortcuts.panel_url(broken) is None
+    view = discord.ui.View()
+    assert shortcuts.with_panel(broken, None, view) is view
