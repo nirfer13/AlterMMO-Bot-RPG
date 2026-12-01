@@ -40,6 +40,7 @@ Two kinds of buttons:
   (2026-11-26, features/items.py: also for a player without a pet),
   the ranking commands (the fourth, ``!rankingalbumow``, only for a supporter - a member
   who does not support gets the three open ones), ``!osiagniecia``, ``!album`` and ``!pomoc`` show
+  - and "Najrzadszy towarzysz" (2026-12-01, features/rarest.py) what ``!najrzadszy`` shows
   (:func:`display_gate` is also the gate of the album's own buttons): on the
   channel, for everybody, with the same buttons and menus under them (owner's
   decision of 2026-11-20: nothing is visible "only to you").  They follow the busy policy of the display commands
@@ -102,6 +103,8 @@ ALBUM_ID = BUTTON_PREFIX + "album"
 #: The companion missions (2026-11-25); permanent like the others - it must never change.
 MISSIONS_ID = BUTTON_PREFIX + "missions"
 HELP_ID = BUTTON_PREFIX + "help"
+#: The rarest companion of the game (2026-12-01, ``!najrzadszy``); permanent like the others - it must never change.
+RAREST_ID = BUTTON_PREFIX + "rarest"
 NOTIFY_ID = BUTTON_PREFIX + "notify"
 
 PANEL_TITLE = "🎮 Wordian - Panel gry"
@@ -121,6 +124,8 @@ PANEL_GAME_TEXT = (
     "towarzysza).\n"
     "🏆 **Rankingi** - sezonowy ranking łowców, Wieża Śmierci, najbardziej utalentowani towarzysze "
     "i ranking kolekcji albumów (dla wspierających).\n"
+    "🏆 **Najrzadszy towarzysz** - najcenniejszy pupil w całym Wordianie (punkty jak za kartę w albumie) "
+    "i jego właściciel.\n"
     "🏅 **Osiągnięcia** - Twoje kolekcjonerskie osiągnięcia (dla wspierających).\n"
     "📖 **Album** - kolekcja Twoich poświęconych towarzyszy (dla wspierających).\n"
     "❓ **Pomoc** - wszystkie komendy gry.\n"
@@ -277,6 +282,12 @@ class HubView(ui.GameView):
                        custom_id=RANKINGS_ID)
     async def rankings(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await show_display(interaction, show_rankings)
+
+    # (Owner, 2026-12-01: "Pod panelem gry daj też przycisk najrzadszy towarzysz" - next to the rankings.)
+    @discord.ui.button(label="Najrzadszy towarzysz", emoji="🏆", style=discord.ButtonStyle.secondary, row=2,
+                       custom_id=RAREST_ID)
+    async def rarest(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await show_display(interaction, show_rarest)
 
     @discord.ui.button(label="Osiągnięcia", emoji="🏅", style=discord.ButtonStyle.secondary, row=2,
                        custom_id=ACHIEVEMENTS_ID)
@@ -678,6 +689,12 @@ async def show_rankings(scene: "Scene") -> None:
     await pets.pet_ranking(scene)
     if scene.author is not None and patrons.check_if_patron(scene.author):
         await albumrank.show_ranking(scene)
+
+
+async def show_rarest(scene: "Scene") -> Any:
+    from . import rarest
+
+    return await rarest.show_rarest(scene)
 
 
 async def show_achievements(scene: "Scene") -> Any:

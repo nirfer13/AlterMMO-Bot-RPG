@@ -1,6 +1,7 @@
 """Pet (companion) commands: ``!towarzysz``, ``!odrodzenie``, ``!stajnia`` ...
 
-Display-only commands (``!towarzysz``, ``!stajnia``, ``!rankingtowarzyszy``)
+Display-only commands (``!towarzysz``, ``!stajnia``, ``!rankingtowarzyszy``,
+``!najrzadszy`` - the rarest companion of the game, :mod:`altermmo.features.rarest`)
 work on every channel of the server; everything that changes a pet works on
 the boss channel only.  The game itself lives in :mod:`altermmo.features.pets`,
 including the buttons under a shown pet and the stable (their clicks are
@@ -32,7 +33,7 @@ from discord.ext import commands
 
 from ..core import challenge, guards, io, ui
 from ..core.scene import Scene
-from ..features import bossdetect, patrons, petcards, pets
+from ..features import bossdetect, patrons, petcards, pets, rarest
 
 log = logging.getLogger(__name__)
 
@@ -153,6 +154,13 @@ class PetsCog(commands.Cog, name="Pets"):
     @guards.unless_busy(read_only=True)
     async def pet_ranking(self, ctx: commands.Context) -> None:
         await pets.pet_ranking(Scene.from_ctx(ctx))
+
+    # (Owner, 2026-12-01: the twin of the Panel gry's "Najrzadszy towarzysz".  A new command: silent
+    # while a typed fight is on the channel - the owner's rule - then the display's busy policy.)
+    @commands.command(name="najrzadszy", aliases=["najrzadszytowarzysz"], brief="Shows the rarest companion.")
+    @guards.in_order(guards.not_during_fight(), guards.unless_busy(read_only=True))
+    async def rarest_pet(self, ctx: commands.Context) -> None:
+        await rarest.show_rarest(Scene.from_ctx(ctx))
 
     # -- gameplay (boss channel only) ---------------------------------------------
 
