@@ -740,7 +740,7 @@ async def test_display_buttons_post_what_the_typed_commands_post(game_db, pins, 
     assert f"<@{ala.id}>, Twój album jest jeszcze pusty." in collection.text
     assert [m.embeds[0].title for m in clicked["Pomoc"]] == [help_cog.HELP_TITLE]
     rarest_pet, = clicked["Najrzadszy towarzysz"]                       # (2026-12-01, features/rarest.py)
-    assert rarest_pet.embeds[0].title == "🏆 Najrzadszy towarzysz Wordianu" and rarest_pet.files
+    assert rarest_pet.embeds[0].title == "💠 Najrzadszy towarzysz Wordianu" and rarest_pet.files
     assert rarest_pet.embeds[0].description.startswith("**Jajko Burek**")  # two plain eggs: the older one
     assert f"Właściciel: <@{ala.id}>" in rarest_pet.embeds[0].description
 

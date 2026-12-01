@@ -24,7 +24,7 @@ Jeśli brakuje Wam graczy, to warto zawołać rolę <@&985071779787730944>. Do r
 
 Wspierający ({patrons.SUPPORTERS_LONG}) mogą zostać bossami. Jest to losowe. Jednak jeśli taki boss pokona gracza, to użytkownik Discorda, który owym bossem był, zgarnia dodatkowe doświadczenie.
 
-🎮 **Przyciski:** przypięty na kanale bossa **Panel gry** rusza na polowanie i do Wieży, wysyła towarzysza na zlecenie oraz pokazuje towarzysza, stajnię, klejnoty, rankingi (wspierającym także ranking kolekcji) i album. Do wydarzeń dołączasz przyciskami pod ich postami (**Dołącz**, **Wkrocz do lasu**, **Otwórz skrzynię**, **Pomódl się**...), a pytania potwierdzasz przyciskiem **Potwierdzam** albo wpisując **!potwierdzam**. Same walki toczą się na klawiaturze: wpisuj podane słowa, zanim minie czas!
+👆 **Przyciski:** przypięty na kanale bossa **Panel gry** rusza na polowanie i do Wieży, wysyła towarzysza na zlecenie oraz pokazuje towarzysza, stajnię, klejnoty, rankingi (wspierającym także ranking kolekcji) i album. Do wydarzeń dołączasz przyciskami pod ich postami (**Dołącz**, **Wkrocz do lasu**, **Otwórz skrzynię**, **Pomódl się**...), a pytania potwierdzasz przyciskiem **Potwierdzam** albo wpisując **!potwierdzam**. Same walki toczą się na klawiaturze: wpisuj podane słowa, zanim minie czas!
 
 ⛏️ **Kopalnia Ostatniej Lampy:** schodzi do niej tylko ten, kto pierwszy kliknie **Wejdź do kopalni**. Łup trzeba zabrać, zanim kopalnię zamknie następne wydarzenie albo boss - inaczej przepada.
 

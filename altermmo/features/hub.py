@@ -125,7 +125,7 @@ PANEL_GAME_TEXT = (
     "towarzysza).\n"
     "🏆 **Rankingi** - sezonowy ranking łowców, Wieża Śmierci, najbardziej utalentowani towarzysze "
     "i ranking kolekcji albumów (dla wspierających).\n"
-    "🏆 **Najrzadszy towarzysz** - najcenniejszy pupil w całym Wordianie (punkty jak za kartę w albumie) "
+    "💠 **Najrzadszy towarzysz** - najcenniejszy pupil w całym Wordianie (punkty jak za kartę w albumie) "
     "i jego właściciel.\n"
     "🏅 **Osiągnięcia** - Twoje kolekcjonerskie osiągnięcia (dla wspierających).\n"
     "📖 **Album** - kolekcja Twoich poświęconych towarzyszy (dla wspierających).\n"
@@ -285,7 +285,7 @@ class HubView(ui.GameView):
         await show_display(interaction, show_rankings)
 
     # (Owner, 2026-12-01: "Pod panelem gry daj też przycisk najrzadszy towarzysz" - next to the rankings.)
-    @discord.ui.button(label="Najrzadszy towarzysz", emoji="🏆", style=discord.ButtonStyle.secondary, row=2,
+    @discord.ui.button(label="Najrzadszy towarzysz", emoji="💠", style=discord.ButtonStyle.secondary, row=2,
                        custom_id=RAREST_ID)
     async def rarest(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await show_display(interaction, show_rarest)

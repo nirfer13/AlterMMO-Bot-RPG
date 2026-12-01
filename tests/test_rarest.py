@@ -196,7 +196,7 @@ async def test_the_rarest_is_shown_with_its_card_value_and_its_owner_without_a_p
     await run(game, ala, "!najrzadszy")
     message = game.channel.messages[-1]
     (embed,) = message.embeds
-    assert embed.title == rarest.MSG_TITLE == "🏆 Najrzadszy towarzysz Wordianu"
+    assert embed.title == rarest.MSG_TITLE == "💠 Najrzadszy towarzysz Wordianu"
     points = albumrank.card_points({"type": "Dragon", "pet_lvl": 3, "shiny": True})
     assert points == 138
     assert embed.description == "\n".join([
@@ -292,12 +292,12 @@ def test_the_panel_button_sits_next_to_the_rankings_with_its_permanent_id():
         children = list(view.children)
         button = next(item for item in children if item.custom_id == hub.RAREST_ID)
         assert hub.RAREST_ID == "altermmo:hub:rarest" and button.label == "Najrzadszy towarzysz"
-        assert str(button.emoji) == "🏆" and button.style is discord.ButtonStyle.secondary and button.row == 2
+        assert str(button.emoji) == "💠" and button.style is discord.ButtonStyle.secondary and button.row == 2
         labels = [item.label for item in children]
         assert labels.index("Najrzadszy towarzysz") == labels.index("Rankingi") + 1
         rows = [item.row for item in children]
         assert all(rows.count(row) <= 5 for row in set(rows)) and len(children) <= 25
-        assert "🏆 **Najrzadszy towarzysz** - " in hub.PANEL_GAME_TEXT
+        assert "💠 **Najrzadszy towarzysz** - " in hub.PANEL_GAME_TEXT
     finally:
         view.stop()
 
