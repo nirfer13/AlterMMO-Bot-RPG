@@ -24,7 +24,7 @@ import pytest_asyncio
 
 from altermmo.core import challenge, clock, guards, io, ui
 from altermmo.core.state import BossPhase, EventType
-from altermmo.features import album, hub, missions, patchnotes, pets
+from altermmo.features import album, hub, items, missions, patchnotes, pets
 
 from test_pets import add_owner, add_pet, confirms, owner_row, patron, pet_row, rig
 from test_pets import plain_cards  # noqa: F401 - autouse: plain pictures
@@ -156,7 +156,8 @@ def test_the_shipped_config_validates_and_is_the_catalog_of_the_spec():
     assert cfg.eggs == {"egg": (0, 0), "rare_egg": (900, 3), "great_egg": (980, 6)}
     assert cfg.compensation == {"egg": ("shards", 3), "rare_egg": ("scrolls", 1), "great_egg": ("scrolls", 3),
                                 "level": ("shards", 3), "place": ("scrolls", 10), "pouch": ("scrolls", 15),
-                                "summon": ("scrolls", 20)}
+                                "summon": ("scrolls", 20), "bait": ("shards", 10), "revive": ("shards", 25),
+                                "rope": ("shards", 20), "key": ("shards", 50), "dust": ("shards", 160)}
     # (rev. 2) every stat 2-4 times per tier, the boss detection 2-3 times - counted
     counted = {index: {stat: sum(stat in m.needs for m in cfg.missions if m.tier == index) for stat in missions.STATS}
                for index in range(3)}
@@ -458,8 +459,9 @@ def test_a_success_draws_every_reward_independently(dice):
     assert outcome["rewards"] == [{"kind": "scrolls", "n": 2}, {"kind": "shards", "n": 8}, {"kind": "egg"},
                                   {"kind": "rare_egg"}, {"kind": "great_egg"}, {"kind": "level"},
                                   {"kind": "stone"}, {"kind": "mirror"}, {"kind": "place"}, {"kind": "pouch"},
-                                  {"kind": "summon"}]
-    assert dice.calls.count("random") == 10                                  # 8 m exactly: no draw for shards
+                                  {"kind": "bait"}, {"kind": "revive"}, {"kind": "rope"}, {"kind": "key"},
+                                  {"kind": "dust"}, {"kind": "summon"}]
+    assert dice.calls.count("random") == 15                                  # 8 m exactly: no draw for shards
 
 
 def test_nothing_but_the_whole_counts_when_the_dice_say_no(dice):
@@ -1012,6 +1014,154 @@ async def test_without_the_new_columns_the_items_are_compensated(game_db):
     assert (await owner_row(db, bob.id))["reroll_scroll"] == 25
 
 
+# -- the items of the item store (2026-12-01) ------------------------------------------------------
+
+def test_the_mission_items_are_the_five_of_the_spec_and_never_a_prize():
+    assert missions.ITEM_REWARDS == {"bait": items.BAIT, "revive": items.REVIVE_SCROLL, "rope": items.ROPE,
+                                     "key": items.TOWER_KEY, "dust": items.DUST}
+    never = {items.FEATHER, items.SUMMON_SCROLL, *items.DOVA_PRIZES, *items.STORY_PRIZES, *items.PARTY_PRIZES,
+             *items.REAPER_PRIZES}
+    assert not never & set(missions.ITEM_REWARDS.values())
+    assert all(not items.BY_KEY[key].in_petowner for key in missions.ITEM_REWARDS.values())   # PLAYER_ITEMS ones
+    # Drawn after the pouch and before the Zwój przywołania (which stays the last kind).
+    assert missions.REWARD_KINDS[-6:] == ("bait", "revive", "rope", "key", "dust", "summon")
+    assert set(missions.ITEM_REWARDS) <= set(missions.COMPENSATED_KINDS) and set(missions.ITEM_REWARDS) <= set(
+        missions.STAR_WORDS)
+
+
+def test_the_shipped_item_chances_per_tier():
+    cfg = missions.load_config(SHIPPED)
+    shipped = {key: {kind: cfg.tiers[key].success[kind] for kind in missions.ITEM_REWARDS} for key in missions.TIERS}
+    assert shipped == {
+        "zwykle": {"bait": Fraction(6, 100), "revive": Fraction(4, 100), "rope": Fraction(4, 100),
+                   "key": Fraction(2, 100), "dust": Fraction(2, 1000)},
+        "rzadkie": {"bait": Fraction(8, 100), "revive": Fraction(6, 100), "rope": Fraction(6, 100),
+                    "key": Fraction(4, 100), "dust": Fraction(5, 1000)},
+        "epickie": {"bait": Fraction(10, 100), "revive": Fraction(8, 100), "rope": Fraction(8, 100),
+                    "key": Fraction(6, 100), "dust": Fraction(1, 100)}}
+
+
+@pytest.mark.parametrize("change, said", [
+    (lambda raw: raw["tiers"]["rzadkie"]["success"].pop("dust"), "tiers.rzadkie.success: missing dust"),
+    (lambda raw: raw["tiers"]["zwykle"]["success"].update(key=1.5), "tiers.zwykle.success.key must be a chance"),
+    (lambda raw: raw["compensation"].pop("bait"), "compensation: missing bait"),
+    (lambda raw: raw["tiers"]["zwykle"]["success"].update(feather=0.01), "unknown feather"),
+])
+def test_the_item_keys_of_the_config_are_checked(tmp_path, change, said):
+    path = tmp_path / "broken.json"
+    path.write_text(json.dumps(_broken(change), ensure_ascii=False), encoding="utf-8")
+    with pytest.raises(missions.ConfigError, match=said):
+        missions.load_config(path)
+
+
+def test_an_item_is_a_chance_times_the_hours_and_the_star_doubles_it(dice, own_config):
+    edit_config(own_config, lambda raw: next(m for m in raw["missions"] if m["key"] == "owce").update(star="key"))
+    # owce, zwykłe 3 h (x1.0): the draws are scrolls (.3), egg, stone, mirror, place, pouch, bait, revive, rope,
+    # then the key (.02 x2 for the star = .04) and the dust (.002) - no shards draw (2 exactly), no level (0).
+    dice.chances = [0.999] * 9 + [0.0399, 0.0019]
+    rewards = missions.draw_rewards(config(), offer_of("owce"), level=0)
+    assert rewards == [{"kind": "shards", "n": 2}, {"kind": "key"}, {"kind": "dust"}]
+    assert dice.calls.count("random") == 11
+    edit_config(own_config, lambda raw: next(m for m in raw["missions"] if m["key"] == "owce").update(star="egg"))
+    dice.chances = [0.999] * 9 + [0.0201, 0.0021]                       # no star: .02 and .002 - just missed
+    assert missions.draw_rewards(config(), offer_of("owce"), level=0) == [{"kind": "shards", "n": 2}]
+    # 6 h (x1.6): the bait's .06 becomes .096.
+    dice.chances = [0.999] * 7 + [0.0959] + [0.999] * 4                 # (+ a shards draw: 3.2)
+    assert {"kind": "bait"} in missions.draw_rewards(config(), offer_of("owce", 2), level=0)
+    # A Wielki sukces does not double an item (only the scrolls and the shards).
+    dice.chances = [0.999] * 7 + [0.097] + [0.999] * 4
+    assert {"kind": "bait"} not in missions.draw_rewards(config(), offer_of("owce", 2), great=True, level=0)
+
+
+def test_an_item_star_is_named_on_the_board(own_config):
+    edit_config(own_config, lambda raw: next(m for m in raw["missions"] if m["key"] == "owce").update(star="dust"))
+    assert missions._loot_text(config(), offer_of("owce")).endswith("· ★ Tu częściej: ✨ nieuchwytny pył")
+    assert "🎒 przedmioty" in missions._loot_text(config(), offer_of("karawana"))
+    assert "🎒 więcej przedmiotów" in missions._loot_text(config(), offer_of("smok"))
+
+
+async def test_a_claim_puts_the_items_into_the_item_store(game_db):
+    db = game_db.bot.db
+    ala = await player_with(game_db, reroll_scroll=1)
+    await items.grant(game_db.bot, ala.id, items.BAIT, 2)                           # he has some already
+    rewards = [{"kind": "scrolls", "n": 1}, {"kind": "bait"}, {"kind": "revive"}, {"kind": "rope"},
+               {"kind": "key"}, {"kind": "dust"}, {"kind": "bait"}]
+    mission_id = await mission_row(db, ala.id, 5, rewards)
+    claimed = await missions.claim(game_db.scene(ala), ala.id, mission_id, announce=False, shown=True)
+    assert claimed.granted.lines == [{"kind": "scrolls", "n": 1}, {"kind": "bait"}, {"kind": "revive"},
+                                     {"kind": "rope"}, {"kind": "key"}, {"kind": "dust"}, {"kind": "bait"}]
+    assert await items.counts(game_db.bot, ala.id) == {items.BAIT: 4, items.REVIVE_SCROLL: 1, items.ROPE: 1,
+                                                       items.TOWER_KEY: 1, items.DUST: 1}
+    assert (await owner_row(db, ala.id))["reroll_scroll"] == 2
+    assert await result_of(db, mission_id) == {"lines": claimed.granted.lines, "notes": []}
+    # Paid once: a second claim gives nothing.
+    assert await missions.claim(game_db.scene(ala), ala.id, mission_id, announce=False, shown=True) is None
+    assert (await items.counts(game_db.bot, ala.id))[items.BAIT] == 4
+
+
+async def test_a_claim_that_fails_after_the_items_gives_no_item(game_db, monkeypatch):
+    db = game_db.bot.db
+    ala = await player_with(game_db)
+    mission_id = await mission_row(db, ala.id, 5, [{"kind": "scrolls", "n": 2}, {"kind": "key"}])
+
+    async def broken(*args, **kwargs):
+        raise RuntimeError("test: the database fell over")
+
+    real = pets.add_items_in
+    monkeypatch.setattr(pets, "add_items_in", broken)                   # (the counters come after the items)
+    with pytest.raises(RuntimeError):
+        await missions.claim(game_db.scene(ala), ala.id, mission_id, announce=False, shown=True)
+    assert await items.counts(game_db.bot, ala.id) == {}
+    assert (await board(db, ala.id))["status"] == "away"
+    monkeypatch.setattr(pets, "add_items_in", real)
+    claimed = await missions.claim(game_db.scene(ala), ala.id, mission_id, announce=False, shown=True)
+    assert [line["kind"] for line in claimed.granted.lines] == ["scrolls", "key"]
+    assert await items.counts(game_db.bot, ala.id) == {items.TOWER_KEY: 1}
+
+
+async def test_without_the_item_store_the_items_are_compensated(game_db):
+    db = game_db.bot.db
+    ala = await player_with(game_db, reroll_scroll=0)
+    game_db.bot._player_items = (False, items.clock.monotonic())                # PLAYER_ITEMS is not there
+    rewards = [{"kind": "bait"}, {"kind": "revive"}, {"kind": "rope"}, {"kind": "key"}, {"kind": "dust"},
+               {"kind": "shards", "n": 1}]
+    mission_id = await mission_row(db, ala.id, 5, rewards)
+    claimed = await missions.claim(game_db.scene(ala), ala.id, mission_id, announce=False, shown=True)
+    assert claimed.granted.lines == [{"kind": "bait", "off": True, "comp": {"shards": 10}},
+                                     {"kind": "revive", "off": True, "comp": {"shards": 25}},
+                                     {"kind": "rope", "off": True, "comp": {"shards": 20}},
+                                     {"kind": "key", "off": True, "comp": {"shards": 50}},
+                                     {"kind": "dust", "off": True, "comp": {"shards": 160}},
+                                     {"kind": "shards", "n": 1}]
+    assert (await owner_row(db, ala.id))["reroll_scroll_shard"] == 10 + 25 + 20 + 50 + 160 + 1
+    game_db.bot._player_items = None
+    assert await items.counts(game_db.bot, ala.id) == {}                          # nothing was stored
+    assert missions.result_line(claimed.granted.lines[0]) == (
+        "🪤 Przynęta - przedmioty są chwilowo niedostępne, więc dostajesz 10 fragmentów zwoju")
+
+
+def test_the_result_lines_of_the_items():
+    line = missions.result_line
+    assert [line({"kind": kind}) for kind in missions.ITEM_REWARDS] == [
+        "🪤 Przynęta", "🕊️ Zwój wskrzeszenia", "🪢 Lina sztygara", "🗝️ Klucz do wieży", "✨ Nieuchwytny pył"]
+    assert line({"kind": "dust", "off": True, "comp": {"scrolls": 16}}) == (
+        "✨ Nieuchwytny pył - przedmioty są chwilowo niedostępne, więc dostajesz 16 zwojów odrodzenia")
+
+    def shown(lines):
+        row = {"status": "paid", "chance": 42, "chosen": 0, "offers": json.dumps([offer_of("smok", 2)]),
+               "pet_snapshot": json.dumps({"name": "Mruczek"}),
+               "outcome": json.dumps({"result": "success", "line": "Smok nawet się nie obudził.", "rewards": []}),
+               "result": json.dumps({"lines": lines, "notes": []})}
+        return missions.result_embed(7, row, config(), next_board=True).embed.description
+
+    text = shown([{"kind": "scrolls", "n": 2}, {"kind": "rope"}, {"kind": "key"}])
+    assert ("Otrzymujesz:\n👉 2 zwoje odrodzenia\n👉 🪢 Lina sztygara\n👉 🗝️ Klucz do wieży\n"
+            + items.DROP_HINT + "\n\nNowe zlecenia <t:") in text
+    # Only a compensation (or no item at all): no hint - he got nothing to look at in !przedmioty.
+    assert items.DROP_HINT not in shown([{"kind": "rope", "off": True, "comp": {"shards": 20}}])
+    assert items.DROP_HINT not in shown([{"kind": "scrolls", "n": 2}])
+
+
 async def test_the_level_goes_to_the_mission_pet_wherever_it_is(game_db, monkeypatch):
     db = game_db.bot.db
     supporter = patron(game_db)
@@ -1478,7 +1628,8 @@ async def test_the_board_shows_three_offers_with_what_they_need_and_who_fits_bes
     assert "🟩 **1. 🐑 Zagubione owce** · zwykłe · ⏳ 3 h" in text
     assert "*Stado pasterza Bartka rozbiegło się po halach - trzeba je odnaleźć przed zmrokiem.*" in text
     assert "Liczy się: 🍀 rzadszy drop 8% · 🔮 wyczuwanie bossa" in text
-    assert "Łup: 🧩 fragmenty, 📜 zwoje, czasem 🥚 jajko albo ⬆️ poziom · ★ Tu częściej: 🥚 jajko" in text
+    assert ("Łup: 🧩 fragmenty, 📜 zwoje, czasem 🥚 jajko, ⬆️ poziom albo 🎒 przedmioty · ★ Tu częściej: 🥚 jajko"
+            in text)
     assert "🟦 **2. 🐫 Eskorta karawany** · rzadkie · ⏳ 6 h" in text
     assert "Liczy się: 🛡️ blok 15% · 🐢 spowolnienie 22%" in text
     assert "🟪 **3. 🌑 Brama Pustki** · epickie · ⏳ 24 h" in text
@@ -1812,8 +1963,9 @@ def test_the_titles_of_a_result_and_the_notes():
     great = missions.result_embed(7, row("great", lines=[{"kind": "scrolls", "n": 4}], notes=["📖 notatka"]),
                                   config(), next_board=True).embed
     assert great.title == "🌟 Wielki sukces! Mruczek wrócił ze zlecenia!"
-    assert "wykonał zlecenie 🟪 **Legowisko Starego Smoka** brawurowo - łup jest podwójny! (szansa była 42%)" in \
-        great.description
+    # (A Wielki sukces doubles the scrolls and the shards only: the text says so since 2026-12-01.)
+    assert ("wykonał zlecenie 🟪 **Legowisko Starego Smoka** brawurowo - zwojów i fragmentów jest dwa razy więcej! "
+            "(szansa była 42%)") in great.description
     assert "👉 4 zwoje odrodzenia\n\n📖 notatka\n\nNowe zlecenia <t:" in great.description
     recalled = missions.result_embed(7, row("success", status="recalled"), config()).embed
     assert recalled.title == "↩️ Mruczek wrócił na Twoje wezwanie" and "Smok nawet" not in recalled.description
