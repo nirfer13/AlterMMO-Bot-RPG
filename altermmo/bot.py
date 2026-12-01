@@ -70,6 +70,7 @@ def import_all_modules() -> list[str]:
 EXTENSIONS: tuple[str, ...] = (
     "altermmo.cogs.boss",
     "altermmo.cogs.events",
+    "altermmo.cogs.echoes",
     "altermmo.cogs.pets",
     "altermmo.cogs.skills",
     "altermmo.cogs.hunting",

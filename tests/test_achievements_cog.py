@@ -209,8 +209,8 @@ async def test_no_name_clashes_with_the_other_extensions(game, monkeypatch, star
     for extension in bot_module.EXTENSIONS:
         await bot.load_extension(extension)                                 # a clash would raise here
     # (23: the collector's rank, 2026-11-23; 24: the companion missions, 2026-11-25; 25: the player items,
-    # 2026-11-26)
-    assert len(bot.extensions) == len(bot_module.EXTENSIONS) == 25
+    # 2026-11-26; 26: the "Echa rozmów", 2026-12-01)
+    assert len(bot.extensions) == len(bot_module.EXTENSIONS) == 26
     owners: dict[str, list[str]] = {}
     for command in bot.commands:                                         # (top level: what "!name" finds)
         for name in {command.name, *command.aliases}:

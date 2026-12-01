@@ -166,6 +166,21 @@ def _no_reaper(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_echoes(monkeypatch):
+    """No "Echa rozmów" start from a busy chat unless a test asks (features/echoes.py).
+
+    Its roll (``echoes.roll``, 30 % once the boss channel's chat is busy enough)
+    would set the event off in a test that writes many messages - reactions and
+    an announcement nobody expects.  Every test starts with a roll that never
+    hits and with no window, event or config of an earlier test.
+    """
+    from altermmo.features import echoes
+
+    monkeypatch.setattr(echoes, "roll", lambda chance_percent: False)
+    echoes.reset()
+
+
+@pytest.fixture(autouse=True)
 def _no_god_fragments(monkeypatch):
     """No Fragment Boga drops unless a test asks for one (features/godshards.py).
 
@@ -431,6 +446,9 @@ async def game(tmp_path):
         from altermmo.features import reaper
 
         await reaper.stop()  # (a Reaper still waiting or playing: his task belongs to this test's loop)
+        from altermmo.features import echoes
+
+        await echoes.stop()  # (an "Echa rozmów" still running: its task belongs to this test's loop)
         await fightlog.stop()  # (as AlterBot.close does: watches and pending answers to "lag")
 
 

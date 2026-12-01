@@ -245,6 +245,8 @@ class FakeMessage:
         self.edited_at: datetime | None = None
         self.pinned = False
         self.reactions: list[str] = []
+        #: ``(emoji, member id)`` of every reaction taken away through :meth:`remove_reaction`.
+        self.removed_reactions: list[tuple[str, int]] = []
         self.deleted = False
         self.edits: list[dict[str, Any]] = []
         #: The ``discord.ui.View`` (buttons) sent with the message, if any.
@@ -255,12 +257,23 @@ class FakeMessage:
             raise not_found()
         self.reactions.append(str(emoji))
 
+    async def remove_reaction(self, emoji: Any, member: Any) -> None:
+        """Like ``discord.Message.remove_reaction``: one reaction of ``member`` goes (the bot's: from ``reactions``)."""
+        if self.deleted:
+            raise not_found()
+        if str(emoji) in self.reactions and getattr(member, "bot", False):
+            self.reactions.remove(str(emoji))
+        self.removed_reactions.append((str(emoji), int(getattr(member, "id", 0) or 0)))
+
     async def delete(self, **kwargs: Any) -> None:
         if self.deleted:
             raise not_found()
         self.deleted = True
         if self in self.channel.messages:
             self.channel.messages.remove(self)
+        told = getattr(self.channel, "_deleted", None)
+        if told is not None:
+            told([self.id])
 
     async def pin(self, **kwargs: Any) -> None:
         if self.deleted:
@@ -352,7 +365,22 @@ class FakeChannel:
         self.silenced_roles: set[int] = set()
         #: The bot (set by ``make_game``): views sent here are registered with it.
         self.client: Any = None
+        #: True: a deleted message / a purge is told to the bot as Discord does (``raw_message_delete`` /
+        #: ``raw_bulk_message_delete``).  Off by default: most tests do not expect those events.
+        self.dispatch_deletes = False
         guild.channels.append(self)
+
+    def _deleted(self, message_ids: list[int]) -> None:
+        """Tell the bot that messages were deleted (only with :attr:`dispatch_deletes`)."""
+        if not getattr(self, "dispatch_deletes", False) or self.client is None or not message_ids:
+            return
+        guild_id = getattr(self.guild, "id", None)
+        if len(message_ids) == 1:
+            self.client.dispatch("raw_message_delete", SimpleNamespace(
+                message_id=message_ids[0], channel_id=self.id, guild_id=guild_id, cached_message=None))
+        else:
+            self.client.dispatch("raw_bulk_message_delete", SimpleNamespace(
+                message_ids=set(message_ids), channel_id=self.id, guild_id=guild_id, cached_messages=[]))
 
     def _store_view(self, view: Any, message_id: int) -> None:
         """What discord.py does when a message with a view is sent: its timeout starts to run."""
@@ -414,6 +442,7 @@ class FakeChannel:
         for message in doomed:
             self.messages.remove(message)
             message.deleted = True
+        self._deleted([message.id for message in doomed])
         return doomed
 
     async def fetch_message(self, message_id: int) -> FakeMessage:
@@ -745,6 +774,14 @@ class Game:
         target.messages.append(message)
         self.bot.dispatch("message", message)
         return message
+
+    def react(self, message: FakeMessage, member: FakeMember, emoji: str) -> SimpleNamespace:
+        """``member`` adds ``emoji`` under ``message``: the raw gateway event (no message cache involved)."""
+        payload = SimpleNamespace(message_id=message.id, channel_id=message.channel.id, guild_id=self.guild.id,
+                                  user_id=member.id, member=None if member.bot else member,
+                                  emoji=discord.PartialEmoji(name=emoji), event_type="REACTION_ADD")
+        self.bot.dispatch("raw_reaction_add", payload)
+        return payload
 
     def say_later(self, member: FakeMember, content: str, delay: float,
                   *, channel: FakeChannel | None = None) -> asyncio.Task:
