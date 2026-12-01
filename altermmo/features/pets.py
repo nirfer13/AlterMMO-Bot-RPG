@@ -4111,8 +4111,9 @@ async def place_egg(scene: "Scene", player: Any, egg: dict[str, Any], where: str
 
 #: :func:`give_mythic_egg`: where the egg went when it is not at the player's side (the pouch has
 #: :data:`MSG_EGG_TO_POUCH`).
-MSG_MYTHIC_TO_STABLE = ("🏠 <@{player_id}>, Twój towarzysz zostaje przy Tobie, więc nowe jajko trafia do stajni "
-                        "(miejsce {place}). Weźmiesz je do siebie z listy pod **!stajnia**.")
+MSG_MYTHIC_TO_STABLE = ("🏠 <@{player_id}>, Twój towarzysz zostaje przy Tobie, a nowe jajko trafia do stajni "
+                        "(miejsce {place}). W stajni jajko nie rośnie - żeby je wychować, weź je do siebie z listy "
+                        "pod **!stajnia**.")
 
 
 async def give_mythic_egg(scene: "Scene", member: Any, species: PetType | str) -> bool:

@@ -17,6 +17,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from altermmo.core import challenge, guards
 from altermmo.core.db import DatabaseUnavailable
 from altermmo.features import boss, daily, missions, petcards, petpowers, pets
 from altermmo.features.pets import PetType
@@ -256,6 +257,9 @@ async def test_a_mythic_egg_goes_to_the_side_then_the_pouch_then_the_stable(game
     row = await owner_row(db, ala.id)
     assert (await pet_row(db, row["pet_id_alt4"]))["type"] == "Nereth"
     assert game.channel.messages[-1].content == pets.MSG_MYTHIC_TO_STABLE.format(player_id=ala.id, place=4)
+    assert game.channel.messages[-1].content == (
+        f"🏠 <@{ala.id}>, Twój towarzysz zostaje przy Tobie, a nowe jajko trafia do stajni (miejsce 4). W stajni "
+        "jajko nie rośnie - żeby je wychować, weź je do siebie z listy pod **!stajnia**.")
     assert "Nereth" not in pets.MSG_MYTHIC_TO_STABLE and "wód" not in game.channel.transcript
 
     before = await db.fetchval("SELECT COUNT(*) FROM PETS")
@@ -295,6 +299,11 @@ async def test_the_owners_command_gives_a_mythic_egg(game_db, cog, monkeypatch):
     await run_checks(command, make_ctx(game, alter, "!DajMitycznegoTowarzysza", admin=True))
     with pytest.raises(Exception):
         await run_checks(command, make_ctx(game, ala, "!DajMitycznegoTowarzysza"))
+    # Silent while a typed fight runs on the channel: the announcement must not land between its prompts.
+    with challenge.round_running(game.channel):
+        with pytest.raises(guards.SilentCheckFailure):
+            await run_checks(command, make_ctx(game, alter, "!DajMitycznegoTowarzysza", admin=True))
+    assert game.channel.sent == []
 
     ctx = make_ctx(game, alter, "!DajMitycznegoTowarzysza", admin=True)
     await command.callback(cog, ctx, ala, "smok")
