@@ -803,12 +803,15 @@ async def test_the_deity_is_shown_with_its_own_embed(game_db, monkeypatch, tmp_p
     assert embed.description.startswith(f"🌟 <@{ala.id}> uwolnił moc Cząstki Boga - i coś po drugiej stronie "
                                         "odpowiedziało.\n\nIstota starsza niż gwiazdy")
     assert "Kliknij **Zaatakuj** albo wpisz **!zaatakuj**" in embed.description
+    assert embed.description.endswith(f"*Zmierzyć się z nim może tylko <@{ala.id}>, a bóstwo nie będzie czekać "
+                                      "wiecznie.*") and "{" not in embed.description
     assert message.button(boss_cycle.ATTACK_BUTTON_ID) is not None and message in bot.boss_cycle._attack_buttons
     assert message.files == []                                               # (no picture yet: no error)
     (tmp_path / "kronikarz.png").write_bytes(b"\x89PNG")
     await boss.post_deity(game_db.scene(), "kronikarz")
     assert game_db.channel.messages[-2].files == ["kronikarz.png"]
     assert game_db.channel.messages[-1].embeds[0].description.startswith("🌟 Ktoś uwolnił moc Cząstki Boga")
+    assert game_db.channel.messages[-1].embeds[0].description.endswith(boss.DEITY_WAITS_SOMEBODY)
 
 
 # -- !TestBoga --------------------------------------------------------------------------------------

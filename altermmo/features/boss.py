@@ -1299,7 +1299,8 @@ async def post_deity(scene: "Scene", deity_id: str, *, summoner: Any = None, reg
     if found is not None and found.description:
         lines.append(found.description)
     if register:
-        lines.append(_ATTACK_HINT + "\n" + DEITY_WAITS)
+        waits = DEITY_WAITS.format(player_id=player_id) if player_id else DEITY_WAITS_SOMEBODY
+        lines.append(_ATTACK_HINT + "\n" + waits)
     embed = discord.Embed(title=f"🌌 {name} 🌌", description="\n\n".join(lines), color=deities.COLOUR)
     if not register:
         embed.set_footer(text=DEITY_TEST_FOOTER)
