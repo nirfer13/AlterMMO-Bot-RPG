@@ -181,6 +181,21 @@ def _no_god_fragments(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_rare_shrine_perks(monkeypatch):
+    """The shrine draws none of its rarer perks and never several at once unless a test asks (features/modifiers.py).
+
+    Both are own rolls (``modifiers.roll_rare``, ``modifiers.roll_count``,
+    2026-12-01) before / around the prayer's legacy ``random.choice`` - which
+    many tests rig to get one exact outcome.  Every test starts with rolls
+    that never hit; a test of the new perks replaces them.
+    """
+    from altermmo.features import modifiers
+
+    monkeypatch.setattr(modifiers, "roll_rare", lambda ordinary, rare: None)
+    monkeypatch.setattr(modifiers, "roll_count", lambda: 1)
+
+
+@pytest.fixture(autouse=True)
 def _no_deity_pet(monkeypatch):
     """No Pani martwych wód comes after a won deity fight unless a test asks for her (features/deity.py).
 

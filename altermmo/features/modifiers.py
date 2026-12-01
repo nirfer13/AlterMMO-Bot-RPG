@@ -32,6 +32,28 @@ Owner, 2026-11-26: the Karta Dovy (``features/dova.py``) throws the set away
 and draws it anew with the prayer's pool and values - so a prayer is one draw
 (:func:`draw_modifier`, the values of :data:`VALUE_RANGES`) plus its
 announcement (:func:`announce_modifier`), and the card uses the same draw.
+
+Owner, 2026-12-01: "Dodaj perki w kapliczce - rzadsze.  Gwarantowane jajo lub
+level up z następnego bossa.  Przegrana to strata losowej liczby zwojów od 1
+do 20 zwojów.  Przegrana to wyłączenie z gry aktualnego towarzysza na jeden
+dzień.  Daj małą szansę na 2-3 perki jednocześnie."
+
+* :data:`RARE_PERKS` - three more one-off outcomes (like the ban): the winner
+  of the next boss certainly gets an egg or a pet level, the loser loses 1-20
+  Zwoje odrodzenia, the loser's companion is injured for a day.  What they do
+  once the fight is decided: :mod:`altermmo.features.shrineperks` (and the
+  boss loot).  Each one is drawn with :data:`RARE_WEIGHT` (a third) of the
+  weight of an ordinary outcome - rarer than every other perk - by an own
+  roll (:func:`roll_rare`) BEFORE the ordinary draw, so the ordinary draw
+  stays the legacy ``random.choice`` the tests rig.  Every draw that uses the
+  prayer's pool gets them (a prayer, a sacrifice, a skill gem's silent
+  prayers, the Karta Dovy, the Proch poświęcenia).
+* A prayer and a sacrifice (the announced draws) sometimes bring 2 or 3
+  different perks at once (:data:`MULTI_CHANCES`, :func:`roll_count`),
+  announced together (:func:`announce_modifiers`).  The Karta Dovy and the
+  Proch keep their own counts.
+* Both rolls have their own generator (:data:`_rng`); ``tests/conftest.py``
+  switches them off for every test that does not ask for them.
 """
 
 from __future__ import annotations
@@ -39,7 +61,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
-from typing import TYPE_CHECKING, Any, Iterable
+from fractions import Fraction
+from typing import TYPE_CHECKING, Any, Iterable, Sequence
 
 import discord
 
@@ -54,6 +77,17 @@ log = logging.getLogger(__name__)
 
 #: New in v2: the fights ask for other words (see :data:`CHANGED_ACTIONS`).  One-off, like the ban.
 COMMANDS_CHANGED = "commands_changed"
+#: New in v2 (owner, 2026-12-01): the winner(s) of the next boss certainly get an egg or a pet level
+#: (``boss.rand_loot(..., guaranteed_pet=True)``).  One-off.
+GUARANTEED_PET_REWARD = "guaranteed_pet_reward"
+#: New in v2 (owner, 2026-12-01): whoever loses the next boss fight loses 1-20 Zwoje odrodzenia
+#: (``shrineperks.after_loss``).  One-off.
+LOSS_COSTS_SCROLLS = "loss_costs_scrolls"
+#: New in v2 (owner, 2026-12-01): whoever loses the next boss fight has his companion injured for a
+#: day (``shrineperks.after_loss``).  One-off.
+LOSS_INJURES_PET = "loss_injures_pet"
+#: The rarer perks (owner: "rzadsze"): drawn by :func:`roll_rare`, never by the ordinary ``random.choice``.
+RARE_PERKS: tuple[str, ...] = (GUARANTEED_PET_REWARD, LOSS_COSTS_SCROLLS, LOSS_INJURES_PET)
 
 #: The content of a fresh ``bossModifier.json`` (legacy keys in the legacy order, then the new ones).
 INIT_MODIFIERS: dict[str, int] = {
@@ -67,6 +101,9 @@ INIT_MODIFIERS: dict[str, int] = {
     "points_boost": 0,
     "player_id": 0,
     COMMANDS_CHANGED: 0,
+    GUARANTEED_PET_REWARD: 0,
+    LOSS_COSTS_SCROLLS: 0,
+    LOSS_INJURES_PET: 0,
 }
 
 #: (word to type, prompt) while the "changed commands" modifier is on; ``{foe}`` is "Boss" /
@@ -105,8 +142,48 @@ def fight_actions(mods: dict[str, int], usual: tuple[tuple[str, str], ...],
 #: Pseudo modifier: resets the daily hunting cooldown at once, is never stored.
 RESET_CD = "reset_cd"
 
-#: What a prayer / sacrifice can draw (each outcome is equally likely).
-RANDOM_POOL: tuple[str, ...] = (*INIT_MODIFIERS, RESET_CD)
+#: What a prayer / sacrifice can draw with the ordinary draw (each outcome is equally likely); the
+#: :data:`RARE_PERKS` come from their own, rarer roll (:func:`roll_rare`).
+RANDOM_POOL: tuple[str, ...] = (*(name for name in INIT_MODIFIERS if name not in RARE_PERKS), RESET_CD)
+
+#: The weight of each of the :data:`RARE_PERKS` against the weight 1 of every ordinary outcome
+#: (my default, 2026-12-01: a third - rarer than every perk there was).
+RARE_WEIGHT = Fraction(1, 3)
+#: A prayer's / a sacrifice's chance (percent) of bringing this many perks at once (my defaults,
+#: 2026-12-01: 5 % two, 1 % three); otherwise one.
+MULTI_CHANCES: dict[int, float] = {3: 1.0, 2: 5.0}
+#: The dice of :func:`roll_rare` and :func:`roll_count` - their own, so the global ``random`` the
+#: tests rig (the ordinary draw) is left alone.
+_rng = random.Random()
+
+
+def roll_rare(ordinary: int, rare: Sequence[str]) -> str | None:
+    """One of the rarer perks ``rare`` (those still possible), or None for an ordinary outcome.
+
+    ``ordinary``: how many ordinary outcomes are possible (weight 1 each);
+    each rare one weighs :data:`RARE_WEIGHT`.  A module-level hook (like
+    ``reaper.roll``): ``tests/conftest.py`` makes it never hit.
+    """
+    if not rare:
+        return None
+    weight = RARE_WEIGHT * len(rare)
+    if _rng.random() * float(max(0, int(ordinary)) + weight) < float(weight):
+        return _rng.choice(list(rare))
+    return None
+
+
+def roll_count() -> int:
+    """How many perks this prayer / sacrifice brings: 1, or rarely 2 or 3 (:data:`MULTI_CHANCES`).
+
+    A module-level hook: ``tests/conftest.py`` makes it always 1.
+    """
+    draw = _rng.random() * 100.0
+    for count, chance in sorted(MULTI_CHANCES.items(), reverse=True):
+        if draw < chance:
+            return count
+        draw -= chance
+    return 1
+
 
 #: The value a drawn outcome gets: ``random.randint(low, high)`` for these; 1 for every other outcome
 #: (no die is rolled for it), the praying player's id for ``player_id``.  One table for every draw -
@@ -224,6 +301,13 @@ def describe_modifiers(modifiers: dict[str, int]) -> list[str]:
             lines.append("\n🔻 Przegrany zostanie zbanowany")
         elif key == COMMANDS_CHANGED:
             lines.append("\n🔀 Komendy w walce są zmienione (nie dotyczy mitycznego bossa)")
+        elif key == GUARANTEED_PET_REWARD:
+            lines.append("\n🥚 Zwycięzca na pewno dostanie jajko albo awans towarzysza (nie dotyczy potworów)")
+        elif key == LOSS_COSTS_SCROLLS:
+            lines.append("\n📜 Przegrany straci od 1 do 20 zwojów odrodzenia (nie dotyczy potworów)")
+        elif key == LOSS_INJURES_PET:
+            lines.append("\n🤕 Przegrany straci towarzysza na jeden dzień - towarzysz będzie ranny "
+                         "(nie dotyczy potworów)")
     return lines
 
 
@@ -334,6 +418,12 @@ def _eligible(scene: "Scene", current: dict[str, int], leave_out: Iterable[str] 
     return pool
 
 
+def _rare_eligible(current: dict[str, int], leave_out: Iterable[str] = ()) -> list[str]:
+    """The :data:`RARE_PERKS` that can be drawn now: one-offs, so not those already on."""
+    skipped = set(leave_out)
+    return [name for name in RARE_PERKS if name not in skipped and int(current.get(name, 0) or 0) == 0]
+
+
 def draw_modifier(scene: "Scene", current: dict[str, int], *, leave_out: Iterable[str] = ()) -> tuple[str, int]:
     """Draw one outcome of a prayer for a boss whose set is ``current``: ``(name, value)``.  Synchronous.
 
@@ -344,8 +434,17 @@ def draw_modifier(scene: "Scene", current: dict[str, int], *, leave_out: Iterabl
     draws at the same moment cannot both take a one-off outcome.  The random
     numbers are drawn exactly as the legacy prayer drew them (one ``choice``,
     then a ``randint`` only for an outcome with a range).
+
+    The :data:`RARE_PERKS` (value 1) come first, from their own roll
+    (:func:`roll_rare`, each with :data:`RARE_WEIGHT` of an ordinary
+    outcome's weight); when it does not hit, the legacy draw follows.
     """
-    modifier = random.choice(_eligible(scene, current, leave_out))
+    leave_out = tuple(leave_out)  # (asked twice)
+    pool = _eligible(scene, current, leave_out)
+    rare = roll_rare(len(pool), _rare_eligible(current, leave_out))
+    if rare is not None:
+        return rare, 1
+    modifier = random.choice(pool)
     if modifier == "player_id":
         return modifier, int(scene.author.id)
     low_high = VALUE_RANGES.get(modifier)
@@ -392,6 +491,16 @@ def prayer_text(modifier: str, value: int, *, sacrefice: bool = False) -> tuple[
         desc = base_desc + \
             "w walce z następnym bossem i potworami **obowiązują inne komendy!** " \
             "*(Nie dotyczy mitycznego bossa.)*"
+    elif modifier == GUARANTEED_PET_REWARD:
+        desc = base_desc + \
+            "**zwycięzca następnego bossa na pewno dostanie jajko albo awans towarzysza!**"
+    elif modifier == LOSS_COSTS_SCROLLS:
+        desc = base_desc + \
+            "**przegrany w walce z następnym bossem straci od 1 do 20 zwojów odrodzenia!**"
+    elif modifier == LOSS_INJURES_PET:
+        desc = base_desc + \
+            "**przegrany w walce z następnym bossem straci towarzysza na jeden dzień** - " \
+            "towarzysz będzie ranny!"
     else:  # reset_cd
         desc = base_desc + \
             "**wszyscy bohaterowie są wypoczęci i mogą wyruszyć na polowanie!**"
@@ -421,26 +530,90 @@ async def announce_modifier(scene: "Scene", modifier: str, value: int, *, sacref
                                      f"Modyfikator działa: {desc}")
 
 
-async def random_modifiers(scene: "Scene", msg: bool = True, sacrefice: bool = False) -> str:
-    """Draw one random modifier for the next boss, save it and (``msg``) announce it.
+#: The first line of an announcement of several perks at once (owner, 2026-12-01; readable: one perk a line).
+MSG_GENEROUS = "✨ **Kapliczka jest dziś hojna - aż {count} perki!**"
+#: The flavour line under it (a prayer / a sacrifice).
+MSG_GENEROUS_PRAYER = "*Modlitwa odmieniła następnego bossa:*"
+MSG_GENEROUS_SACRIFICE = "*Poświęcenie odmieniło następnego bossa:*"
+
+
+def prayer_text_many(drawn: Sequence[tuple[str, int]], *, sacrefice: bool = False) -> tuple[str, str]:
+    """``(title, description)`` of the embed that announces several outcomes drawn at once.
+
+    The readable form (owner, 2026-12-01): a header, one flavour line, then
+    one short line per perk, each starting with its emoji - the lines the
+    boss's embed shows (:func:`describe_modifiers`; :data:`RESET_CD_LINE` for
+    a rest).
+    """
+    title, _ = prayer_text(drawn[0][0], drawn[0][1], sacrefice=sacrefice)
+    lines = "".join(RESET_CD_LINE if name == RESET_CD else "".join(describe_modifiers({name: int(value)}))
+                    for name, value in drawn)
+    desc = (MSG_GENEROUS.format(count=len(drawn)) + "\n"
+            + (MSG_GENEROUS_SACRIFICE if sacrefice else MSG_GENEROUS_PRAYER) + lines)
+    return title, desc
+
+
+async def announce_modifiers(scene: "Scene", drawn: Sequence[tuple[str, int]], *, sacrefice: bool = False) -> None:
+    """Announce outcomes already in force: one of them as always, several in one embed.  Never raises."""
+    if len(drawn) == 1:
+        await announce_modifier(scene, drawn[0][0], drawn[0][1], sacrefice=sacrefice)
+        return
+    title, desc = prayer_text_many(drawn, sacrefice=sacrefice)
+    embed = discord.Embed(title=title,
+                          url='https://www.altermmo.pl/wp-content/uploads/Prayge.png',
+                          description=desc, color=SHRINE_COLOR)
+    embed.set_thumbnail(url=SHRINE_THUMBNAIL)
+    embed.set_footer(text='Powodzenia!')
+    try:
+        await scene.send(embed=embed)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Modifiers %s applied but could not be announced: %s: %s",
+                    [name for name, _ in drawn], type(exc).__name__, exc)
+        await scene.bot.log_to_owner(f"Nie udało się ogłosić modyfikatorów na kanale ({type(exc).__name__}). "
+                                     f"Modyfikatory działają: {desc}")
+
+
+async def random_modifiers(scene: "Scene", msg: bool = True, sacrefice: bool = False, *,
+                           multi: bool | None = None) -> str:
+    """Draw a random modifier for the next boss, save it and (``msg``) announce it.
 
     ``sacrefice`` (legacy spelling) only changes the wording: a pet was
-    sacrificed instead of a prayer.  Returns the name of the drawn modifier.
-    The draw (:func:`draw_modifier`) and the announcement
+    sacrificed instead of a prayer.  Returns the name of the (first) drawn
+    modifier.  The draw (:func:`draw_modifier`) and the announcement
     (:func:`announce_modifier`) are shared with the Karta Dovy.
+
+    ``multi``: whether this draw may bring 2-3 different perks at once
+    (:func:`roll_count`, owner 2026-12-01); by default the announced draws
+    may - a prayer and a sacrifice - and the silent ones (a skill gem's
+    prayers) may not.  The first draw is exactly the draw there always was.
     """
     bot = scene.bot
-    modifier, value = draw_modifier(scene, _read(bot))
+    count = roll_count() if (msg if multi is None else multi) else 1
+    drawn: list[tuple[str, int]] = []
+    rest = False
+    for _ in range(max(1, count)):
+        current = _read(bot)
+        taken = [name for name, _value in drawn]
+        if drawn and not (_eligible(scene, current, taken) or _rare_eligible(current, taken)):
+            break  # (nothing different is left to draw)
+        modifier, value = draw_modifier(scene, current, leave_out=taken)
+        # The effect comes first and without an await between the draw and the
+        # write, so two prayers at the same moment cannot both take a one-off modifier.
+        if modifier == RESET_CD:
+            rest = True
+        else:
+            _apply(bot, modifier, int(value))
+        drawn.append((modifier, value))
+    if len(drawn) > 1:
+        log.info("Shrine: %d perks at once: %s", len(drawn), drawn)
 
-    # The effect comes first and without an await between the draw and the
-    # write, so two prayers at the same moment cannot both take a one-off modifier.
-    if modifier == RESET_CD:
+    if rest:
         from . import daily  # lazy: daily imports this module
         await daily.clear_daily_file(bot)
         log.info("Shrine: daily hunting cooldown reset.")
-    else:
-        _apply(bot, modifier, int(value))
 
     if msg:
-        await announce_modifier(scene, modifier, value, sacrefice=sacrefice)
-    return modifier
+        await announce_modifiers(scene, drawn, sacrefice=sacrefice)
+    return drawn[0][0]

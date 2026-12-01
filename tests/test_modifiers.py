@@ -18,7 +18,8 @@ LEGACY_KEYS = ["hp_reduced_perc", "hp_boost_perc", "drop_boost_perc", "time_redu
 LEGACY_FILE = ('{"hp_reduced_perc": 0, "hp_boost_perc": 0, "drop_boost_perc": 0, "time_reduced_perc": 0, '
                '"time_increased_perc": 0, "rarity_boost": 0, "ban_loser": 0, "points_boost": 0, "player_id": 0}')
 #: What v2 writes: the legacy keys in the legacy order, then the keys that are new in v2.
-FILE_KEYS = LEGACY_KEYS + ["commands_changed"]
+FILE_KEYS = LEGACY_KEYS + ["commands_changed",
+                           "guaranteed_pet_reward", "loss_costs_scrolls", "loss_injures_pet"]  # (2026-12-01)
 ZEROS = dict.fromkeys(FILE_KEYS, 0)
 
 
@@ -111,7 +112,8 @@ async def test_init_modifiers_resets_everything(game):
     await modifiers.modify_modifiers(game.bot, "hp_boost_perc", 10)
     await modifiers.modify_modifiers(game.bot, "player_id", 123)
     await modifiers.init_modifiers(game.bot)
-    assert read_file(game) == ZEROS == {**json.loads(LEGACY_FILE), "commands_changed": 0}
+    assert read_file(game) == ZEROS == {**json.loads(LEGACY_FILE), "commands_changed": 0, "guaranteed_pet_reward": 0,
+                                        "loss_costs_scrolls": 0, "loss_injures_pet": 0}
     assert list(read_file(game)) == FILE_KEYS
     assert await modifiers.load_modifiers(game.bot) == ZEROS
 

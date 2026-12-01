@@ -434,7 +434,7 @@ def test_how_many_modifiers_are_on():
     assert dova.modifiers_on({**zeros, "hp_boost_perc": 10, "ban_loser": 1}) == 2
     assert dova.modifiers_on({**zeros, "player_id": 123456789012345678}) == 1    # a player-boss counts once
     assert dova.modifiers_on({**zeros, "time_reduced_perc": -5}) == 1             # anything but 0 is "on"
-    assert dova.modifiers_on({key: 1 for key in zeros}) == len(modifiers.INIT_MODIFIERS) == 10
+    assert dova.modifiers_on({key: 1 for key in zeros}) == len(modifiers.INIT_MODIFIERS) == 13
 
 
 async def test_the_card_draws_as_many_new_outcomes_as_were_on(game_db, monkeypatch):
