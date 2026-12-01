@@ -53,8 +53,8 @@ import discord
 from ..core import challenge, fightlog, io, timing, ui
 from ..core.challenge import Outcome
 from ..settings import ASSETS_DIR, CONFIG_DIR, says_command
-from . import (achievements, bond, boss_cycle, bossvariants, database, expsum, fight_types, general, items,
-               modifiers, patrons, shortcuts, xpsteal)
+from . import (achievements, bond, boss_cycle, bossvariants, database, expsum, fight_types, general, godshards,
+               items, modifiers, patrons, shortcuts, xpsteal)
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -1361,6 +1361,9 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
     drop = await _guarded(bot, "łup", rand_loot(scene, rarity, hunter,
                                                 mods["drop_boost_perc"] + pet["DROP_PERC"],
                                                 **_special_loot(variant, rarity)), default="")
+    if rarity == 4:  # (the mythic boss's own Fragment Boga: an own roll, never a loot row - features/godshards.py)
+        drop += await _guarded(bot, "fragment boga", godshards.drop_fragment(
+            scene, hunter, godshards.SOURCE_MYTHIC), default="")
     await bot.log_to_owner(hunter.name + " otrzymał: \n" + drop, ping=True)
     if rarity == 4 and patrons.check_if_patron(hunter):
         await _guarded(bot, "rola pogromcy mitycznego bossa", set_mythic_slayer(scene, hunter.id))
@@ -1929,6 +1932,9 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
         drop = await _guarded(bot, f"łup gracza {hunter}", rand_loot(
             scene, rarity, hunter, mods["drop_boost_perc"] + pets[hunter.id]["DROP_PERC"], **special_loot),
             default="")
+        # (the legendary boss's own Fragment Boga, rolled for every rewarded member: features/godshards.py)
+        drop += await _guarded(bot, f"fragment boga gracza {hunter}", godshards.drop_fragment(
+            scene, hunter, godshards.SOURCE_LEGEND), default="")
         await bot.log_to_owner(str(hunter) + " otrzymał: " + drop, ping=True)
     await bond.after_fight(scene, players)
     return fight_types.FightResult(won=True)

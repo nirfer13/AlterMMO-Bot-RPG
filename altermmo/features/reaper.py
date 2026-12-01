@@ -115,7 +115,7 @@ import discord
 from ..core import challenge, fightlog, io, timing, ui
 from ..core.state import BossPhase, EventType
 from ..settings import ASSETS_DIR, CONFIG_DIR
-from . import daily, items
+from . import daily, godshards, items
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -863,7 +863,8 @@ class Reaper:
                 await ui.ack(late.interaction)
 
     async def _prize(self) -> None:
-        """The Proch poświęcenia (stored first, told afterwards; once) and a monster's drop.  Never raises."""
+        """The Proch poświęcenia (stored first, told afterwards; once), a monster's drop and, rarely, his Fragment
+        Boga (``godshards.drop_fragment``).  Never raises."""
         if self.paid:
             return
         self.paid = True  # (claimed before anything is awaited)
@@ -889,6 +890,12 @@ class Reaper:
             with contextlib.suppress(Exception):
                 await bot.log_to_owner(LOG_LOOT_FAILED.format(player_id=self.player_id, error=type(exc).__name__),
                                        ping=True)
+        try:  # (his own Fragment Boga, after the ash and the loot: features/godshards.py; it never raises)
+            await godshards.drop_fragment(self.scene.with_author(member), member, godshards.SOURCE_REAPER)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - the ash and the loot are given; the owner reads the log
+            log.exception("Reaper: the god fragment roll of %s failed.", self.player_id)
 
     async def _store_ash(self) -> bool:
         """One Proch poświęcenia into the player's items (never retried).  Never raises."""

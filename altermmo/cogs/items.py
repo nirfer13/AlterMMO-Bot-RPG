@@ -22,6 +22,11 @@ five more perks (``features/ash.py``).  The gate of ``!karta``; not in
 ``!pomoc`` (only its holder learns about it, in ``!przedmioty``), like
 ``!galazka`` and ``!wino``.
 
+``!zloz`` (skróty ``!złóż``, ``!polacz``, ``!połącz``; owner, 2026-12-01): the
+three Fragmenty Boga - one from the legendary boss, one from the mythic boss,
+one from the Żniwiarz - become a Cząstka Boga after a short minigame
+(``features/godshards.py``).  The gate of ``!proch``; not in ``!pomoc`` either.
+
 For the owner's support (not in the help): ``!DajPrzedmiot @gracz <klucz|nazwa>
 [n]`` gives ``n`` items (1 when left out); a negative ``n`` takes them back,
 never below 0.  Every use is logged and told to the owner's log channel.
@@ -36,7 +41,7 @@ from discord.ext import commands
 
 from ..core import guards, io
 from ..core.scene import Scene
-from ..features import ash, branch, dova, items, wine
+from ..features import ash, branch, dova, godshards, items, wine
 
 log = logging.getLogger(__name__)
 
@@ -116,6 +121,18 @@ class ItemsCog(commands.Cog, name="Przedmioty"):
         ``!przedmioty``).  ``features/ash.py`` does the rest.
         """
         await ash.use_ash(Scene.from_ctx(ctx))
+
+    @commands.command(name="zloz", aliases=["złóż", "zlóż", "złoż", "polacz", "połącz"],
+                      brief="Join the three Fragmenty Boga into a Cząstka Boga.")
+    @guards.in_order(guards.boss_channel_only(), guards.not_during_fight(), guards.unless_busy())
+    async def zloz(self, ctx: commands.Context) -> None:
+        """``!zloz``: the three Fragmenty Boga become one Cząstka Boga - after a short minigame.
+
+        The same gate as ``!proch``.  Not in ``!pomoc`` on purpose (owner,
+        2026-11-29: what a secret item does is told only to its holder, in
+        ``!przedmioty``).  ``features/godshards.py`` does the rest.
+        """
+        await godshards.combine(Scene.from_ctx(ctx))
 
     @commands.command(name="galazka", aliases=["gałązka", "galązka", "gałazka"],
                       brief="Break a Martwa Gałązka: a random monster or boss comes.")
