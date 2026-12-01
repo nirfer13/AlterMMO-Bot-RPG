@@ -21,13 +21,13 @@ import discord
 import pytest
 import pytest_asyncio
 
-from altermmo.core import challenge, fightlog, guards
+from altermmo.core import challenge, fightlog, guards, ui
 from altermmo.core.state import BossInfo, BossPhase, EventType
 from altermmo.features import (ash, boss, boss_cycle, deity, dova, feedback, fight_types, fightreport, hub, items,
                                petpowers, pets, shortcuts, wine)
 from altermmo.features.pets import PetType
 
-from fakes import FakeMessage
+from fakes import FakeInteraction, FakeMessage
 from test_boss import prompts
 from test_boss_cycle import FAST, SLOW_RESPAWN, _eventually, cycle, note, restart, stub, wait_phase  # noqa: F401
 from test_daily import make_ctx, run_checks
@@ -633,8 +633,8 @@ async def test_a_deity_comes_and_is_noted_as_one(game_db, cycle, stub):
                          "deity": "kronikarz"}
     notice = game_db.announce_channel.messages[-1]
     assert notice.content == (f"✴️ **Ala** uwolnił moc Cząstki Boga! Na kanale <#{bot.ids.boss_channel}> właśnie "
-                              f"pojawiło się bóstwo: 🌌 **{KRONIKARZ}**. Zmierzyć się z nim może każdy - kto pierwszy, "
-                              "ten lepszy, ale bóstwo nie będzie czekać wiecznie!")
+                              f"pojawiło się bóstwo: 🌌 **{KRONIKARZ}**. Zmierzyć się z nim może tylko ten, kto je "
+                              "przywołał - a bóstwo nie będzie czekać wiecznie!")
     assert boss_cycle.is_spawn_notice(notice.content, bot.ids.boss_channel)
     assert not boss_cycle.is_spawn_notice(notice.content, 123)
     assert abs(boss_cycle.clock.seconds_until(cycle.summoned_leaves_at()) - bot.timings.scroll_boss_stay) < 5
@@ -651,7 +651,8 @@ async def test_an_unknown_deity_or_spawning_off_brings_none(game_db, cycle, stub
     assert stub.calls == [] and note(bot) is None and bot.state.boss_phase is BossPhase.IDLE
 
 
-async def test_whoever_claims_a_deity_fights_it(game_db, cycle, stub, monkeypatch):
+async def test_only_the_summoner_may_face_the_deity(game_db, cycle, stub, monkeypatch):
+    """Owner, 2026-12-01: "zaatakować może tylko ten, co przywołał Kronikarza" - no rivals, no lobby."""
     bot = game_db.bot
     seen = []
 
@@ -662,11 +663,45 @@ async def test_whoever_claims_a_deity_fights_it(game_db, cycle, stub, monkeypatc
     monkeypatch.setattr(deity, "fight", fight)
     ala, ola = game_db.add_member("Ala"), game_db.add_member("Ola")
     assert await cycle.summon(game_db.scene(ala), 4, origin="deity", deity="kronikarz")
-    await cycle.attack(game_db.scene(ola))
-    assert seen == [("Ola", "kronikarz", BossPhase.FIGHTING, items.SOURCE_SUMMONED, False)]
-    assert ("single_init", 4) in stub.calls and not any(call[0] == "single_fight" for call in stub.calls
-                                                        if isinstance(call, tuple))
+    assert cycle.deity_summoner() == ala.id
+    await cycle.attack(game_db.scene(ola))                                   # somebody else: refused
+    refusal = boss_cycle.MSG_DEITY_NOT_YOURS.format(player_id=ala.id)
+    assert game_db.channel.messages[-1].content == refusal
+    assert refusal == f"🌌 To bóstwo przywołał <@{ala.id}> - tylko on może się z nim zmierzyć."
+    assert seen == [] and bot.state.boss_phase is BossPhase.VISIBLE and bot.state.boss.deity == "kronikarz"
+    click = FakeInteraction(bot, ola, channel=game_db.channel)
+    await cycle.attack(ui.scene_of(click), interaction=click)                # the button: the same refusal
+    assert click.answers == [refusal] and seen == []
+    await cycle.attack(game_db.scene(ala))                                   # the summoner: fights at once
+    assert seen == [("Ala", "kronikarz", BossPhase.FIGHTING, items.SOURCE_SUMMONED, False)]
+    assert not any(call[0] in ("single_init", "single_fight") for call in stub.calls if isinstance(call, tuple))
     assert bot.state.boss == BossInfo() and note(bot) is None and await particles_of(game_db, ala) == 0
+
+
+async def test_a_deity_whose_caller_is_forgotten_may_be_claimed_by_anybody(game_db, cycle, stub, monkeypatch):
+    bot = game_db.bot
+    seen = []
+
+    async def fight(scene, hunter, info, *, test=False):
+        seen.append(hunter.name)
+        return fight_types.FightResult(won=True)
+
+    monkeypatch.setattr(deity, "fight", fight)
+    ala, ola = game_db.add_member("Ala"), game_db.add_member("Ola")
+    assert await cycle.summon(game_db.scene(ala), 4, origin="deity", deity="kronikarz")
+    info = dict(note(bot))
+    info.pop("by")
+    bot.store.runtime_set(boss_cycle._KEY_SUMMONED_INFO, info)
+    assert cycle.deity_summoner() is None
+    await cycle.attack(game_db.scene(ola))
+    assert seen == ["Ola"]
+
+
+async def test_no_summoner_rule_for_an_ordinary_boss(game_db, cycle, stub):
+    ala = game_db.add_member("Ala")
+    assert await cycle.summon(game_db.scene(ala), 4, origin="scroll")
+    assert cycle.deity_summoner() is None
+    await cycle.disable()
 
 
 async def test_a_deity_comes_back_as_itself_after_a_restart(game_db, cycle, stub):

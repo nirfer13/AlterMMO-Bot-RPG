@@ -106,6 +106,9 @@ MSG_NOT_ATTACKABLE = "Nie możesz zaatakować bossa, poczekaj na pojawienie się
 MSG_FIGHT_INTERRUPTED_STAYS = ("Wystąpił problem techniczny i walka została przerwana "
                                "<:Sadge:936907659142111273> Boss wciąż tu jest - kliknij **Zaatakuj** "
                                "albo wpisz **!zaatakuj**, żeby spróbować ponownie!")
+#: Somebody else clicked "Zaatakuj" / typed !zaatakuj under a deity: only its summoner may face it
+#: (owner, 2026-12-01: "zaatakować może tylko ten, co przywołał Kronikarza").
+MSG_DEITY_NOT_YOURS = "🌌 To bóstwo przywołał <@{player_id}> - tylko on może się z nim zmierzyć."
 MSG_BOSS_TAKEN = "Ktoś już walczy z tym bossem - poczekaj na kolejnego! <:Bedge:970576892874854400>"
 #: A click in the split second between somebody's attack and the message where the
 #: others sign up (the party panel of a legendary boss / the minute for a rival).
@@ -280,7 +283,7 @@ NOTICE_SCROLL_PARTY = "Sam nikt mu nie podoła - zbierzcie drużynę, bo bestia 
 NOTICE_SOMEBODY = "Ktoś"
 #: The notice of a deity (a Cząstka Boga's, ``features/deity.py``): ``{name}`` who used it, ``{deity}`` the deity.
 NOTICE_DEITY = ("✴️ **{name}** uwolnił moc Cząstki Boga! Na kanale <#{channel}> właśnie pojawiło się bóstwo: "
-                "🌌 **{deity}**. Zmierzyć się z nim może każdy - kto pierwszy, ten lepszy, ale bóstwo nie będzie "
+                "🌌 **{deity}**. Zmierzyć się z nim może tylko ten, kto je przywołał - a bóstwo nie będzie "
                 "czekać wiecznie!")
 
 
@@ -696,6 +699,22 @@ class BossCycle:
             log.exception("Could not read how the summoned boss came.")
             return None
         return dict(info) if isinstance(info, dict) else None
+
+    def deity_summoner(self) -> int | None:
+        """Who called the deity standing on the channel (only he may face it), or None.
+
+        None without a deity, and for a deity whose caller is not known (the
+        note in ``runtime.json`` lost): then anybody may claim it, as before.
+        Never raises.
+        """
+        if not getattr(self.bot.state.boss, "deity", ""):
+            return None
+        info = self._remembered_info() or {}
+        try:
+            summoner = int(info.get("by") or 0)
+        except (TypeError, ValueError):
+            return None
+        return summoner or None
 
     def _remembered_origin(self) -> str:
         """The origin of the summoned boss kept in ``runtime.json`` ('' when none or not readable).  Never raises."""
@@ -1650,6 +1669,15 @@ class BossCycle:
             else:
                 await guards.notify_busy(scene)  # type: ignore[arg-type] - needs only ``.channel``
             return
+        summoner = self.deity_summoner()
+        if (state.boss_phase is BossPhase.VISIBLE and summoner is not None
+                and getattr(scene.author, "id", None) != summoner):
+            refusal = MSG_DEITY_NOT_YOURS.format(player_id=summoner)
+            if interaction is not None:
+                await ui.reply(interaction, refusal)
+            else:
+                await io.send(scene.channel, refusal, allowed_mentions=discord.AllowedMentions.none())
+            return
         if not state.try_engage_boss():
             refusal = MSG_NOT_ATTACKABLE.format(user_id=scene.author.id)
             if interaction is not None:
@@ -1736,12 +1764,11 @@ class BossCycle:
         # it always was.
         special = {"variant": info.variant} if getattr(info, "variant", "") else {}
         if getattr(info, "deity", ""):
-            # A deity (the Cząstka Boga): anybody may claim it, as a scroll boss - then its own fight.
+            # A deity (the Cząstka Boga): only its summoner may claim it (``attack`` refuses the
+            # others), so there is no minute for rivals - the claimer fights at once.
             from . import deity
 
-            hunter = await boss.single_init(scene, info.rarity)
-            if hunter is None:
-                return FightResult(won=False)
+            hunter = scene.author
             await state.set_boss_phase(BossPhase.FIGHTING)
             return await deity.fight(scene, hunter, info)
         if info.rarity == 3:

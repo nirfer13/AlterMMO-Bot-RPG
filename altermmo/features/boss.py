@@ -1149,7 +1149,10 @@ async def post_boss(scene: "Scene", rarity: int, *, player_boss: Any = None, pic
 #: "Zaatakuj" hint and that it does not wait for ever.
 DEITY_CALLED = "✴️ <@{player_id}> uwolnił moc Cząstki Boga - i coś po drugiej stronie odpowiedziało."
 DEITY_CALLED_SOMEBODY = "✴️ Ktoś uwolnił moc Cząstki Boga - i coś po drugiej stronie odpowiedziało."
-DEITY_WAITS = "*Zmierzyć się z nim może każdy, ale bóstwo nie będzie czekać wiecznie.*"
+#: Only the one who called the deity may face it (owner, 2026-12-01: "zaatakować może tylko ten, co przywołał
+#: Kronikarza").
+DEITY_WAITS = "*Zmierzyć się z nim może tylko <@{player_id}>, a bóstwo nie będzie czekać wiecznie.*"
+DEITY_WAITS_SOMEBODY = "*Zmierzyć się z nim może tylko ten, kto je przywołał, a bóstwo nie będzie czekać wiecznie.*"
 #: ... and of the owner's ``!TestBoga`` (no button: the fight starts by itself).
 DEITY_TEST_FOOTER = "Test walki z bóstwem - bez nagród i bez skutków."
 
