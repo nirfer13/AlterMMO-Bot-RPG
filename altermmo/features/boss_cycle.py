@@ -150,7 +150,7 @@ LOG_SCROLL_NOT_REFUNDED = ("Zwój przywołania gracza <@{player_id}> NIE wróci�
 MSG_DEITY_LEFT = ("Nikt nie odważył się stanąć przed bóstwem... **{name}** odwraca wzrok od tego świata i znika "
                   "w mroku między gwiazdami. Cząstka Boga zgasła na zawsze <:RIP:912797982917816341>")
 #: The Cząstka Boga of a deity that vanished unclaimed for a technical reason goes back (as the scroll).
-MSG_PARTICLE_REFUNDED = ("✴️ Bóstwo przywołane Twoją Cząstką Boga zniknęło z przyczyn technicznych, zanim ktokolwiek "
+MSG_PARTICLE_REFUNDED = ("🌟 Bóstwo przywołane Twoją Cząstką Boga zniknęło z przyczyn technicznych, zanim ktokolwiek "
                          "stanął do walki, <@{player_id}> - Cząstka Boga wraca do Twojej sakwy.")
 LOG_PARTICLE_REFUNDED = ("Cząstka Boga gracza <@{player_id}> wróciła do niego: jego bóstwo zniknęło, zanim ktoś je "
                          "zaatakował ({why}).")
@@ -283,7 +283,7 @@ NOTICE_SCROLL_PARTY = "Sam nikt mu nie podoła - zbierzcie drużynę, bo bestia 
 #: Who read the scroll, when the notice cannot find his name (he left the server meanwhile).
 NOTICE_SOMEBODY = "Ktoś"
 #: The notice of a deity (a Cząstka Boga's, ``features/deity.py``): ``{name}`` who used it, ``{deity}`` the deity.
-NOTICE_DEITY = ("✴️ **{name}** uwolnił moc Cząstki Boga! Na kanale <#{channel}> właśnie pojawiło się bóstwo: "
+NOTICE_DEITY = ("🌟 **{name}** uwolnił moc Cząstki Boga! Na kanale <#{channel}> właśnie pojawiło się bóstwo: "
                 "🌌 **{deity}**. Zmierzyć się z nim może tylko ten, kto je przywołał - a bóstwo nie będzie "
                 "czekać wiecznie!")
 

@@ -81,7 +81,7 @@ def test_the_four_items_and_their_sources():
     assert godshards.FRAGMENT_OF == {"legend": WRATH, "mythic": ETERNITY, "reaper": DEATH}
     assert items.GOD_FRAGMENTS == ALL and items.GOD_PRIZES == (*ALL, PARTICLE)
     assert [(items.BY_KEY[key].loot_id, items.BY_KEY[key].emoji) for key in items.GOD_PRIZES] == [
-        (32, "🔥"), (33, "🌌"), (34, "🕯️"), (35, "✴️")]
+        (32, "🔥"), (33, "🌌"), (34, "🕯️"), (35, "🌟")]
     assert godshards.CHANCE == 10 and godshards.STEP_TIMEOUT == 8
 
 
@@ -263,7 +263,7 @@ async def test_the_right_order_joins_the_fragments_once(game_db, monkeypatch):
     assert [button.custom_id for button in buttons] == [ui.FLOW_PREFIX + key for key in shown]
     assert [str(button.emoji) for button in buttons] == ["🕯️", "🌌", "🔥"] and not any(b.label for b in buttons)
     assert all(button.disabled and button.style is discord.ButtonStyle.success for button in buttons)
-    assert last(game_db).content == (f"✴️ Fragmenty stapiają się w jedno. <@{ala.id}> trzyma w dłoniach **Cząstkę "
+    assert last(game_db).content == (f"🌟 Fragmenty stapiają się w jedno. <@{ala.id}> trzyma w dłoniach **Cząstkę "
                                      "Boga**. Czuć, że coś po drugiej stronie właśnie otworzyło oczy. Użyj jej: "
                                      "**!czastka**.")
     assert game_db.channel.count("Cząstkę Boga") == 1 and no_live_buttons(game_db)
@@ -468,7 +468,7 @@ async def test_their_lines_in_the_items_view_explain_them_and_the_help_keeps_the
     await give(game_db, ala, WRATH, PARTICLE)
     lines = await items.view_lines(game_db.bot, ala.id)
     assert "🔥 **Fragmenty Boga: Gniew**: 1 - zbierz wszystkie trzy i złącz je: **!zloz**" in lines
-    assert "✴️ **Cząstki Boga**: 1 - **!czastka** - przywołuje jedno z bóstw" in lines
+    assert "🌟 **Cząstki Boga**: 1 - **!czastka** - przywołuje jedno z bóstw" in lines
     assert not any("Wieczność" in line or "Śmierć" in line for line in lines)        # (only what he has)
     for secret in ("!zloz", "Fragment", "Boga", "Cząstk", "!czastka"):
         assert secret not in help_cog.HELP_TEXT, secret

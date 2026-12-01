@@ -632,7 +632,7 @@ async def test_a_deity_comes_and_is_noted_as_one(game_db, cycle, stub):
     assert note(bot) == {"origin": "deity", "at": note(bot)["at"], "by": ala.id, "claimed": False,
                          "deity": "kronikarz"}
     notice = game_db.announce_channel.messages[-1]
-    assert notice.content == (f"✴️ **Ala** uwolnił moc Cząstki Boga! Na kanale <#{bot.ids.boss_channel}> właśnie "
+    assert notice.content == (f"🌟 **Ala** uwolnił moc Cząstki Boga! Na kanale <#{bot.ids.boss_channel}> właśnie "
                               f"pojawiło się bóstwo: 🌌 **{KRONIKARZ}**. Zmierzyć się z nim może tylko ten, kto je "
                               "przywołał - a bóstwo nie będzie czekać wiecznie!")
     assert boss_cycle.is_spawn_notice(notice.content, bot.ids.boss_channel)
@@ -716,7 +716,7 @@ async def test_a_deity_comes_back_as_itself_after_a_restart(game_db, cycle, stub
     await _eventually(lambda: stub.calls.count(("deity", "kronikarz", ala.id)) == 2)
     assert bot.state.boss.deity == "kronikarz" and bot.state.boss.origin == "deity"
     assert note(bot)["deity"] == "kronikarz" and note(bot)["by"] == ala.id
-    assert game_db.announce_channel.messages[-1].content.startswith("✴️ **Ala** uwolnił moc Cząstki Boga!")
+    assert game_db.announce_channel.messages[-1].content.startswith("🌟 **Ala** uwolnił moc Cząstki Boga!")
     assert await particles_of(game_db, ala) == 0
     await bot.boss_cycle.disable()
 
@@ -800,7 +800,7 @@ async def test_the_deity_is_shown_with_its_own_embed(game_db, monkeypatch, tmp_p
     [message] = game_db.channel.messages[-1:]
     embed = message.embeds[0]
     assert embed.title == f"🌌 {KRONIKARZ} 🌌" and embed.colour.value == deity.COLOUR
-    assert embed.description.startswith(f"✴️ <@{ala.id}> uwolnił moc Cząstki Boga - i coś po drugiej stronie "
+    assert embed.description.startswith(f"🌟 <@{ala.id}> uwolnił moc Cząstki Boga - i coś po drugiej stronie "
                                         "odpowiedziało.\n\nIstota starsza niż gwiazdy")
     assert "Kliknij **Zaatakuj** albo wpisz **!zaatakuj**" in embed.description
     assert message.button(boss_cycle.ATTACK_BUTTON_ID) is not None and message in bot.boss_cycle._attack_buttons
@@ -808,7 +808,7 @@ async def test_the_deity_is_shown_with_its_own_embed(game_db, monkeypatch, tmp_p
     (tmp_path / "kronikarz.png").write_bytes(b"\x89PNG")
     await boss.post_deity(game_db.scene(), "kronikarz")
     assert game_db.channel.messages[-2].files == ["kronikarz.png"]
-    assert game_db.channel.messages[-1].embeds[0].description.startswith("✴️ Ktoś uwolnił moc Cząstki Boga")
+    assert game_db.channel.messages[-1].embeds[0].description.startswith("🌟 Ktoś uwolnił moc Cząstki Boga")
 
 
 # -- !TestBoga --------------------------------------------------------------------------------------

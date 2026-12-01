@@ -225,7 +225,7 @@ ITEMS: tuple[Item, ...] = (
     Item(GOD_DEATH, 34, "Fragment Boga: Śmierć", "Fragmenty Boga: Śmierć", "🕯️",
          "zbierz wszystkie trzy i złącz je: **!zloz**",
          "Płonie bladym płomieniem, który nie daje ciepła - jak świeca przy ostatnim posłaniu."),
-    Item(GOD_PARTICLE, 35, "Cząstka Boga", "Cząstki Boga", "✴️",
+    Item(GOD_PARTICLE, 35, "Cząstka Boga", "Cząstki Boga", "🌟",
          "**!czastka** - przywołuje jedno z bóstw",
          "Trzy fragmenty, jedno serce. Bije powoli, jakby na coś czekało."),
 )

@@ -1268,8 +1268,8 @@ async def post_boss(scene: "Scene", rarity: int, *, player_boss: Any = None, pic
 
 #: A deity's embed (``features/deity.py``, owner 2026-12-01): who called it, the deity's own words, the
 #: "Zaatakuj" hint and that it does not wait for ever.
-DEITY_CALLED = "✴️ <@{player_id}> uwolnił moc Cząstki Boga - i coś po drugiej stronie odpowiedziało."
-DEITY_CALLED_SOMEBODY = "✴️ Ktoś uwolnił moc Cząstki Boga - i coś po drugiej stronie odpowiedziało."
+DEITY_CALLED = "🌟 <@{player_id}> uwolnił moc Cząstki Boga - i coś po drugiej stronie odpowiedziało."
+DEITY_CALLED_SOMEBODY = "🌟 Ktoś uwolnił moc Cząstki Boga - i coś po drugiej stronie odpowiedziało."
 #: Only the one who called the deity may face it (owner, 2026-12-01: "zaatakować może tylko ten, co przywołał
 #: Kronikarza").
 DEITY_WAITS = "*Zmierzyć się z nim może tylko <@{player_id}>, a bóstwo nie będzie czekać wiecznie.*"

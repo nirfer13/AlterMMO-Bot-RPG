@@ -65,7 +65,7 @@ def test_the_registry_holds_the_owners_ids_and_names():
         (29, "dead_branch", "Martwa Gałązka", "🪵"), (30, "old_wine", "100-letnie wino", "🍷"),
         (31, "sacrifice_ash", "Proch poświęcenia", "⚱️"), (32, "god_fragment_wrath", "Fragment Boga: Gniew", "🔥"),
         (33, "god_fragment_eternity", "Fragment Boga: Wieczność", "🌌"),
-        (34, "god_fragment_death", "Fragment Boga: Śmierć", "🕯️"), (35, "god_particle", "Cząstka Boga", "✴️")]
+        (34, "god_fragment_death", "Fragment Boga: Śmierć", "🕯️"), (35, "god_particle", "Cząstka Boga", "🌟")]
     assert items.RESERVED_LOOT_IDS == (21, 23, 24) and not set(items.RESERVED_LOOT_IDS) & set(items.BY_LOOT_ID)
     # Only the Zwój przywołania lives in PETOWNER.
     assert [item.key for item in items.ITEMS if item.in_petowner] == ["summon_scroll"]

@@ -97,7 +97,7 @@ MSG_ORDER = ("<@{player_id}>, fragmenty drżą w Twoich dłoniach...\n"
 ORDER_ARROW = " ➜ "
 MSG_SCATTERED = ("Fragmenty rozsypują się w Twoich dłoniach, <@{player_id}>, i wracają do sakwy. Nic nie przepadło "
                  "- spróbuj jeszcze raz (**!zloz**).")
-MSG_JOINED = ("✴️ Fragmenty stapiają się w jedno. <@{player_id}> trzyma w dłoniach **Cząstkę Boga**. Czuć, że coś "
+MSG_JOINED = ("🌟 Fragmenty stapiają się w jedno. <@{player_id}> trzyma w dłoniach **Cząstkę Boga**. Czuć, że coś "
               "po drugiej stronie właśnie otworzyło oczy. Użyj jej: **!czastka**.")
 #: No fragment at all - vague on purpose (the command is not in the help).
 MSG_NONE = "Nie masz czego złożyć, <@{player_id}>."
