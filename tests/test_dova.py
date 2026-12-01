@@ -399,12 +399,15 @@ async def test_a_special_boss_stays_special_in_its_variant(game_db, drawn, monst
     assert bot.state.boss.variant == "" and "Mgła" not in last(game_db).embeds[0].description
 
 
-async def test_the_card_keeps_the_very_same_picture(game_db, monsters, special_bosses):
+async def test_the_card_keeps_the_very_same_picture(game_db, monsters, special_bosses, monkeypatch):
     special_bosses()
     bot = game_db.bot
     ala = game_db.add_member("Ala")
     await give(game_db, ala, "dova_card")
+    # A perk of the boss is drawn: a card that drew only a rest leaves the boss's face alone (by design), so an
+    # unrigged draw (1 in 9: "reset_cd") made this test fail now and then.
     old_picture, old_embed = await on_the_channel(game_db, 2, special=True)
+    rig(monkeypatch, "drop_boost_perc")
     assert await dova.shuffle_card(game_db.scene(ala)) is True
     picture, embed = game_db.channel.messages[-2:]
     assert old_picture.deleted and old_embed.deleted and picture.files == old_picture.files == ["100.gif"]

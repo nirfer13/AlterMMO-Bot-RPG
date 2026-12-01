@@ -387,48 +387,36 @@ def test_the_mine_is_a_random_event_with_the_merchants_weight():
 
 # -- the texts: the table, the warning, Discord's limits ----------------------------------------
 
-def test_the_announcement_is_a_short_introduction_with_the_rule_and_the_warning():
-    """Owner, 2026-11-24: "Skróć opis kopalni ostatniej lampy. Zrób tylko wprowadzenie, takie lorowe, krótkie.
-    Wytłumacz, na czym polega" - no table, no "solo or with a pet", no chance of the treasury."""
+def test_the_announcement_is_only_the_story_introduction():
+    """Owner, 2026-11-24: "Skróć opis kopalni ostatniej lampy. Zrób tylko wprowadzenie, takie lorowe, krótkie"
+    - and 2026-12-01: "Przy kopalni usuń tekst. Wejście jest tylko jedno ... Tak samo informację, że kopalnia
+    zamyka się i kto do tej chwili nie zabierze łupu też usuń. Został właściwie tylko wstęp fabularny": no rule,
+    no closing time, no table.  The closing rule is on every page of the expedition (below)."""
     config = dungeon.load_config()
-    embed = dungeon.announcement_embed(config, latest=dungeon.LATEST.format(when="<t:1:R>"), picture_name="00.jpg")
+    embed = dungeon.announcement_embed(config, picture_name="00.jpg")
     text = embed.description
     assert embed.title == dungeon.TITLE and embed.image.url == "attachment://00.jpg"
-    # (Owner, the evening of 2026-12-01: "uprość opis" - only who goes down and what the closing takes, as
-    # "- " bullets with the whole rule bold and no emoji in front.)
-    assert text.split("\n\n") == [
-        dungeon.INTRO,
-        dungeon.MSG_ONE_ENTRANCE + "\n" + dungeon.WARNING.format(latest=dungeon.LATEST.format(when="<t:1:R>"))]
-    assert text.split("\n\n")[1].splitlines() == [
-        "- **Wejście jest tylko jedno - schodzi ten, kto pierwszy kliknie „Wejdź do kopalni”**",
-        "- **Kopalnia zamyka się, gdy nadejdzie następne wydarzenie albo boss - najpóźniej <t:1:R>**",
-        "- **Kto do tej chwili nie zabierze łupu, traci wszystko z tej wyprawy**"]
-    for explained in ("komora po komorze", "szans", "cenniejszy", "pustymi rękami", "Wracam z łupem"):
-        assert explained not in text, explained                                # (the pages show it)
+    assert text == dungeon.INTRO
     assert text.startswith("Od trzydziestu lat nad szybem wisiała zgaszona lampa.")       # the package, verbatim
-    assert LOST_ALL in text and "następne wydarzenie albo boss - najpóźniej <t:1:R>" in text
+    assert not hasattr(dungeon, "MSG_ONE_ENTRANCE")
+    for gone in ("Wejście", "pierwszy kliknie", "zamyka się", "najpóźniej", LOST_ALL, "- **",
+                 "komora po komorze", "szans", "cenniejszy", "pustymi rękami", "Wracam z łupem"):
+        assert gone not in text, gone
     for chamber in config.chambers:                                            # nothing of the table
         assert chamber.name not in text and chamber.loot not in text
     for gone in ("solo", "z petem", "%", "1,5", "skarbca ·", "Jawne nagrody", "tyle czasu, ile potrzebujesz",
                  "najwyżej jedno", "standardow", "Każdy gracz", "lobby"):
         assert gone not in text, gone
     assert len(text) < 1000 and len(embed) <= 6000                             # short
-    # Without a known closing time only the rule is stated.
-    assert "najpóźniej" not in dungeon.announcement_embed(config).description
-    # Once somebody went down the post names him; after the closing it says so.
+    # Once somebody went down the post names him under the introduction; after the closing it says so.
     taken = dungeon.announcement_embed(config, went_down="<@5>").description
-    assert taken.endswith(dungeon.MSG_WENT_DOWN.format(mention="<@5>")) and dungeon.MSG_ONE_ENTRANCE not in taken
-    assert LOST_ALL in taken                                                   # (the warning stays)
-    over = dungeon.announcement_embed(config, went_down="<@5>", closed=True,
-                                      latest=dungeon.LATEST.format(when="<t:1:R>")).description
-    assert over.endswith(dungeon.MSG_HAD_GONE_DOWN.format(mention="<@5>") + "\n" + dungeon.MSG_ANNOUNCE_CLOSED)
-    # A closed mine warns of nothing any more: no rule in the present tense, no moment that has passed.
-    assert "najpóźniej" not in over and LOST_ALL not in over and "schodzi <@5>" not in over
+    assert taken.split("\n\n") == [dungeon.INTRO, dungeon.MSG_WENT_DOWN.format(mention="<@5>")]
+    over = dungeon.announcement_embed(config, went_down="<@5>", closed=True).description
+    assert over.split("\n\n") == [
+        dungeon.INTRO, dungeon.MSG_HAD_GONE_DOWN.format(mention="<@5>") + "\n" + dungeon.MSG_ANNOUNCE_CLOSED]
     unused = dungeon.announcement_embed(config, closed=True).description
-    assert unused.endswith(dungeon.MSG_ANNOUNCE_CLOSED) and dungeon.MSG_ONE_ENTRANCE not in unused
-    assert LOST_ALL not in unused
-    assert len(dungeon.announcement_embed(config, went_down="<@" + "9" * 20 + ">", closed=True,
-                                          latest=dungeon.LATEST.format(when="<t:1700000000:R>"))) <= 6000
+    assert unused.split("\n\n") == [dungeon.INTRO, dungeon.MSG_ANNOUNCE_CLOSED]
+    assert len(dungeon.announcement_embed(config, went_down="<@" + "9" * 20 + ">", closed=True)) <= 6000
 
 
 def test_a_chamber_tells_only_its_own_loot_and_the_next_chance():
@@ -550,8 +538,8 @@ async def test_the_first_player_who_clicks_goes_down_safely(game_db, luck):
     assert state.event_alive and state.event_type is EventType.DUNGEON and not state.busy
     announcement = mine.announcement
     assert announcement.button_labels == [dungeon.ENTER_LABEL] and announcement.files == ["00.jpg"]
-    assert LOST_ALL in announcement.embeds[0].description and "<@&" not in announcement.text  # nobody is pinged
-    assert dungeon.MSG_ONE_ENTRANCE in announcement.embeds[0].description
+    assert announcement.embeds[0].description == dungeon.INTRO                   # only the story's introduction
+    assert "<@&" not in announcement.text                                       # nobody is pinged
 
     message = await enter(game, mine, ala)
     assert luck.calls == []                                                   # entering never rolls
@@ -568,8 +556,8 @@ async def test_the_first_player_who_clicks_goes_down_safely(game_db, luck):
     assert xp_of(game, ala) == 0 and await pets_count(db) == 0               # nothing is given for entering
     # The entrance is used up like a chest: its button is gone and the post says who went down.
     assert announcement.view is None and announcement.files == ["00.jpg"]      # (she walks alone)
-    assert LOST_ALL in announcement.embeds[0].description                       # the warning stays while it is open
-    assert announcement.embeds[0].description.endswith(dungeon.MSG_WENT_DOWN.format(mention=ala.mention))
+    assert announcement.embeds[0].description == (dungeon.INTRO + "\n\n"           # (the rules are on her page)
+                                                  + dungeon.MSG_WENT_DOWN.format(mention=ala.mention))
     assert dungeon.is_open(game.bot) and state.event_type is EventType.DUNGEON  # the expedition goes on
 
 
@@ -1976,34 +1964,41 @@ async def test_a_state_that_cannot_be_saved_pays_nothing(game_db, luck, monkeypa
 
 # -- the closing time, the pictures, the cog ------------------------------------------------------------------
 
-async def test_the_latest_closing_time_is_shown_once_it_is_known(game_db, luck):
+async def test_the_latest_closing_time_is_shown_on_the_pages_once_it_is_known(game_db, luck):
+    """The pages of the expedition say when the mine closes at the latest.  The announcement is only the story's
+    introduction (owner, 2026-12-01): a closing time that becomes known, changes or passes never edits it."""
     game = game_db
     ala = game.add_member("Ala")
     mine = await open_mine(game)
-    assert "najpóźniej" not in mine.announcement.embeds[0].description           # only the rule
+    edits = len(mine.announcement.edits)
     when = datetime.now(timezone.utc) + timedelta(minutes=40)
     await dungeon.closing_time(game.bot, when)
     stamp = f"najpóźniej <t:{math.ceil(when.timestamp())}:R>"
-    assert stamp in mine.announcement.embeds[0].description
+    assert mine.closes_at == when and stamp in mine.latest()
+    assert len(mine.announcement.edits) == edits and mine.announcement.embeds[0].description == dungeon.INTRO
     message = await enter(game, mine, ala)
-    assert stamp in message.embeds[0].description and stamp in mine.announcement.embeds[0].description
+    assert stamp in message.embeds[0].description and LOST_ALL in message.embeds[0].description
+    assert "najpóźniej" not in mine.announcement.embeds[0].description
+    edits = len(mine.announcement.edits)                                         # (the entrance: who went down)
     await game.click(message, ala, "deeper")
     assert stamp in message.embeds[0].description
     await game.click(message, ala, "stable")
     assert stamp in message.embeds[0].description
-    # A moment that has passed is never shown: not on the pages, and the watch takes it off the announcement.
+    # A moment that has passed is never shown on the pages.
     mine.closes_at = datetime.now(timezone.utc) - timedelta(seconds=1)
-    assert mine.latest() == "" and stamp in mine.announcement.embeds[0].description
+    assert mine.latest() == ""
     await dungeon.tick(game.bot)
-    assert "najpóźniej" not in mine.announcement.embeds[0].description and LOST_ALL in mine.announcement.embeds[0].description
     await game.click(message, ala, "stable")
     assert "najpóźniej" not in message.embeds[0].description and LOST_ALL in message.embeds[0].description
     # A moment that changes is shown anew; one that is no longer known leaves the rule alone.
     later = datetime.now(timezone.utc) + timedelta(minutes=50)
     await dungeon.closing_time(game.bot, later)
-    assert f"najpóźniej <t:{math.ceil(later.timestamp())}:R>" in mine.announcement.embeds[0].description
+    await game.click(message, ala, "stable")
+    assert f"najpóźniej <t:{math.ceil(later.timestamp())}:R>" in message.embeds[0].description
     await dungeon.closing_time(game.bot, None)
-    assert "najpóźniej" not in mine.announcement.embeds[0].description
+    await game.click(message, ala, "stable")
+    assert "najpóźniej" not in message.embeds[0].description and LOST_ALL in message.embeds[0].description
+    assert len(mine.announcement.edits) == edits                                 # none of it touched the announcement
     # Once the mine is closed no page counts down to a closing that has already happened.
     mine.closes_at = later
     assert mine.latest() != ""
@@ -2031,10 +2026,11 @@ async def test_the_event_loop_tells_the_mine_its_next_slot(game_db, no_tournamen
     assert cog.closing_slot() is None                                            # the loop is not sleeping
     assert await cog.run_one_event(forced=EventType.DUNGEON) is EventType.DUNGEON
     mine = dungeon.current(game.bot)
-    assert mine.closes_at is None and "najpóźniej" not in mine.announcement.embeds[0].description
+    assert mine.closes_at is None and mine.latest() == ""
     cog.next_event_at = datetime.now(timezone.utc) + timedelta(minutes=35)       # the loop drew its next gap
     await cog.tell_closing_time()
-    assert mine.closes_at == cog.next_event_at and "najpóźniej <t:" in mine.announcement.embeds[0].description
+    assert mine.closes_at == cog.next_event_at and "najpóźniej <t:" in mine.latest()
+    assert mine.announcement.embeds[0].description == dungeon.INTRO              # (the pages show it)
     # A mine called by hand while the loop sleeps knows it from the start.
     assert await cog.run_one_event(forced=EventType.DUNGEON) is EventType.DUNGEON
     again = dungeon.current(game.bot)
@@ -2061,7 +2057,7 @@ async def test_the_closing_time_is_the_soonest_closing_that_is_no_secret(game_db
     assert await cog.run_one_event(forced=EventType.DUNGEON) is EventType.DUNGEON
     mine = dungeon.current(bot)
     stamp = f"najpóźniej <t:{math.ceil(quiet.timestamp())}:R>"
-    assert mine.closes_at == quiet and stamp in mine.announcement.embeds[0].description
+    assert mine.closes_at == quiet and stamp in mine.latest()
     # It is known without the event loop too (the loop is running an event: no slot).
     cog.next_event_at = None
     assert cog.closing_slot() == quiet
@@ -2109,26 +2105,31 @@ async def test_stop_spawn_boss_tells_the_open_mine_its_new_latest_closing(game_d
     ala = game.add_member("Ala")
     message = await enter(game, mine, ala)
     before = f"najpóźniej <t:{math.ceil(quiet.timestamp())}:R>"
-    assert mine.closes_at == quiet and before in mine.announcement.embeds[0].description
+    assert mine.closes_at == quiet and before in message.embeds[0].description
     await cycle.disable()                                                          # the owner: !stopSpawnBoss
     after = f"najpóźniej <t:{math.ceil(slot.timestamp())}:R>"
     assert dungeon.is_open(bot, mine) and mine.closes_at == slot
-    assert after in mine.announcement.embeds[0].description and before not in mine.announcement.embeds[0].description
+    assert after in mine.latest() and before not in mine.latest()
     await game.click(message, ala, "stable")
-    assert after in message.embeds[0].description
+    assert after in message.embeds[0].description and before not in message.embeds[0].description
     # A moment changed behind the mine's back is put right by the watch's next look ...
     cycle.quiet_until = quiet
     await state.set_boss_phase(BossPhase.SCHEDULED)
     await dungeon.tick(bot)
-    assert mine.closes_at == quiet and before in mine.announcement.embeds[0].description
+    assert mine.closes_at == quiet and before in mine.latest()
     cycle.quiet_until = None
     await dungeon.tick(bot)
-    assert mine.closes_at == slot and after in mine.announcement.embeds[0].description
+    assert mine.closes_at == slot and after in mine.latest()
+    await game.click(message, ala, "stable")
+    assert after in message.embeds[0].description
     # ... and when nothing is known any more (the event loop is not sleeping) only the rule is left.
     cog.next_event_at = None
     await dungeon.tick(bot)
-    assert mine.closes_at is None and "najpóźniej" not in mine.announcement.embeds[0].description
-    assert dungeon.is_open(bot, mine) and LOST_ALL in mine.announcement.embeds[0].description
+    assert mine.closes_at is None and mine.latest() == ""
+    await game.click(message, ala, "stable")
+    assert "najpóźniej" not in message.embeds[0].description
+    assert dungeon.is_open(bot, mine) and LOST_ALL in message.embeds[0].description
+    assert "najpóźniej" not in mine.announcement.embeds[0].description           # (it never named a moment)
 
 
 async def test_the_shown_latest_closing_is_rounded_up_to_the_second(game_db, luck):
@@ -2137,7 +2138,9 @@ async def test_the_shown_latest_closing_is_rounded_up_to_the_second(game_db, luc
     when = datetime.now(timezone.utc).replace(microsecond=0) + timedelta(minutes=40, microseconds=1)
     await dungeon.closing_time(game.bot, when)
     shown = int(when.timestamp()) + 1                                              # never a moment before it
-    assert f"najpóźniej <t:{shown}:R>" in mine.announcement.embeds[0].description
+    assert mine.latest() == f" - najpóźniej <t:{shown}:R>"
+    page = await enter(game, mine, game.add_member("Ala"))
+    assert f"najpóźniej <t:{shown}:R>" in page.embeds[0].description
 
 
 async def test_a_stopped_event_loop_promises_no_slot(game_db, no_tournament):
@@ -2272,8 +2275,9 @@ async def test_the_boss_closes_the_mine_the_moment_its_quiet_hour_ends(game_db, 
     assert await cog.run_one_event(forced=EventType.DUNGEON) is EventType.DUNGEON
     mine = dungeon.current(bot)
     stamp = f"najpóźniej <t:{math.ceil(quiet.timestamp())}:R>"
-    assert mine.closes_at == quiet and stamp in mine.announcement.embeds[0].description
+    assert mine.closes_at == quiet and stamp in mine.latest()
     message = await enter(game, mine, ala)
+    assert stamp in message.embeds[0].description
     await descend(game, message, ala, 3)
     with state.hold_busy("hunt"):                                                # a hunt is on, and stays on
         started = datetime.now(timezone.utc)

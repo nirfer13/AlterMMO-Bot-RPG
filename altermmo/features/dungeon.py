@@ -42,9 +42,10 @@ Discord.txt`` and the pictures) and his messages of the same day:
   closing an expedition still in a chamber (the unclaimed treasury too) gets NOTHING;
   eggs a player took out but did not decide about go where there is room
   without a sacrifice (his side, the pouch, a free stable place) or are lost;
-  one summary message says who and what.  The announcement and every panel say
+  one summary message says who and what.  Every page of the expedition says
   so beforehand, with the latest moment of the closing when the events cog
-  knows it (:func:`closing_time`).
+  knows it (:func:`closing_time`); the announcement is only the story's
+  introduction.
 
 Paid exactly once
 -----------------
@@ -173,17 +174,16 @@ TITLE = "⛏️ Kopalnia Ostatniej Lampy"
 INTRO = ("Od trzydziestu lat nad szybem wisiała zgaszona lampa. Dziś znów płonie. Po trzecim uderzeniu kilofa "
          "płomień kurczy się do błękitnej kropki. Nikt nie wie, czy wytrzyma do czwartego. Wracasz z łupem czy "
          "schodzisz, póki widać tory?")
-#: The announcement explains nothing the pages show anyway (owner, the evening of 2026-12-01: "uprość opis
-#: kopalni ostatniej lampy ... nie musisz tłumaczyć ... im głębiej, tym cenniejszy łup i tak dalej. Ludzie to
-#: widzą"): only who may go down and what is lost at the closing.  Rules as "- " bullets, the whole rule
-#: bold, no emoji in front (the owner's evening corrections).
-#: On the announcement and on every page of a running expedition.
+#: The announcement is only the story's introduction (owner, 2026-12-01: "przy kopalni usuń tekst. Wejście jest
+#: tylko jedno ... Tak samo informację, że kopalnia zamyka się i kto do tej chwili nie zabierze łupu też usuń.
+#: Został właściwie tylko wstęp fabularny"): no rule, no closing time - the button says who goes down, the
+#: pages of the expedition say when the mine closes.
+#: On every page of a running expedition (rules as "- " bullets, the whole rule bold, no emoji in front).
 WARNING = ("- **Kopalnia zamyka się, gdy nadejdzie następne wydarzenie albo boss{latest}**\n"
            "- **Kto do tej chwili nie zabierze łupu, traci wszystko z tej wyprawy**")
 LATEST = " - najpóźniej {when}"
-#: The announcement's first rule, before anybody went down; once somebody did, its last line names him; after
-#: the closing it says so.
-MSG_ONE_ENTRANCE = "- **Wejście jest tylko jedno - schodzi ten, kto pierwszy kliknie „Wejdź do kopalni”**"
+#: Under the introduction: once somebody went down, the announcement's last line names him; after the
+#: closing it says so.
 MSG_WENT_DOWN = "⛏️ Do kopalni schodzi {mention}!"
 MSG_HAD_GONE_DOWN = "⛏️ Do kopalni zszedł {mention}."
 MSG_ANNOUNCE_CLOSED = "⌛ Kopalnia została zamknięta."
@@ -491,7 +491,7 @@ def page_too_long(config: Config) -> str:
     roomy = pets.EggPlaces(True, True, 99, tuple(range(1, 100)), ())
     notices = (MSG_STABLED.format(name=_pet_name(pet)), MSG_STABLE_NOBODY, MSG_STABLE_FULL, MSG_STABLE_AWAY,
                MSG_PLACES_UNKNOWN, ui.MSG_FAILED, MSG_NO_ROPE)
-    pages = [("the announcement", announcement_embed(config, went_down=f"<@{player_id}>", latest=latest))]
+    pages = [("the announcement", announcement_embed(config, went_down=f"<@{player_id}>"))]
     for chamber in config.chambers:
         number = chamber.number
         if len(chamber_buttons(config, number, rope=True)) > ROW_BUTTONS:
@@ -624,8 +624,6 @@ class Mine:
         self.announcement: Any = None
         self.view: "EntranceView | None" = None
         self.picture: Path | None = None
-        #: What the announcement says about the latest closing right now ('' = only the rule).
-        self.shown_latest = ""
         #: The closing summary that is not posted yet ('' = none / posted).
         self.summary = ""
         #: The file is behind the memory (the last save failed): :func:`tick` writes it again,
@@ -724,21 +722,19 @@ def _mention_only(member: Any) -> discord.AllowedMentions:
 
 # -- what the pages say ----------------------------------------------------------------------
 
-def announcement_embed(config: Config, *, went_down: str = "", latest: str = "", closed: bool = False,
+def announcement_embed(config: Config, *, went_down: str = "", closed: bool = False,
                        picture_name: str | None = None) -> discord.Embed:
-    """The announcement: a short introduction, who may go down and the closing rule (no table).
+    """The announcement: the story's introduction only (no rule, no closing time, no table).
 
-    ``went_down``: the mention of the player who took the one entrance ('' = it is still free).
-    ``closed``: the mine is closed - the post then warns of nothing any more (no closing rule
-    in the present tense, no moment that has passed) and says who had gone down.
+    ``went_down``: the mention of the player who took the one entrance ('' = it is still free) -
+    a status line under the introduction.  ``closed``: the mine is closed - the status says who
+    had gone down and that the mine is closed.
     """
     if closed:
-        rules = []
         status = [*([MSG_HAD_GONE_DOWN.format(mention=went_down)] if went_down else []), MSG_ANNOUNCE_CLOSED]
     else:
-        rules = [*([] if went_down else [MSG_ONE_ENTRANCE]), WARNING.format(latest=latest)]
         status = [MSG_WENT_DOWN.format(mention=went_down)] if went_down else []
-    parts = [INTRO, *(["\n".join(rules)] if rules else []), *(["\n".join(status)] if status else [])]
+    parts = [INTRO, *(["\n".join(status)] if status else [])]
     embed = discord.Embed(title=TITLE, description="\n\n".join(parts), color=COLOUR)
     if picture_name is not None:
         embed.set_image(url=f"attachment://{picture_name}")
@@ -1269,9 +1265,7 @@ async def enter(mine: Mine, interaction: Any) -> None:
         if entrance is not None and entrance != mine.picture:
             mine.picture = entrance
             extra["attachments"] = [discord.File(str(entrance))]
-        latest = mine.latest()
-        if await ui.retire(mine.announcement, embed=_announcement(mine), **extra):
-            mine.shown_latest = latest
+        await ui.retire(mine.announcement, embed=_announcement(mine), **extra)
 
 
 # -- the clicks of an expedition -----------------------------------------------------------------
@@ -1875,7 +1869,7 @@ class NotSettled(RuntimeError):
 
 
 async def spawn_dungeon(scene: Scene, *, closes_at: datetime | None = None) -> Mine:
-    """The mine appears: the announcement with the open table and the "Wejdź do kopalni" button.
+    """The mine appears: the announcement (the story's introduction) and the "Wejdź do kopalni" button.
 
     Passive like the merchant: the channel is held only while the announcement
     is posted, then the event stays open and this function returns - the
@@ -1905,7 +1899,6 @@ async def spawn_dungeon(scene: Scene, *, closes_at: datetime | None = None) -> M
             await io.clear_channel(scene.channel)
             mine.picture = picture(0)
             extra = {} if mine.picture is None else {"file_path": mine.picture}
-            mine.shown_latest = mine.latest()
             mine.announcement = await view.send(scene.channel, embed=_announcement(mine), **extra)
     except BaseException:
         view.stop()
@@ -1921,39 +1914,19 @@ async def spawn_dungeon(scene: Scene, *, closes_at: datetime | None = None) -> M
 def _announcement(mine: Mine) -> discord.Embed:
     expedition = mine.expedition
     went_down = f"<@{expedition.player_id}>" if expedition is not None and expedition.message is not None else ""
-    return announcement_embed(mine.config, went_down=went_down, latest=mine.latest(), closed=mine.closed,
+    return announcement_embed(mine.config, went_down=went_down, closed=mine.closed,
                               picture_name=None if mine.picture is None else mine.picture.name)
-
-
-async def _refresh_announcement(mine: Mine) -> None:
-    """Edit the announcement when what it says about the latest closing is no longer true.  Never raises.
-
-    The moment became known, changed - or has passed with the mine still
-    open (a moment in the past is never shown).  Not while something plays on
-    the channel: :func:`tick` comes back to it.
-    """
-    latest = mine.latest()
-    if latest == mine.shown_latest or mine.announcement is None or _busy(mine.bot, mine.channel):
-        return
-    mine.shown_latest = latest  # (also when the edit fails: it is cosmetic, the pages say it anyway)
-    try:
-        await mine.announcement.edit(embed=_announcement(mine))
-    except asyncio.CancelledError:
-        raise
-    except Exception as exc:  # noqa: BLE001
-        log.info("Mine: the announcement could not be updated (%s: %s).", type(exc).__name__, exc)
 
 
 async def closing_time(bot: "AlterBot", when: datetime | None) -> None:
     """The events cog knows the latest moment the open mine can still be open (None: it does not).  Never raises.
 
-    Shown from now on by the announcement (edited when it changes) and by every page.
+    Shown from now on by every page of the expedition (the announcement names no closing time).
     """
     mine = current(bot)
     if mine is None or not is_open(bot, mine):
         return
     mine.closes_at = when
-    await _refresh_announcement(mine)
 
 
 def _events_cog(bot: "AlterBot") -> Any:
@@ -2351,8 +2324,8 @@ async def tick(bot: "AlterBot") -> None:
       an expedition was busy, the file could not be written - goes on, here
       and for a mine the previous run left behind;
     * a file that is behind the memory is written again; the latest closing
-      is asked for again (:func:`recheck_closing_time`) and the announcement
-      no longer shows a closing time that has changed or passed;
+      is asked for again (:func:`recheck_closing_time`), so the pages never
+      show a closing time that has changed;
     * what waits for a quiet channel is shown (:func:`_run_jobs`).
     """
     try:
@@ -2368,7 +2341,6 @@ async def tick(bot: "AlterBot") -> None:
                 await close(bot, at_once=True)
             else:
                 await recheck_closing_time(bot)  # (the moment may have changed: !stopSpawnBoss ...)
-                await _refresh_announcement(mine)
         if (mine is not None and mine.unsaved and not mine.settling.locked()
                 and time.monotonic() >= mine.save_retry_at):
             _save(mine)

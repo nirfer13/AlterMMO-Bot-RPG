@@ -303,14 +303,15 @@ def describe_modifiers(modifiers: dict[str, int]) -> list[str]:
         elif key == COMMANDS_CHANGED:
             lines.append("\n🔀 Komendy w walce są zmienione (nie dotyczy mitycznego bossa)")
         elif key == GUARANTEED_PET_REWARD:
-            lines.append("\n🥚 Zwycięzca na pewno dostanie jajko albo awans towarzysza (nie dotyczy potworów)")
+            lines.append("\n🔺 Zwycięzca na pewno dostanie jajko albo awans towarzysza (nie dotyczy potworów)")
         elif key == LOSS_COSTS_SCROLLS:
             # (No number - owner, the evening of 2026-12-01: "napisz, że ... straci część zwojów odrodzenia, bez
             # konkretnej liczby"; the loss's own message names what was taken: shrineperks.)
-            lines.append("\n📜 Przegrany straci część zwojów odrodzenia (nie dotyczy potworów)")
+            lines.append("\n🔻 Przegrany straci część zwojów odrodzenia (nie dotyczy potworów)")
         elif key == LOSS_INJURES_PET:
-            lines.append("\n🤕 Przegrany straci towarzysza na jeden dzień - towarzysz będzie ranny "
-                         "(nie dotyczy potworów)")
+            # (The shrine's marks: 🔺 a blessing, 🔻 a curse - owner, 2026-12-01: "wszystkie negatywne powinny
+            # mieć po prostu strzałkę w dół, jak na przykład zredukowany czas reakcji".)
+            lines.append("\n🔻 Po przegranej towarzysz zostanie ranny na jeden dzień (nie dotyczy potworów)")
     return lines
 
 

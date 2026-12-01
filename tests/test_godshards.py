@@ -255,9 +255,10 @@ async def test_the_right_order_joins_the_fragments_once(game_db, monkeypatch):
     assert await godshards.combine(game_db.scene(ala)) is True
     assert await counts(game_db, ala) == {WRATH: 1, ETERNITY: 1, DEATH: 1, PARTICLE: 1}
     asked = next(message for message in game_db.channel.sent if ORDER_FRAGMENT in message.content)
-    assert asked.content == (f"<@{ala.id}>, fragmenty drżą w Twoich dłoniach...\n"   # (one rule a line, 2026-12-01)
-                             "- **Kliknij je w tej kolejności: 🦶 ➜ ✋ ➜ 🕯️**\n"
-                             "- **Na każde kliknięcie masz 8 s**")
+    # (One rule; no word of the 8 s per click, which still holds - owner, 2026-12-01: "usuń".)
+    assert asked.content == (f"<@{ala.id}>, fragmenty drżą w Twoich dłoniach...\n"
+                             "- **Kliknij je w tej kolejności: 🦶 ➜ ✋ ➜ 🕯️**")
+    assert godshards.STEP_TIMEOUT == 8 and " s**" not in asked.content
     assert "Pomyłka" not in asked.content and "ponownie" not in asked.content   # (owner: no such hint)
     buttons = asked.view.children
     assert [button.custom_id for button in buttons] == [ui.FLOW_PREFIX + key for key in shown]

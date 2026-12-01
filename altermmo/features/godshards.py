@@ -93,8 +93,7 @@ LOG_DROP_NO_STORE = ("Fragment Boga: gracz <@{player_id}> wylosował **{name}**,
 #: 2026-12-01: "usuń te emotikony").  Nothing says that a mistake takes nothing (owner: "nie dawaj
 #: informacji, [że] pomyłka niczego nie zabiera") - here nor in :data:`MSG_SCATTERED`.
 MSG_ORDER = ("<@{player_id}>, fragmenty drżą w Twoich dłoniach...\n"
-             "- **Kliknij je w tej kolejności: {order}**\n"
-             "- **Na każde kliknięcie masz {seconds} s**")
+             "- **Kliknij je w tej kolejności: {order}**")  # (no seconds - owner, 2026-12-01: "na każde kliknięcie masz 8 s ... usuń")
 ORDER_ARROW = " ➜ "
 MSG_SCATTERED = "Fragmenty rozsypują się w Twoich dłoniach, <@{player_id}>, i wracają do sakwy."
 MSG_JOINED = ("🌟 Fragmenty stapiają się w jedno. <@{player_id}> trzyma w dłoniach **Cząstkę Boga**. Czuć, że coś "

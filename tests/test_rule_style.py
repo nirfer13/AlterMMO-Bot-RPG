@@ -27,8 +27,10 @@ RULE_TEXTS = {
     "reaper": reaper.MSG_CHALLENGE,
     "party": events.MSG_PARTY_START,
     "zloz": godshards.MSG_ORDER.format(player_id=1, order="✋ ➜ 🦶 ➜ 🕯️", seconds="8"),
-    "mine": dungeon.MSG_ONE_ENTRANCE + "\n" + dungeon.WARNING.format(latest=dungeon.LATEST.format(when="<t:1:R>")),
+    "mine page": dungeon.WARNING.format(latest=dungeon.LATEST.format(when="<t:1:R>")),
 }
+#: The lists of a single rule (owner, 2026-12-01: !zloz no longer says "Na każde kliknięcie masz 8 s").
+SINGLE_RULE = {"zloz"}
 BULLET = re.compile(r"^- \*\*(?:(?!\*\*).)+\*\*$")
 
 
@@ -43,7 +45,7 @@ def test_every_rule_is_a_bullet_with_the_whole_rule_bold_and_no_emoji(name):
     text = RULE_TEXTS[name]
     lines = text.split("\n")
     bullets = [line for line in lines if line.startswith("- ")]
-    assert len(bullets) >= 2, text
+    assert len(bullets) >= (1 if name in SINGLE_RULE else 2), text
     for line in bullets:
         assert BULLET.match(line), line                                  # the whole phrase bold, once
         assert not line.endswith(".**"), line                            # (no full stop inside the bold)

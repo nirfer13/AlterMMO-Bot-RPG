@@ -191,9 +191,14 @@ async def test_the_texts_of_the_new_perks(game):
         await modifiers.modify_modifiers(game.bot, name, 1)
     assert await modifiers.load_desc_modifiers(game.bot) == (
         "\n\nDodatkowe statystyki:"
-        "\n🥚 Zwycięzca na pewno dostanie jajko albo awans towarzysza (nie dotyczy potworów)"
-        "\n📜 Przegrany straci część zwojów odrodzenia (nie dotyczy potworów)"
-        "\n🤕 Przegrany straci towarzysza na jeden dzień - towarzysz będzie ranny (nie dotyczy potworów)")
+        "\n🔺 Zwycięzca na pewno dostanie jajko albo awans towarzysza (nie dotyczy potworów)"
+        "\n🔻 Przegrany straci część zwojów odrodzenia (nie dotyczy potworów)"
+        "\n🔻 Po przegranej towarzysz zostanie ranny na jeden dzień (nie dotyczy potworów)")
+    # (The shrine's marks: 🔺 a blessing, 🔻 a curse - owner, 2026-12-01: "wszystkie negatywne powinny mieć po
+    # prostu strzałkę w dół".)
+    lines = modifiers.describe_modifiers({GUARANTEE: 1, SCROLLS: 1, INJURY: 1, "ban_loser": 1,
+                                          "time_reduced_perc": 10, "hp_boost_perc": 10})
+    assert [line[1] for line in lines] == ["🔺", "🔻", "🔻", "🔻", "🔻", "🔻"]
     assert dova.modifiers_on(modifiers.current_modifiers(game.bot)) == 3     # (the Karta Dovy redraws them too)
 
 
@@ -262,7 +267,7 @@ async def test_three_perks_at_once_with_a_rare_one_and_a_rest(game, monkeypatch,
         "✨ **Kapliczka jest dziś hojna - aż 3 perki!**",
         "*Poświęcenie odmieniło następnego bossa:*",
         "✅ Wszyscy bohaterowie są wypoczęci i mogą wyruszyć na polowanie!",          # (a good one: not red)
-        "🤕 Przegrany straci towarzysza na jeden dzień - towarzysz będzie ranny (nie dotyczy potworów)",
+        "🔻 Po przegranej towarzysz zostanie ranny na jeden dzień (nie dotyczy potworów)",
         "🔻 Przegrany zostanie zbanowany"]
 
 
