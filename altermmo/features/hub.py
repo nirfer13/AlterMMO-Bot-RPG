@@ -40,7 +40,7 @@ Two kinds of buttons:
   (2026-11-26, features/items.py: also for a player without a pet),
   the ranking commands (the fourth, ``!rankingalbumow``, only for a supporter - a member
   who does not support gets the three open ones), ``!osiagniecia``, ``!album`` and ``!pomoc`` show
-  - and "Najrzadszy towarzysz" (2026-12-01, features/rarest.py) what ``!najrzadszy`` shows
+  (and "Najrzadszy towarzysz", 2026-12-01, features/rarest.py, shows what ``!najrzadszy`` shows)
   (:func:`display_gate` is also the gate of the album's own buttons): on the
   channel, for everybody, with the same buttons and menus under them (owner's
   decision of 2026-11-20: nothing is visible "only to you").  They follow the busy policy of the display commands
