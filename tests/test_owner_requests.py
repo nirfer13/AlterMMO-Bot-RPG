@@ -590,8 +590,11 @@ async def test_new_table_is_created_at_start_up_and_then_verified(db):
     # the gem pouch; the pet album (2026-11-21); the companion missions (2026-11-25); the player items (2026-11-26)
     # ... and the bond of a player with his pet (2026-11-29); the players' activity of the event pace (2026-12-01)
     # ... and the companions injured by the shrine's perk (2026-12-01)
+    from altermmo.features import veterans
+
     new_tables = (1 + len(album.NEW_TABLES) + len(missions.NEW_TABLES) + len(items.NEW_TABLES)
-                  + len(bond.NEW_TABLES) + len(pace.NEW_TABLES) + len(shrineperks.NEW_TABLES))
+                  + len(bond.NEW_TABLES) + len(pace.NEW_TABLES) + len(shrineperks.NEW_TABLES)
+                  + len(veterans.NEW_TABLES))  # (+ the experienced players' fight counter, 2026-12-01)
     assert await schema.create_new_tables(db) == new_tables
     await db.execute("INSERT INTO SKILLPOUCH (PLAYER_ID, SKILL_ID) VALUES (1, 2)")
     assert await schema.create_new_tables(db) == new_tables        # again: nothing breaks, nothing is lost

@@ -41,6 +41,7 @@ SCHEMA_MODULES: tuple[str, ...] = (
     "altermmo.features.items",
     "altermmo.features.bond",
     "altermmo.features.pace",
+    "altermmo.features.veterans",
     "altermmo.features.shrineperks",
 )
 

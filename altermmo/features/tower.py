@@ -43,7 +43,7 @@ from typing import TYPE_CHECKING, Any
 
 import discord
 
-from ..core import challenge, fightlog, guards, io, timing, ui
+from ..core import challenge, fightlog, guards, io, ui
 from ..core.challenge import Outcome
 from ..core.state import BossPhase
 from ..settings import ASSETS_DIR
@@ -280,16 +280,21 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
     if hunter is None:
         raise ValueError("tower_fight needs a player: pass one or use a scene with an author")
 
-    await scene.send(MSG_FIGHT_START.format(user_id=hunter.id))
+    from . import veterans
+
+    # An experienced player skips the rules and their pause, floor by floor (owner, 2026-12-01: veterans.py).
+    skip_rules = await veterans.experienced(bot, [hunter])
+    if not skip_rules:
+        await scene.send(MSG_FIGHT_START.format(user_id=hunter.id))
     pet = await daily.pet_skills(bot, hunter.id)
     from . import wine
 
     pet, drank = wine.pour_one(bot, hunter.id, pet)  # (a 100-letnie wino: this floor - features/wine.py)
-    await wine.say_felt(scene, [hunter], [hunter.id] if drank else [])
+    felt = await wine.say_felt(scene, [hunter], [hunter.id] if drank else [])
     from . import voiddim
 
     powers = await voiddim.prepare(scene, [hunter])  # (the companions' powers, this floor - voiddim.py)
-    await timing.pause(8)
+    await veterans.lead_in(skip_rules, 8, noticed=felt or powers.void)
     await challenge.countdown(channel)
 
     floor_hp = daily.scaled_hp(random_tower_hp(tower_level), -pet["LOWHP_PERC"])

@@ -115,11 +115,14 @@ def pour_one(bot: "AlterBot", player_id: Any, pet: dict[str, Any]) -> tuple[dict
     return next(iter(one.values())), bool(poured)
 
 
-async def say_felt(scene: "Scene", players: Iterable[Any], drinkers: Iterable[int]) -> None:
-    """The line before the countdown that names the drinkers (never what the wine does).  Never raises."""
+async def say_felt(scene: "Scene", players: Iterable[Any], drinkers: Iterable[int]) -> bool:
+    """The line before the countdown that names the drinkers (never what the wine does).  Never raises.
+
+    True when the line was posted (``features/veterans.py`` then keeps a short pause to read it).
+    """
     wanted = set(drinkers)
     if not wanted:
-        return
+        return False
     names = [f"**{discord.utils.escape_markdown(str(getattr(player, 'name', player)))}**" for player in players
              if int(getattr(player, "id", player)) in wanted]
     try:
@@ -129,6 +132,8 @@ async def say_felt(scene: "Scene", players: Iterable[Any], drinkers: Iterable[in
         raise
     except Exception:  # noqa: BLE001 - cosmetic
         log.info("Wine: the line before the fight could not be posted.")
+        return False
+    return True
 
 
 async def drink(scene: "Scene") -> bool:
