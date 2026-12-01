@@ -72,7 +72,7 @@ def rigged(monkeypatch, order=(ETERNITY, WRATH, DEATH), shown=(DEATH, ETERNITY, 
     return order, shown
 
 
-ORDER_FRAGMENT = "Kliknij je **w tej kolejności**"
+ORDER_FRAGMENT = "Kliknij je w tej kolejności"
 
 
 # -- the items ---------------------------------------------------------------------------------------
@@ -81,7 +81,7 @@ def test_the_four_items_and_their_sources():
     assert godshards.FRAGMENT_OF == {"legend": WRATH, "mythic": ETERNITY, "reaper": DEATH}
     assert items.GOD_FRAGMENTS == ALL and items.GOD_PRIZES == (*ALL, PARTICLE)
     assert [(items.BY_KEY[key].loot_id, items.BY_KEY[key].emoji) for key in items.GOD_PRIZES] == [
-        (32, "🔥"), (33, "🌌"), (34, "🕯️"), (35, "🌟")]
+        (32, "✋"), (33, "🦶"), (34, "🕯️"), (35, "🌟")]
     assert godshards.CHANCE == 10 and godshards.STEP_TIMEOUT == 8
 
 
@@ -188,7 +188,7 @@ async def test_the_mythic_boss_drops_the_eternity_after_the_loot(game_db, lucky,
     loot_at = max(index for index, text in enumerate(texts) if "Boss Drop - Ala" in text)
     [drop_at] = [index for index, text in enumerate(texts) if "wśród łupów lśni" in text]
     assert drop_at > loot_at
-    assert any(text.startswith("Ala otrzymał: \n") and text.endswith("👉 🌌 Fragment Boga: Wieczność\n")
+    assert any(text.startswith("Ala otrzymał: \n") and text.endswith("👉 🦶 Fragment Boga: Stopa\n")
                for text in game_db.bot.owner_log)
 
 
@@ -212,7 +212,7 @@ async def test_every_member_of_a_legendary_party_rolls_for_the_wrath(game_db, mo
         won=True)
     assert [await stored(game_db.bot.db, player.id, WRATH) for player in players] == [1, None, 1, None]
     assert game_db.channel.count("wśród łupów lśni") == 2
-    assert any(text.startswith("Ela otrzymał: ") and text.endswith("👉 🔥 Fragment Boga: Gniew\n")
+    assert any(text.startswith("Ela otrzymał: ") and text.endswith("👉 ✋ Fragment Boga: Dłoń o czterech palcach\n")
                for text in game_db.bot.owner_log)
 
 
@@ -256,12 +256,12 @@ async def test_the_right_order_joins_the_fragments_once(game_db, monkeypatch):
     assert await counts(game_db, ala) == {WRATH: 1, ETERNITY: 1, DEATH: 1, PARTICLE: 1}
     asked = next(message for message in game_db.channel.sent if ORDER_FRAGMENT in message.content)
     assert asked.content == (f"<@{ala.id}>, fragmenty drżą w Twoich dłoniach...\n"   # (one rule a line, 2026-12-01)
-                             "🧩 Kliknij je **w tej kolejności**: 🌌 ➜ 🔥 ➜ 🕯️\n"
-                             "⏳ Na każde kliknięcie masz **8 s**.\n"
-                             "🔁 Pomyłka niczego nie zabiera - możesz spróbować **ponownie**.")
+                             "- **Kliknij je w tej kolejności: 🦶 ➜ ✋ ➜ 🕯️**\n"
+                             "- **Na każde kliknięcie masz 8 s**")
+    assert "Pomyłka" not in asked.content and "ponownie" not in asked.content   # (owner: no such hint)
     buttons = asked.view.children
     assert [button.custom_id for button in buttons] == [ui.FLOW_PREFIX + key for key in shown]
-    assert [str(button.emoji) for button in buttons] == ["🕯️", "🌌", "🔥"] and not any(b.label for b in buttons)
+    assert [str(button.emoji) for button in buttons] == ["🕯️", "🦶", "✋"] and not any(b.label for b in buttons)
     assert all(button.disabled and button.style is discord.ButtonStyle.success for button in buttons)
     assert last(game_db).content == (f"🌟 Fragmenty stapiają się w jedno. <@{ala.id}> trzyma w dłoniach **Cząstkę "
                                      "Boga**. Czuć, że coś po drugiej stronie właśnie otworzyło oczy. Użyj jej: "
@@ -287,8 +287,7 @@ async def test_a_wrong_click_takes_nothing_and_shows_which(game_db, monkeypatch)
     refused = (await answers[0])[0]
     assert refused.answers == [ui.MSG_NOT_YOURS_NAMED.format(player_id=ala.id)]    # only the holder clicks
     assert await counts(game_db, ala) == {WRATH: 1, ETERNITY: 1, DEATH: 1, PARTICLE: 0}
-    assert last(game_db).content == (f"Fragmenty rozsypują się w Twoich dłoniach, <@{ala.id}>, i wracają do sakwy. "
-                                     "Nic nie przepadło - spróbuj jeszcze raz (**!zloz**).")
+    assert last(game_db).content == (f"Fragmenty rozsypują się w Twoich dłoniach, <@{ala.id}>, i wracają do sakwy.")
     asked = next(message for message in game_db.channel.sent if ORDER_FRAGMENT in message.content)
     styles = {button.custom_id.removeprefix(ui.FLOW_PREFIX): button.style for button in asked.view.children}
     assert styles == {order[0]: discord.ButtonStyle.success, order[1]: discord.ButtonStyle.secondary,
@@ -467,8 +466,8 @@ async def test_their_lines_in_the_items_view_explain_them_and_the_help_keeps_the
     ala = game_db.add_member("Ala")
     await give(game_db, ala, WRATH, PARTICLE)
     lines = await items.view_lines(game_db.bot, ala.id)
-    assert "🔥 **Fragmenty Boga: Gniew**: 1 - zbierz wszystkie trzy i złącz je: **!zloz**" in lines
+    assert "✋ **Fragmenty Boga: Dłoń o czterech palcach**: 1 - zbierz wszystkie trzy i złącz je: **!zloz**" in lines
     assert "🌟 **Cząstki Boga**: 1 - **!czastka** - przywołuje jedno z bóstw" in lines
-    assert not any("Wieczność" in line or "Śmierć" in line for line in lines)        # (only what he has)
+    assert not any("Stopa" in line or "Śmierć" in line for line in lines)        # (only what he has)
     for secret in ("!zloz", "Fragment", "Boga", "Cząstk", "!czastka"):
         assert secret not in help_cog.HELP_TEXT, secret

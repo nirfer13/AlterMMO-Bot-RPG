@@ -336,17 +336,18 @@ def _mentions(member: Any) -> discord.AllowedMentions:
     return discord.AllowedMentions(everyone=False, roles=False, users=[member] if member is not None else False)
 
 
-#: The rules, before the countdown (owner, 2026-12-01: easy to read - a flavour line, then one rule a line).
+#: The rules, before the countdown (owner, 2026-12-01: easy to read - a flavour line, then one rule a line:
+#: a "- " bullet, the whole rule bold, no emoji in front - the owner's evening corrections).
 RULES_TITLE = "📜 {name} otwiera księgę"
 RULES = ("*„Wszystko, co kiedykolwiek pomyślano, zapisałem. Udowodnij, że pamiętasz.”*\n\n"
-         "✍️ **Przepisz** każde zdanie, które pokaże Kronikarz.\n"
-         "👤 **Autora** nie przepisuj - tylko samo zdanie.\n"
-         "🔤 Wielkość liter **nie ma znaczenia**.\n"
-         "🇵🇱 Polskie znaki **nie są wymagane** (ą = a, ł = l).\n"
-         "✏️ Przecinki, kropki i cudzysłowy **możesz pominąć**.\n"
-         "📝 Każde **słowo** musi się zgadzać.\n"
-         "🚫 **Kopiuj-wklej nie działa** - Kronikarz to wyczuje.\n"
-         "⏳ Im dłuższe zdanie, tym **więcej czasu**.")
+         "- **Przepisz każde zdanie, które pokaże Kronikarz**\n"
+         "- **Autora nie przepisuj - tylko samo zdanie**\n"
+         "- **Wielkość liter nie ma znaczenia**\n"
+         "- **Polskie znaki nie są wymagane (ą = a, ł = l)**\n"
+         "- **Przecinki, kropki i cudzysłowy możesz pominąć**\n"
+         "- **Każde słowo musi się zgadzać**\n"
+         "- **Kopiuj-wklej nie działa - Kronikarz to wyczuje**\n"
+         "- **Im dłuższe zdanie, tym więcej czasu**")
 RULES_FOOTER = "Zdań do przepisania: {hp}"
 RULES_HEAD = "<@{player_id}>"
 #: The pet "recites" the sentence instead of its owner (its attack).

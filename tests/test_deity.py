@@ -288,11 +288,13 @@ async def test_a_won_fight(game_db, loot, monkeypatch):
     assert rules.content == f"<@{ala.id}>" and embed.title == f"📜 {KRONIKARZ} otwiera księgę"
     assert embed.footer.text == "Zdań do przepisania: 6"
     assert embed.description.startswith("*„Wszystko, co kiedykolwiek pomyślano, zapisałem. Udowodnij, że "
-                                        "pamiętasz.”*\n\n✍️ **Przepisz** każde zdanie")
+                                        "pamiętasz.”*\n\n- **Przepisz każde zdanie, które pokaże Kronikarz**\n")
     assert len(embed.description.splitlines()) == 10
-    # (screenshots 2026-12-01: the dark ❗ nearly vanished on Discord's dark theme)
-    assert "\n✏️ Przecinki, kropki i cudzysłowy **możesz pominąć**.\n" in embed.description
-    assert "❗" not in embed.description
+    # (The owner's evening corrections, 2026-12-01: "- " bullets, the whole rule bold, no emoji in front.)
+    assert "\n- **Wielkość liter nie ma znaczenia**\n" in embed.description
+    assert "\n- **Przecinki, kropki i cudzysłowy możesz pominąć**\n" in embed.description
+    assert embed.description.endswith("\n- **Im dłuższe zdanie, tym więcej czasu**")
+    assert "❗" not in embed.description and "✏️" not in embed.description
     # The end: the words, the ranking of a mythic boss, the mythic loot; the panel under the last message.
     assert channel.contains(f"🌌 **{KRONIKARZ}** zamyka księgę. „Zapisano: <@{ala.id}> pamiętał.”")
     assert await bot.db.fetchval("SELECT POINTS FROM RANKING WHERE ID = $1", str(ala.id)) == 12

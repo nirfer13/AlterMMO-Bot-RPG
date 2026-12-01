@@ -81,12 +81,13 @@ TOWER_IMAGE = ("https://www.altermmo.pl/wp-content/uploads/alter0000_Huge_myster
                "lights_inside._F_2fe81cd9-bff9-4bbe-af41-8101162ec6b9.png")
 TOWER_COLOUR = 0xFF0019
 
-#: The rules before a floor: one short line each (owner, 2026-12-01: "w bardziej przystępnej formie").
+#: The rules before a floor: one short line each (owner, 2026-12-01: "w bardziej przystępnej formie"), in
+#: the style of ``boss.MSG_SINGLE_START`` ("- " bullets, the whole rule bold, no emoji in front).
 MSG_FIGHT_START = ("Rozpoczyna się walka w Wieży Śmierci, <@{user_id}>! Każde piętro to coraz trudniejszy "
                    "boss do pokonania <:REEeee:790963160495947856>!\n"
-                   "⌨️ Wpisuj pojawiające się słowa **jak najszybciej**.\n"
-                   "🔤 Wielkość liter **nie ma znaczenia**.\n"
-                   "🚫 Słowa wpisuj **bez spacji**.\n"
+                   "- **Wpisuj pojawiające się słowa jak najszybciej**\n"
+                   "- **Wielkość liter nie ma znaczenia**\n"
+                   "- **Słowa wpisuj bez spacji**\n\n"
                    "Przygotuj się!")
 MSG_FLOOR_CLEARED = "Brawo <@{user_id}> <:ok:990161663053422592> Piętro zaliczone!"
 MSG_MISTAKE_LOST = ("Pomyliłeś się! <:PepeHands:783992337377918986> Spróbuj ponownie w przyszłym tygodniu - albo "

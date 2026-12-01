@@ -63,8 +63,9 @@ def test_the_registry_holds_the_owners_ids_and_names():
         (25, "dust", "Nieuchwytny pył", "✨"), (26, "dova_die", "Kość Dovy", "🎲"),
         (27, "dova_card", "Karta Dovy", "🃏"), (28, "obol", "Obol ostatniego kursu", "🪙"),
         (29, "dead_branch", "Martwa Gałązka", "🪵"), (30, "old_wine", "100-letnie wino", "🍷"),
-        (31, "sacrifice_ash", "Proch poświęcenia", "⚱️"), (32, "god_fragment_wrath", "Fragment Boga: Gniew", "🔥"),
-        (33, "god_fragment_eternity", "Fragment Boga: Wieczność", "🌌"),
+        (31, "sacrifice_ash", "Proch poświęcenia", "⚱️"),
+        (32, "god_fragment_wrath", "Fragment Boga: Dłoń o czterech palcach", "✋"),
+        (33, "god_fragment_eternity", "Fragment Boga: Stopa", "🦶"),
         (34, "god_fragment_death", "Fragment Boga: Śmierć", "🕯️"), (35, "god_particle", "Cząstka Boga", "🌟")]
     assert items.RESERVED_LOOT_IDS == (21, 23, 24) and not set(items.RESERVED_LOOT_IDS) & set(items.BY_LOOT_ID)
     # Only the Zwój przywołania lives in PETOWNER.
@@ -78,7 +79,7 @@ def test_the_registry_holds_the_owners_ids_and_names():
     assert {items.BY_KEY[key].hint for key in items.GOD_FRAGMENTS} == {"zbierz wszystkie trzy i złącz je: **!zloz**"}
     assert items.BY_KEY["god_particle"].hint == "**!czastka** - przywołuje jedno z bóstw"
     assert items.BY_KEY["god_particle"].label == "Cząstki Boga"
-    assert items.BY_KEY["god_fragment_wrath"].label == "Fragmenty Boga: Gniew"
+    assert items.BY_KEY["god_fragment_wrath"].label == "Fragmenty Boga: Dłoń o czterech palcach"
     assert items.REAPER_PRIZES == ("sacrifice_ash",)
     assert items.PARTY_PRIZES == ("old_wine",)
     assert items.STORY_PRIZES == ("obol",)
@@ -96,7 +97,8 @@ def test_the_registry_holds_the_owners_ids_and_names():
     ("obol", "obol"), ("Obol ostatniego kursu", "obol"), ("obole ostatniego kursu", "obol"),
     ("martwa gałązka", "dead_branch"), ("Martwa galazka", "dead_branch"), ("MARTWE GAŁĄZKI", "dead_branch"),
     ("100-letnie wino", "old_wine"), ("100 letnie wina", "old_wine"),
-    ("Fragment Boga: Gniew", "god_fragment_wrath"), ("fragmenty boga wiecznosc", "god_fragment_eternity"),
+    ("Fragment Boga: Dłoń o czterech palcach", "god_fragment_wrath"), ("fragmenty boga dlon o czterech palcach",
+     "god_fragment_wrath"), ("fragmenty boga stopa", "god_fragment_eternity"), ("Fragment Boga: Stopa", "god_fragment_eternity"),
     ("god_fragment_death", "god_fragment_death"), ("cząstka boga", "god_particle"), ("CZASTKI BOGA", "god_particle"),
 ])
 def test_the_owner_may_name_an_item_by_its_key_or_its_name(text, key):

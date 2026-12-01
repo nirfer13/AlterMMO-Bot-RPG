@@ -28,8 +28,8 @@ ZERO = {"CRIT_PERC": 0.0, "REPLACE_PERC": 0.0, "DEF_PERC": 0.0, "DROP_PERC": 0.0
         "LOWHP_PERC": 0.0, "SLOW_PERC": 0.0}
 
 MSG_START = ("Rozpoczyna się walka w Wieży Śmierci, <@{id}>! Każde piętro to coraz trudniejszy boss do "
-             "pokonania <:REEeee:790963160495947856>!\n⌨️ Wpisuj pojawiające się słowa **jak najszybciej**.\n"
-             "🔤 Wielkość liter **nie ma znaczenia**.\n🚫 Słowa wpisuj **bez spacji**.\nPrzygotuj się!")
+             "pokonania <:REEeee:790963160495947856>!\n- **Wpisuj pojawiające się słowa jak najszybciej**\n"
+             "- **Wielkość liter nie ma znaczenia**\n- **Słowa wpisuj bez spacji**\n\nPrzygotuj się!")
 MSG_MISTAKE = ("Pomyliłeś się! <:PepeHands:783992337377918986> Spróbuj ponownie w przyszłym tygodniu - albo "
                "wcześniej, z Kluczem do wieży! <:RIP:912797982917816341> Twój rekord został zapisany!")
 MSG_TOO_SLOW = ("Niestety nie zdążyłeś! <:Bedge:970576892874854400>  Spróbuj ponownie w przyszłym tygodniu - albo "

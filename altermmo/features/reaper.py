@@ -184,11 +184,12 @@ MSG_SOUL: Mapping[str, str] = {
     "M": "*Mityczna dusza. Nawet Żniwiarz rzadko takie widuje.*",
 }
 #: The challenge and the rules (shown until the fight is over; gone when nobody accepted).
-#: (One rule a line - owner, 2026-12-01: "w bardziej przystępnej formie, żeby łatwo to przeczytać".)
+#: (One rule a line - owner, 2026-12-01: "w bardziej przystępnej formie, żeby łatwo to przeczytać"; a "- "
+#: bullet, the whole rule bold, no emoji in front - the owner's evening corrections.)
 MSG_CHALLENGE = ("*Dusze należą do mnie. Chcesz coś ode mnie dostać? Pokaż, że w ciemności widzisz lepiej niż ja.*"
-                 "\n\n🎯 W każdej rundzie Żniwiarz wskaże **czaszkę 💀, trupią główkę ☠️ albo kość 🦴**."
-                 "\n🔍 **Znajdź ją** wśród przycisków i kliknij, zanim minie czas."
-                 "\n💀 Jedna pomyłka albo spóźnienie - Żniwiarz **odchodzi z duszą**, a Ty z niczym.")
+                 "\n\n- **W każdej rundzie Żniwiarz wskaże czaszkę 💀, trupią główkę ☠️ albo kość 🦴**"
+                 "\n- **Znajdź ją wśród przycisków i kliknij, zanim minie czas**"
+                 "\n- **Jedna pomyłka albo spóźnienie - Żniwiarz odchodzi z duszą, a Ty z niczym**")
 #: Only while the button is there (Discord's live "za minutę").
 MSG_ACCEPT_UNTIL = "Kliknij **Stań do walki** - czas mija {when}."
 MSG_ACCEPTED = "⚔️ <@{player_id}> staje do walki!"

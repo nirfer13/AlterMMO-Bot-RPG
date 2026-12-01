@@ -462,13 +462,14 @@ MYTHIC_ABILITIES: dict[str, str] = {
     PetType.VOID.value: petpowers.VOID, PetType.NERETH.value: petpowers.DEAD_WATERS}
 #: The line of that power in the pet's window (:func:`_pet_embed`, a hatched pet only - an egg never
 #: tells its species).  The owner: of the Void only an enigmatic mention, no numbers; the Lady's says
-#: exactly what she does ("napisz to w opisie towarzysza").
+#: what she does ("napisz to w opisie towarzysza") - without the numbers since the evening of 2026-12-01
+#: ("możesz przez to usunąć informację konkretną o 30% spowolnienia i o 5% redukcji"): those are a tip
+#: of the missions' "Zebranie informacji" now.
 MSG_ABILITY_LINES: dict[str, str] = {
     petpowers.VOID: ("🌌 *Bywa, że walka z nim u boku toczy się gdzie indziej - tam, gdzie słowa brzmią "
                      "obco, a czas płynie wolniej.*"),
-    petpowers.DEAD_WATERS: (f"🌊 **Martwe wody:** każda walka zaczyna się od dodatkowego spowolnienia "
-                            f"przeciwnika o {petpowers.DEAD_WATERS_START}%, które co turę słabnie o "
-                            f"{petpowers.DEAD_WATERS_STEP}%."),
+    petpowers.DEAD_WATERS: ("🌊 **Martwe wody:** na początku każdej walki przeciwnik jest wyraźnie spowolniony, "
+                            "ale z każdą turą ten efekt słabnie."),
 }
 TALENTS: tuple[str, ...] = ("Miernota", "Nowicjusz", "Uczeń", "Przeciętny", "Ekspert", "Mistrz",
                             "Oświecony", "Transcendentny", "Pozaziemski", "Boski")

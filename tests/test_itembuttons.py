@@ -25,7 +25,7 @@ ALL_ITEMS = (items.TOWER_KEY, items.FEATHER, items.BAIT, items.REVIVE_SCROLL, it
 ALL_LABELS = ["Odrodzenie", "Mocne odrodzenie", "Oświecenie", "Transformacja", "Zwój przywołania",
               "Klucz do wieży", "Pióro Żar-ptaka", "Przynęta", "Zwój wskrzeszenia", "Kość Dovy", "Karta Dovy",
               "Martwa Gałązka", "100-letnie wino", "Proch poświęcenia", "Złącz fragmenty", "Cząstka Boga"]
-ALL_EMOJIS = ["📜", "📜", "💎", "🪞", "📯", "🗝️", "🪶", "🪤", "🕊️", "🎲", "🃏", "🪵", "🍷", "⚱️", "🔥", "🌟"]
+ALL_EMOJIS = ["📜", "📜", "💎", "🪞", "📯", "🗝️", "🪶", "🪤", "🕊️", "🎲", "🃏", "🪵", "🍷", "⚱️", "✋", "🌟"]
 
 
 def key(action: str, member) -> str:

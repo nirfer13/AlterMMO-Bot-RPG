@@ -9,7 +9,7 @@ pozostałe dropią z innych najpotężniejszych istot w tym uniwersum."
 
 * **Each source drops its own fragment** (:data:`FRAGMENT_OF`) - that is what
   "the others drop from other mightiest beings" means: the legendary boss the
-  Gniew, the mythic boss the Wieczność, the Żniwiarz the Śmierć.  10 % per
+  Dłoń o czterech palcach, the mythic boss the Stopa, the Żniwiarz the Śmierć.  10 % per
   eligible player per won fight (:data:`CHANCE`): every rewarded member of a
   legendary party rolls on his own, the mythic boss's hunter, the Żniwiarz's
   winner.  The roll is NOT a loot row: the tower and the admin's ``!loot``
@@ -89,14 +89,14 @@ LOG_DROP_NO_STORE = ("Fragment Boga: gracz <@{player_id}> wylosował **{name}**,
 
 #: ``!zloz``: the minigame's message (``{order}``: the emojis to click, joined by arrows).
 #: One rule a line (owner, 2026-12-01: "w bardziej przystępnej formie, żeby łatwo to przeczytać"; ``{seconds}``:
-#: :data:`STEP_TIMEOUT`).
+#: :data:`STEP_TIMEOUT`): a "- " bullet, the whole rule bold, no emoji in front (owner, the evening of
+#: 2026-12-01: "usuń te emotikony").  Nothing says that a mistake takes nothing (owner: "nie dawaj
+#: informacji, [że] pomyłka niczego nie zabiera") - here nor in :data:`MSG_SCATTERED`.
 MSG_ORDER = ("<@{player_id}>, fragmenty drżą w Twoich dłoniach...\n"
-             "🧩 Kliknij je **w tej kolejności**: {order}\n"
-             "⏳ Na każde kliknięcie masz **{seconds} s**.\n"
-             "🔁 Pomyłka niczego nie zabiera - możesz spróbować **ponownie**.")
+             "- **Kliknij je w tej kolejności: {order}**\n"
+             "- **Na każde kliknięcie masz {seconds} s**")
 ORDER_ARROW = " ➜ "
-MSG_SCATTERED = ("Fragmenty rozsypują się w Twoich dłoniach, <@{player_id}>, i wracają do sakwy. Nic nie przepadło "
-                 "- spróbuj jeszcze raz (**!zloz**).")
+MSG_SCATTERED = "Fragmenty rozsypują się w Twoich dłoniach, <@{player_id}>, i wracają do sakwy."
 MSG_JOINED = ("🌟 Fragmenty stapiają się w jedno. <@{player_id}> trzyma w dłoniach **Cząstkę Boga**. Czuć, że coś "
               "po drugiej stronie właśnie otworzyło oczy. Użyj jej: **!czastka**.")
 #: No fragment at all - vague on purpose (the command is not in the help).

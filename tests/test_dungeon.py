@@ -394,15 +394,17 @@ def test_the_announcement_is_a_short_introduction_with_the_rule_and_the_warning(
     embed = dungeon.announcement_embed(config, latest=dungeon.LATEST.format(when="<t:1:R>"), picture_name="00.jpg")
     text = embed.description
     assert embed.title == dungeon.TITLE and embed.image.url == "attachment://00.jpg"
+    # (Owner, the evening of 2026-12-01: "uprość opis" - only who goes down and what the closing takes, as
+    # "- " bullets with the whole rule bold and no emoji in front.)
     assert text.split("\n\n") == [
-        dungeon.INTRO, dungeon.RULES,
-        dungeon.WARNING.format(latest=dungeon.LATEST.format(when="<t:1:R>")) + "\n" + dungeon.WARNING_HOW,
-        dungeon.MSG_ONE_ENTRANCE]
-    # (screenshots 2026-12-01: the closing rule in short lines, not one long bold paragraph; a bright emoji)
-    assert dungeon.WARNING.splitlines() == [
-        "⚠️ Kopalnia **zamyka się**, gdy nadejdzie następne wydarzenie albo boss{latest}.",
-        "💀 Kto do tej chwili nie zabierze łupu, **traci wszystko z tej wyprawy**."]
-    assert "🕳" not in dungeon.RULES and "💥 Nieudane zejście" in dungeon.RULES
+        dungeon.INTRO,
+        dungeon.MSG_ONE_ENTRANCE + "\n" + dungeon.WARNING.format(latest=dungeon.LATEST.format(when="<t:1:R>"))]
+    assert text.split("\n\n")[1].splitlines() == [
+        "- **Wejście jest tylko jedno - schodzi ten, kto pierwszy kliknie „Wejdź do kopalni”**",
+        "- **Kopalnia zamyka się, gdy nadejdzie następne wydarzenie albo boss - najpóźniej <t:1:R>**",
+        "- **Kto do tej chwili nie zabierze łupu, traci wszystko z tej wyprawy**"]
+    for explained in ("komora po komorze", "szans", "cenniejszy", "pustymi rękami", "Wracam z łupem"):
+        assert explained not in text, explained                                # (the pages show it)
     assert text.startswith("Od trzydziestu lat nad szybem wisiała zgaszona lampa.")       # the package, verbatim
     assert LOST_ALL in text and "następne wydarzenie albo boss - najpóźniej <t:1:R>" in text
     for chamber in config.chambers:                                            # nothing of the table
@@ -416,6 +418,7 @@ def test_the_announcement_is_a_short_introduction_with_the_rule_and_the_warning(
     # Once somebody went down the post names him; after the closing it says so.
     taken = dungeon.announcement_embed(config, went_down="<@5>").description
     assert taken.endswith(dungeon.MSG_WENT_DOWN.format(mention="<@5>")) and dungeon.MSG_ONE_ENTRANCE not in taken
+    assert LOST_ALL in taken                                                   # (the warning stays)
     over = dungeon.announcement_embed(config, went_down="<@5>", closed=True,
                                       latest=dungeon.LATEST.format(when="<t:1:R>")).description
     assert over.endswith(dungeon.MSG_HAD_GONE_DOWN.format(mention="<@5>") + "\n" + dungeon.MSG_ANNOUNCE_CLOSED)

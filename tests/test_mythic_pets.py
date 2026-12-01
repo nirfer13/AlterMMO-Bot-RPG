@@ -426,8 +426,9 @@ def test_the_lady_says_what_she_does_and_the_void_only_hints():
     lady = pets._pet_embed(1, window_row(type="Nereth", **MYTHIC), ITEMS)
     assert lady.title == "Pani martwych wód"
     assert ("Szansa na krytyczne uderzenie: 4 %\n"
-            "🌊 **Martwe wody:** każda walka zaczyna się od dodatkowego spowolnienia przeciwnika o 30%, które "
-            "co turę słabnie o 5%.\n\n**📜 ZWOJE:**") in lady.description
+            "🌊 **Martwe wody:** na początku każdej walki przeciwnik jest wyraźnie spowolniony, ale z każdą turą "
+            "ten efekt słabnie.\n\n**📜 ZWOJE:**") in lady.description
+    assert not any(char.isdigit() for char in pets.MSG_ABILITY_LINES["dead_waters"])  # (the numbers: a tip)
     void = pets._pet_embed(1, window_row(type="Void", **MYTHIC), ITEMS)
     line = pets.MSG_ABILITY_LINES["void"]
     assert line == ("🌌 *Bywa, że walka z nim u boku toczy się gdzie indziej - tam, gdzie słowa brzmią obco, "

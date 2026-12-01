@@ -173,22 +173,17 @@ TITLE = "⛏️ Kopalnia Ostatniej Lampy"
 INTRO = ("Od trzydziestu lat nad szybem wisiała zgaszona lampa. Dziś znów płonie. Po trzecim uderzeniu kilofa "
          "płomień kurczy się do błękitnej kropki. Nikt nie wie, czy wytrzyma do czwartego. Wracasz z łupem czy "
          "schodzisz, póki widać tory?")
-#: How it works, in short (owner, 2026-11-24: "Zrób tylko wprowadzenie, takie lorowe, krótkie. Wytłumacz, na
-#: czym polega" - no reward table, no chance of reaching the treasury; each chamber shows its own loot).
-#: (One rule a line - owner, 2026-12-01: "w bardziej przystępnej formie, żeby łatwo to przeczytać".)
-RULES = ("⬇️ Schodzisz w głąb kopalni **komora po komorze**.\n"
-         "💰 W każdej widzisz **łup**, który wyniesiesz, jeśli wrócisz teraz.\n"
-         "🎲 Widzisz też **szansę** na zejście niżej.\n"
-         "💎 Im głębiej, tym **cenniejszy** łup.\n"
-         "💥 Nieudane zejście to powrót **z pustymi rękami**.")
-#: On the announcement and on every page of a running expedition (short lines, one rule each - the readable
-#: style of 2026-12-01; it was one long bold paragraph).
-WARNING = ("⚠️ Kopalnia **zamyka się**, gdy nadejdzie następne wydarzenie albo boss{latest}.\n"
-           "💀 Kto do tej chwili nie zabierze łupu, **traci wszystko z tej wyprawy**.")
-WARNING_HOW = "🎒 Łup zabierasz przyciskiem „Wracam z łupem” (w skarbcu „Odbierz łup”)."
+#: The announcement explains nothing the pages show anyway (owner, the evening of 2026-12-01: "uprość opis
+#: kopalni ostatniej lampy ... nie musisz tłumaczyć ... im głębiej, tym cenniejszy łup i tak dalej. Ludzie to
+#: widzą"): only who may go down and what is lost at the closing.  Rules as "- " bullets, the whole rule
+#: bold, no emoji in front (the owner's evening corrections).
+#: On the announcement and on every page of a running expedition.
+WARNING = ("- **Kopalnia zamyka się, gdy nadejdzie następne wydarzenie albo boss{latest}**\n"
+           "- **Kto do tej chwili nie zabierze łupu, traci wszystko z tej wyprawy**")
 LATEST = " - najpóźniej {when}"
-#: The last line of the announcement: before anybody went down, once somebody did, after the closing.
-MSG_ONE_ENTRANCE = "⛏️ **Wejście jest tylko jedno - schodzi ten, kto pierwszy kliknie „Wejdź do kopalni”.**"
+#: The announcement's first rule, before anybody went down; once somebody did, its last line names him; after
+#: the closing it says so.
+MSG_ONE_ENTRANCE = "- **Wejście jest tylko jedno - schodzi ten, kto pierwszy kliknie „Wejdź do kopalni”**"
 MSG_WENT_DOWN = "⛏️ Do kopalni schodzi {mention}!"
 MSG_HAD_GONE_DOWN = "⛏️ Do kopalni zszedł {mention}."
 MSG_ANNOUNCE_CLOSED = "⌛ Kopalnia została zamknięta."
@@ -731,19 +726,19 @@ def _mention_only(member: Any) -> discord.AllowedMentions:
 
 def announcement_embed(config: Config, *, went_down: str = "", latest: str = "", closed: bool = False,
                        picture_name: str | None = None) -> discord.Embed:
-    """The announcement: a short introduction, how the mine works and the closing rule (no table).
+    """The announcement: a short introduction, who may go down and the closing rule (no table).
 
     ``went_down``: the mention of the player who took the one entrance ('' = it is still free).
     ``closed``: the mine is closed - the post then warns of nothing any more (no closing rule
     in the present tense, no moment that has passed) and says who had gone down.
     """
     if closed:
+        rules = []
         status = [*([MSG_HAD_GONE_DOWN.format(mention=went_down)] if went_down else []), MSG_ANNOUNCE_CLOSED]
-        warning = []
     else:
-        status = [MSG_WENT_DOWN.format(mention=went_down) if went_down else MSG_ONE_ENTRANCE]
-        warning = [WARNING.format(latest=latest) + "\n" + WARNING_HOW]
-    parts = [INTRO, RULES, *warning, "\n".join(status)]
+        rules = [*([] if went_down else [MSG_ONE_ENTRANCE]), WARNING.format(latest=latest)]
+        status = [MSG_WENT_DOWN.format(mention=went_down)] if went_down else []
+    parts = [INTRO, *(["\n".join(rules)] if rules else []), *(["\n".join(status)] if status else [])]
     embed = discord.Embed(title=TITLE, description="\n\n".join(parts), color=COLOUR)
     if picture_name is not None:
         embed.set_image(url=f"attachment://{picture_name}")
