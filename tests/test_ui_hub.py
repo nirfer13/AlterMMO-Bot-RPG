@@ -26,12 +26,13 @@ from fakes import FakeInteraction, FakeMember, FakeMessage
 from test_pets import add_owner, add_pet
 from test_ui_daily import active_gem, collector
 
-LABELS = ["Polowanie", "Wieża", "Zlecenia", "Towarzysz", "Stajnia", "Klejnoty", "Przedmioty", "Rankingi", "Osiągnięcia",
-          "Album", "Pomoc", "Powiadomienia"]
+LABELS = ["Polowanie", "Wieża", "Zlecenia", "Towarzysz", "Stajnia", "Klejnoty", "Przedmioty", "Rankingi",
+          "Najrzadszy towarzysz", "Osiągnięcia", "Album", "Pomoc", "Powiadomienia"]
 #: The custom ids of the panel's buttons: panels pinned long ago still send exactly these.
 BUTTON_IDS = ["altermmo:hub:hunt", "altermmo:hub:tower", "altermmo:hub:missions", "altermmo:hub:pet",
               "altermmo:hub:stable", "altermmo:hub:gems", "altermmo:hub:items", "altermmo:hub:rankings",
-              "altermmo:hub:achievements", "altermmo:hub:album", "altermmo:hub:help", "altermmo:hub:notify"]
+              "altermmo:hub:rarest", "altermmo:hub:achievements", "altermmo:hub:album", "altermmo:hub:help",
+              "altermmo:hub:notify"]
 PATRON = patrons.PATRON_ROLES[0]
 #: Typed words the help mentions that are not commands (answers inside a flow).
 TYPED_WORDS = {"potwierdzam", "tak"}
@@ -178,7 +179,8 @@ async def test_every_extension_loads_and_permanent_buttons_never_share_an_id(gam
     assert {"altermmo:boss:attack", "altermmo:events:chest", "altermmo:events:pray",
             "altermmo:boss-detect-off"} <= set(ids)
     assert {hub.HUNT_ID, hub.TOWER_ID, hub.MISSIONS_ID, hub.PET_ID, hub.STABLE_ID, hub.GEMS_ID, hub.ITEMS_ID,
-            hub.RANKINGS_ID, hub.ACHIEVEMENTS_ID, hub.ALBUM_ID, hub.HELP_ID, hub.NOTIFY_ID} == set(BUTTON_IDS) <= set(ids)
+            hub.RANKINGS_ID, hub.RAREST_ID, hub.ACHIEVEMENTS_ID, hub.ALBUM_ID, hub.HELP_ID,
+            hub.NOTIFY_ID} == set(BUTTON_IDS) <= set(ids)
     # Every permanent view is stateless and never times out.
     assert all(view.timeout is None for view in bot.persistent_views)
 
@@ -258,7 +260,7 @@ def test_panel_fits_discord_limits_and_stays_compact():
     for label in LABELS:
         assert f"**{label}**" in hub.PANEL_GAME_TEXT, label
     order = [hub.PANEL_GAME_TEXT.index(f"**{label}** - ")
-             for label in ("Rankingi", "Osiągnięcia", "Album", "Pomoc", "Powiadomienia")]
+             for label in ("Rankingi", "Najrzadszy towarzysz", "Osiągnięcia", "Album", "Pomoc", "Powiadomienia")]
     assert order == sorted(order)
     assert "🏅 **Osiągnięcia** - Twoje kolekcjonerskie osiągnięcia (dla wspierających).\n" in hub.PANEL_GAME_TEXT
     assert "📖 **Album** - kolekcja Twoich poświęconych towarzyszy (dla wspierających).\n" in hub.PANEL_GAME_TEXT
@@ -314,7 +316,8 @@ def test_panel_buttons_fit_discord_limits_and_keep_their_ids():
         assert [item.label for item in children] == LABELS
         # Discord: at most 5 rows of at most 5 buttons; ids of at most 100 characters, labels of 80.
         per_row = collections.Counter(item.row for item in children)
-        assert per_row == {0: 3, 1: 4, 2: 4, 3: 1} and max(per_row.values()) <= 5 and len(per_row) <= 5
+        # (2026-12-01: "Najrzadszy towarzysz" fills row 2, next to "Rankingi".)
+        assert per_row == {0: 3, 1: 4, 2: 5, 3: 1} and max(per_row.values()) <= 5 and len(per_row) <= 5
         assert all(len(item.custom_id) <= 100 and len(item.label) <= 80 for item in children)
         # The ids of the buttons that existed before never change (old pinned panels send them);
         # the new button got its own one.
@@ -438,7 +441,7 @@ async def test_panel_is_posted_pinned_remembered_and_survives_the_purge(game, co
     labels = [item.label for item in message.view.children]
     assert labels == LABELS
     rows = [item.row for item in message.view.children]
-    assert rows == [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3]
+    assert rows == [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3]
     assert [item.custom_id for item in message.view.children] == BUTTON_IDS
     styles = {item.label: item.style for item in message.view.children}
     assert styles["Polowanie"] is styles["Wieża"] is styles["Zlecenia"] is discord.ButtonStyle.primary
@@ -664,6 +667,7 @@ async def test_buttons_of_a_panel_from_before_a_restart_still_work(game, pins, f
 DISPLAY_COMMANDS = {"Towarzysz": ["!towarzysz"], "Stajnia": ["!stajnia"], "Klejnoty": ["!klejnoty"],
                     "Przedmioty": ["!przedmioty"],
                     "Rankingi": ["!ranking", "!rankingwiezy", "!rankingtowarzyszy", "!rankingalbumow"],
+                    "Najrzadszy towarzysz": ["!najrzadszy"],
                     "Osiągnięcia": ["!osiagniecia"], "Album": ["!album"], "Pomoc": ["!pomoc"]}
 
 
@@ -735,6 +739,10 @@ async def test_display_buttons_post_what_the_typed_commands_post(game_db, pins, 
     assert collection.embeds[0].title == album.MSG_TITLE and collection.view is None
     assert f"<@{ala.id}>, Twój album jest jeszcze pusty." in collection.text
     assert [m.embeds[0].title for m in clicked["Pomoc"]] == [help_cog.HELP_TITLE]
+    rarest_pet, = clicked["Najrzadszy towarzysz"]                       # (2026-12-01, features/rarest.py)
+    assert rarest_pet.embeds[0].title == "🏆 Najrzadszy towarzysz Wordianu" and rarest_pet.files
+    assert rarest_pet.embeds[0].description.startswith("**Jajko Burek**")  # two plain eggs: the older one
+    assert f"Właściciel: <@{ala.id}>" in rarest_pet.embeds[0].description
 
     again = await game.click(panel, ala, "Pomoc")                        # a second click: the cooldown, no embed
     assert len(again.answers) == 1 and again.answers[0].startswith("Poczekaj na odnowienie komendy")

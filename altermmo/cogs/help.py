@@ -41,12 +41,13 @@ HELP_FIELDS: tuple[tuple[str, str], ...] = (
 - Wędrowny kupiec - kupujesz za zwoje przyciskiem pod jego postem; kto pierwszy, ten lepszy.
 - !zabojca - Wynajmuje zabójcę na jednego z graczy w rankingu. Skrót !asasyn.
 - !kradnijxp nick - Kradnie doświadczenie wybranemu graczowi (nagroda z bossa)."""),
-    ("🏆 Rankingi i rekordy", """- !kiedy - Podaje kto i kiedy ostatnio walczył z bossem.
-- !rekord - Podaje kto najszybciej i w jakim czasie pokonał bossa.
-- !ranking - Podaje sezonowy (tygodniowy) ranking łowców potworów. Skrót !r.
-- !rankingwieży - Ranking najlepszych eksploratorów Wieży Śmierci. Skrót !rw.
-- !rekordwieży - Twój osobisty rekord w eksploracji Wieży Śmierci.
-- !rankingtowarzyszy - Lista najbardziej utalentowanych towarzyszy. Skrót !rt."""),
+    ("🏆 Rankingi i rekordy", """- !kiedy - Kto i kiedy ostatnio walczył z bossem.
+- !rekord - Kto najszybciej i w jakim czasie pokonał bossa.
+- !ranking - Sezonowy (tygodniowy) ranking łowców potworów. Skrót !r.
+- !rankingwieży - Najlepsi eksploratorzy Wieży Śmierci. Skrót !rw.
+- !rekordwieży - Twój rekord w Wieży Śmierci.
+- !rankingtowarzyszy - Lista najbardziej utalentowanych towarzyszy. Skrót !rt.
+- !najrzadszy - Najrzadszy towarzysz i jego właściciel."""),
     ("🐾 Towarzysz", """- !towarzysz - Sprawdź swojego towarzysza; pod nim znajdziesz przyciski akcji. Skrót !t.
 - !nazwij Nowe imię - Nazywasz swojego towarzysza (raz na 23 godziny). Skrót !n.
 - !stajnia - Sprawdza stajnię z towarzyszami; z listy pod nią wyciągniesz towarzysza. Skrót !s.
