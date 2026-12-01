@@ -8,7 +8,9 @@ chose the hybrid one:
   game button (a component interaction) on the boss channel.  The bot keeps
   the last such moment of every player (:func:`heard_command`,
   :func:`heard_interaction` - hooked once, in ``AlterBot.on_command`` and
-  ``AlterBot.on_interaction``, not in every feature);
+  ``AlterBot.on_interaction``, not in every feature).  The administrators'
+  commands are not playing (:func:`admin_tool`: their cogs, and every command
+  behind ``guards.owner_or_admin`` - many live in the game's own cogs);
 * **the level**: the event loop's drawn pause (``uniform(event_gap_min,
   event_gap_max)``, today ~35 minutes on average) is multiplied by
   ``minutes / base_minutes`` of the level the number of distinct players
@@ -92,6 +94,10 @@ LOAD_DAYS = 31
 
 #: Cogs whose commands are the administrators' tools, not playing.
 ADMIN_COGS: frozenset[str] = frozenset({"Admin", "Moderation", "Backup", "PatchNotes", "Collector"})
+#: The checks that make a command an administrator's tool wherever its cog is (``guards.owner_or_admin``
+#: is ``commands.has_permissions(administrator=True)``: ``!status``, ``!walka``, ``!SpawnEvent``, ``!clear`` ...
+#: live in the game's own cogs).  Matched by the ``__qualname__`` of the check's predicate.
+ADMIN_CHECKS: tuple[str, ...] = ("has_permissions.", "has_guild_permissions.", "is_owner.")
 
 # -- the config --------------------------------------------------------------------------
 
@@ -335,7 +341,19 @@ def counts_command(bot: Any, ctx: Any) -> bool:
     command = getattr(ctx, "command", None)
     if command is None:
         return False
-    return getattr(command, "cog_name", None) not in ADMIN_COGS
+    return not admin_tool(command)
+
+
+def admin_tool(command: Any) -> bool:
+    """True for an administrator's command: one of :data:`ADMIN_COGS`, or guarded by a permission check
+    (:data:`ADMIN_CHECKS`) - on itself or on the group it belongs to."""
+    if getattr(command, "cog_name", None) in ADMIN_COGS:
+        return True
+    for one in (command, *(getattr(command, "parents", None) or ())):
+        for check in getattr(one, "checks", None) or ():
+            if getattr(check, "__qualname__", "").startswith(ADMIN_CHECKS):
+                return True
+    return False
 
 
 def counts_interaction(bot: Any, interaction: Any) -> bool:

@@ -139,6 +139,74 @@ async def test_the_admin_cogs_are_real_cog_names(game):
     assert pace.ADMIN_COGS <= names
 
 
+def _every_command() -> dict[str, commands.Command]:
+    """Every prefix command of every cog module, by name (groups walked)."""
+    import importlib
+    import pkgutil
+
+    import altermmo.cogs
+
+    found: dict[str, commands.Command] = {}
+    for info in pkgutil.iter_modules(altermmo.cogs.__path__):
+        module = importlib.import_module(f"altermmo.cogs.{info.name}")
+        for value in vars(module).values():
+            if isinstance(value, type) and issubclass(value, commands.Cog) and value is not commands.Cog:
+                for command in value.__cog_commands__:
+                    found[command.qualified_name] = command
+                    if isinstance(command, commands.Group):
+                        found.update({sub.qualified_name: sub for sub in command.walk_commands()})
+    return found
+
+
+def test_an_administrators_command_does_not_count_in_any_cog():
+    """``guards.owner_or_admin`` commands live in the game's own cogs too (review 2026-12-01).
+
+    ``!status`` (Boss), ``!walka`` (FightLog), ``!SpawnEvent`` (Events),
+    ``!clear`` (General), ``!panel`` (Hub) ... are the administrators' tools:
+    typed on the boss channel they must not make the owner an active player.
+    """
+    every = _every_command()
+    for name in ("status", "ResetBoss", "walka", "SpawnEvent", "SpawnReaper", "clear", "panel", "checkTwitch"):
+        assert pace.admin_tool(every[name]), name
+    for name in ("zaatakuj", "modlitwa", "skrzynia", "ping"):
+        assert not pace.admin_tool(every[name]), name
+    # Every command guarded by the administrator's permission is a tool, whatever its cog.
+    guarded = [command for command in every.values()
+               if any("has_permissions" in check.__qualname__ for check in command.checks)]
+    assert len(guarded) >= 40
+    assert all(pace.admin_tool(command) for command in guarded)
+    # ... and most of the game still counts.
+    assert sum(not pace.admin_tool(command) for command in every.values()) >= 30
+
+
+def test_a_group_inherits_the_administrators_check():
+    @commands.group(name="grupa")
+    @commands.has_permissions(administrator=True)
+    async def group(ctx):  # pragma: no cover - never invoked
+        pass
+
+    @group.command(name="pod")
+    async def sub(ctx):  # pragma: no cover - never invoked
+        pass
+
+    assert pace.admin_tool(group) and pace.admin_tool(sub)
+    assert pace.admin_tool(SimpleNamespace(cog_name="Pets", checks=[group.checks[0]]))
+    assert not pace.admin_tool(SimpleNamespace(cog_name="Pets", checks=[]))
+
+
+async def test_an_administrators_command_typed_on_the_boss_channel_does_not_count(game, writes):
+    ala, ewa, ola = game.add_member("Ala"), game.add_member("Ewa"), game.add_member("Ola")
+    ewa.guild_permissions = discord.Permissions.all()
+    game.channel.type = discord.ChannelType.text  # (the permission check asks; as test_achievements_cog)
+    await game.bot.load_extension("altermmo.cogs.general")
+    await _run(game, ala, "!ping")
+    await _run(game, ewa, "!clear")  # (refused or not: a tool, not playing)
+    await _run(game, ola, "!clear")
+    await asyncio.sleep(0.05)
+    assert set(pace.activity(game.bot).seen) == {ala.id}
+    assert [player for player, _ in writes] == [ala.id]
+
+
 async def _run(game, member, content: str, *, channel=None) -> None:
     """``member`` types a command; it goes through discord.py's real command machinery (as test_items)."""
     channel = channel or game.channel
