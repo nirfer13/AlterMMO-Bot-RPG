@@ -297,7 +297,9 @@ def test_the_panel_button_sits_next_to_the_rankings_with_its_permanent_id():
         assert labels.index("Najrzadszy towarzysz") == labels.index("Rankingi") + 1
         rows = [item.row for item in children]
         assert all(rows.count(row) <= 5 for row in set(rows)) and len(children) <= 25
-        assert "💠 **Najrzadszy towarzysz** - " in hub.PANEL_GAME_TEXT
+        from altermmo.features import guide
+
+        assert "💠 **Najrzadszy towarzysz** - " in guide.BUTTONS_TEXT
     finally:
         view.stop()
 

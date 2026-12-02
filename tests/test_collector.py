@@ -2012,7 +2012,7 @@ def test_the_game_panel_names_the_rank_among_the_supporters_benefits():
     assert patchnotes.spoiler_in_text(line) is None and not any(character.isdigit() for character in line)
     for word in ("%", "<@", "lobby", "Horus", "!kolekcjoner"):
         assert word not in line, word
-    assert len(line) <= 240 and len(hub.PANEL_TEXT) <= 4096
+    assert len(line) <= 240 and len(hub.PANEL_SUPPORT_TEXT) <= 4096
 
 
 def test_the_patch_notes_tell_the_players():

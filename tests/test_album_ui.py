@@ -1035,7 +1035,9 @@ def test_the_help_and_the_panel_mention_the_album():
     assert "!album" in help_cog.HELP_TEXT and "!kolekcja" in help_cog.HELP_TEXT
     supporters = dict(help_cog.HELP_FIELDS)["🙏 Wspierający"]
     assert "- !album - " in supporters and len(supporters) <= 1024
-    assert "📖 **Album**" in hub.PANEL_GAME_TEXT and "(**!album**)" in hub.PANEL_SUPPORT_TEXT
+    from altermmo.features import guide
+
+    assert "📖 **Album**" in guide.BUTTONS_TEXT and "(**!album**)" in hub.PANEL_SUPPORT_TEXT
     for secret in ("holo", "pieczę", "ramk", "smok", "zjaw", "68"):
         assert secret not in hub.PANEL_BENEFITS[-1].lower()
 

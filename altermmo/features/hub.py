@@ -8,10 +8,12 @@ it.  Posting it again replaces the previous panel: its id is remembered in
 out on the test channel never removes the real one) and the old message is
 deleted - a panel somebody already removed by hand is simply skipped.
 
-Its text has two parts: how the game is played (:data:`PANEL_GAME_TEXT`) and,
-since 2026-11-20, what supporters get on top and where one becomes a
-supporter (:data:`PANEL_SUPPORT_TEXT`: the supporter roles of
-:mod:`altermmo.features.patrons` as role mentions, the benefits, the links).
+Its text (since 2026-12-02) only says how a newcomer starts
+(:data:`PANEL_GAME_TEXT`); everything else - every button, the boss, what
+supporters get on top and where one becomes a supporter
+(:data:`PANEL_SUPPORT_TEXT`: the supporter roles of
+:mod:`altermmo.features.patrons` as role mentions, the benefits, the links) -
+is in the chapters of the "Przewodnik" button (:mod:`altermmo.features.guide`).
 A panel that is already pinned gets the current text by itself after the next
 start of the bot (:func:`refresh_panel`); nobody has to type ``!panel`` again.
 
@@ -105,37 +107,27 @@ MISSIONS_ID = BUTTON_PREFIX + "missions"
 HELP_ID = BUTTON_PREFIX + "help"
 #: The rarest companion of the game (2026-12-01, ``!najrzadszy``); permanent like the others - it must never change.
 RAREST_ID = BUTTON_PREFIX + "rarest"
+#: The guide (2026-12-02, features/guide.py); permanent like the others - it must never change.
+GUIDE_ID = BUTTON_PREFIX + "guide"
 NOTIFY_ID = BUTTON_PREFIX + "notify"
 
 #: ⚔️, not 🎮: the gamepad is a dark grey shape on Discord's dark theme (screenshots, 2026-12-01).
 PANEL_TITLE = "⚔️ Wordian - Panel gry"
-#: What the buttons do and how the game is played.
+#: How a newcomer starts (owner, 2026-12-02: "żeby nowy gracz wiedział, jak zacząć, czyli po prostu
+#: opisać polowanie, wieżę, no i że może zgarnąć dzięki temu towarzysza, a później wysłać go na zlecenie").
+#: Every other button, the boss's details and the supporters' benefits are in the "Przewodnik"
+#: (features/guide.py) - in the words the panel had before, nothing more.
 PANEL_GAME_TEXT = (
-    "Witaj, łowco! Stąd ruszysz na przygodę jednym kliknięciem. Wpisywane komendy działają tak jak "
-    "dotąd - ich listę znajdziesz pod przyciskiem **Pomoc**.\n\n"
-    "⚔️ **Polowanie** - zapoluj na zwykłe stwory (raz dziennie, modlitwa w kapliczce może to odnowić). "
-    "Inni łowcy dołączą przyciskiem pod potworem.\n"
-    "🏰 **Wieża** - wyrusz na eksplorację Wieży Śmierci (raz w tygodniu - **Klucz do wieży** otworzy ją "
-    "ponownie). Im wyżej, tym trudniej!\n"
-    "🧭 **Zlecenia** - raz dziennie wyślij towarzysza na zlecenie z tablicy: szansę powodzenia poznasz przed "
-    "wysłaniem, a im trudniejsze i dłuższe zlecenie, tym lepszy łup.\n"
-    "🐾 **Towarzysz**, 🐴 **Stajnia**, 💎 **Klejnoty** - podejrzyj swojego towarzysza, stajnię "
-    "i klejnoty umiejętności.\n"
-    "🎒 **Przedmioty** - wszystko, co nosisz w sakwie, w jednym miejscu (także zanim zdobędziesz "
-    "towarzysza).\n"
-    "🏆 **Rankingi** - sezonowy ranking łowców, Wieża Śmierci, najbardziej utalentowani towarzysze "
-    "i ranking kolekcji albumów.\n"
-    "💠 **Najrzadszy towarzysz** - najcenniejszy pupil w całym Wordianie (punkty jak za kartę w albumie) "
-    "i jego właściciel.\n"
-    "🏅 **Osiągnięcia** - Twoje kolekcjonerskie osiągnięcia (dla wspierających).\n"
-    "📖 **Album** - kolekcja Twoich poświęconych towarzyszy (dla wspierających).\n"
-    "❓ **Pomoc** - wszystkie komendy gry.\n"
-    "🔔 **Powiadomienia** - kliknij, żeby dostać rolę **Łowca Potworów** i wiedzieć o bossach, "
-    "wydarzeniach i nowościach w grze; kolejne kliknięcie ją zdejmuje.\n\n"
-    "👹 **Boss** pojawia się na tym kanale co kilkanaście minut do kilkunastu godzin - kliknij "
-    "**Zaatakuj** pod jego obrazkiem albo wpisz **!zaatakuj**.\n"
+    "Witaj, łowco! Tak zaczniesz przygodę:\n\n"
+    "⚔️ **Polowanie** - zapoluj na zwykłe stwory (raz dziennie). Inni łowcy dołączą przyciskiem pod potworem.\n"
+    "🏰 **Wieża** - wyrusz na eksplorację Wieży Śmierci (raz w tygodniu). Im wyżej, tym trudniej!\n"
+    "🥚 W łupach z polowania i Wieży możesz znaleźć **jajo towarzysza** - Twojego pupila, który pomaga "
+    "w walkach (🐾 **Towarzysz**).\n"
+    "🧭 **Zlecenia** - raz dziennie wyślij towarzysza na zlecenie z tablicy. Im trudniejsze, tym lepszy łup.\n\n"
+    "👹 **Boss** pojawia się na tym kanale co jakiś czas - kliknij **Zaatakuj** pod jego obrazkiem.\n"
     "⌨️ **Walki** toczą się na klawiaturze: wpisz podane słowo, zanim minie czas! "
-    "<:PepoG:790963160528977980>"
+    "<:PepoG:790963160528977980>\n\n"
+    "📜 Pozostałe przyciski, benefity dla wspierających i więcej o grze znajdziesz w **Przewodniku**."
 )
 #: What supporters get, in player language: one line per benefit, each one checked against the
 #: code that grants it (every place that asks ``patrons.check_if_patron`` / ``patrons.get_patron``):
@@ -181,8 +173,9 @@ PANEL_SUPPORT_TEXT = (
     + "\n".join(PANEL_BENEFITS)
     + f"\n\n**Wesprzyj AlterMMO:** {PANEL_LINKS}"
 )
-#: The whole description of the panel (Discord's limit: 4096 characters; ``tests/test_ui_hub.py``).
-PANEL_TEXT = PANEL_GAME_TEXT + "\n\n" + PANEL_SUPPORT_TEXT
+#: The whole description of the panel (since 2026-12-02 only the start; the supporters' part is the
+#: guide's chapter "Dla wspierających", features/guide.py).
+PANEL_TEXT = PANEL_GAME_TEXT
 PANEL_FOOTER = "Polowanie, Wieża i Zlecenia działają tylko na tym kanale i nie wtedy, gdy trwa inne wydarzenie."
 PANEL_COLOUR = 0x42F34C
 
@@ -304,6 +297,15 @@ class HubView(ui.GameView):
                        custom_id=HELP_ID)
     async def help(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await help_clicked(interaction)
+
+    # (Owner, 2026-12-02: the panel says only how to start - "jeden przycisk, który ewentualnie później
+    # się rozgałęzia" holds the rest.)
+    @discord.ui.button(label="Przewodnik", emoji="📜", style=discord.ButtonStyle.success, row=3,
+                       custom_id=GUIDE_ID)
+    async def guide(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        from . import guide
+
+        await guide.guide_clicked(interaction)
 
     @discord.ui.button(label="Powiadomienia", emoji="🔔", style=discord.ButtonStyle.secondary, row=3,
                        custom_id=NOTIFY_ID)

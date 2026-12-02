@@ -80,7 +80,7 @@ HELP_FIELDS: tuple[tuple[str, str], ...] = (
 - !osiagniecia - Pokazuje Twoje kolekcjonerskie osiągnięcia i ile ich już masz.
 - !album - Album Twoich poświęconych towarzyszy (każdy trafia tam po **!porzucam**): przeglądaj go i kompletuj kolekcję. Skrót !kolekcja.
 - !rankingalbumow - Ranking najcenniejszych kolekcji wspierających. Pierwsze miejsce nosi rangę **Kolekcjoner Pupili** - dodatkowa szansa w giveawayach. Skróty !rankingkolekcji, !ra.
-Wszystkie benefity wspierających i sposoby wsparcia znajdziesz w przypiętym **Panelu gry**."""),
+Wszystkie benefity wspierających i sposoby wsparcia znajdziesz w przypiętym **Panelu gry** (przycisk **Przewodnik**)."""),
 )
 
 #: The whole help as one text (kept for code and tests that read it as before).

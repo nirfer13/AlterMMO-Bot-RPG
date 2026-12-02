@@ -20,19 +20,19 @@ from altermmo.cogs import help as help_cog
 from altermmo.core import challenge, guards, io, ui
 from altermmo.core.db import DatabaseUnavailable
 from altermmo.core.state import BossPhase
-from altermmo.features import achievements, album, albumrank, daily, hub, items, patrons, pets, skills, tower
+from altermmo.features import achievements, album, albumrank, daily, guide, hub, items, patrons, pets, skills, tower
 
 from fakes import FakeInteraction, FakeMember, FakeMessage
 from test_pets import add_owner, add_pet
 from test_ui_daily import active_gem, collector
 
 LABELS = ["Polowanie", "Wieża", "Zlecenia", "Towarzysz", "Stajnia", "Klejnoty", "Przedmioty", "Rankingi",
-          "Najrzadszy towarzysz", "Osiągnięcia", "Album", "Pomoc", "Powiadomienia"]
+          "Najrzadszy towarzysz", "Osiągnięcia", "Album", "Pomoc", "Przewodnik", "Powiadomienia"]
 #: The custom ids of the panel's buttons: panels pinned long ago still send exactly these.
 BUTTON_IDS = ["altermmo:hub:hunt", "altermmo:hub:tower", "altermmo:hub:missions", "altermmo:hub:pet",
               "altermmo:hub:stable", "altermmo:hub:gems", "altermmo:hub:items", "altermmo:hub:rankings",
               "altermmo:hub:rarest", "altermmo:hub:achievements", "altermmo:hub:album", "altermmo:hub:help",
-              "altermmo:hub:notify"]
+              "altermmo:hub:guide", "altermmo:hub:notify"]
 PATRON = patrons.PATRON_ROLES[0]
 #: Typed words the help mentions that are not commands (answers inside a flow).
 TYPED_WORDS = {"potwierdzam", "tak"}
@@ -180,7 +180,8 @@ async def test_every_extension_loads_and_permanent_buttons_never_share_an_id(gam
             "altermmo:boss-detect-off"} <= set(ids)
     assert {hub.HUNT_ID, hub.TOWER_ID, hub.MISSIONS_ID, hub.PET_ID, hub.STABLE_ID, hub.GEMS_ID, hub.ITEMS_ID,
             hub.RANKINGS_ID, hub.RAREST_ID, hub.ACHIEVEMENTS_ID, hub.ALBUM_ID, hub.HELP_ID,
-            hub.NOTIFY_ID} == set(BUTTON_IDS) <= set(ids)
+            hub.GUIDE_ID, hub.NOTIFY_ID} == set(BUTTON_IDS) <= set(ids)
+    assert {chapter.custom_id for chapter in guide.CHAPTERS} | {guide.CONTENTS_ID} <= set(ids)
     # Every permanent view is stateless and never times out.
     assert all(view.timeout is None for view in bot.persistent_views)
 
@@ -231,7 +232,8 @@ def test_help_embed_fits_discord_limits_and_mentions_the_buttons():
     assert "Patroni mogą" not in text and str(patrons.CRAFTER_ROLE) not in text
 
 
-@pytest.mark.parametrize("text", [hub.PANEL_TEXT, hub.PANEL_FOOTER, help_cog.HELP_TEXT])
+@pytest.mark.parametrize("text", [hub.PANEL_TEXT, hub.PANEL_FOOTER, help_cog.HELP_TEXT,
+                                  *(chapter.text for chapter in guide.CHAPTERS)])
 def test_panel_and_help_promise_no_private_answers(text):
     """Owner's decision of 2026-11-20: nothing the bot says is "visible only to you"."""
     lowered = text.lower()
@@ -244,7 +246,7 @@ def test_panel_and_help_promise_no_private_answers(text):
 def test_panel_fits_discord_limits_and_stays_compact():
     embed = hub.panel_embed()
     assert embed.title == hub.PANEL_TITLE and embed.footer.text == hub.PANEL_FOOTER
-    assert embed.description == hub.PANEL_TEXT == hub.PANEL_GAME_TEXT + "\n\n" + hub.PANEL_SUPPORT_TEXT
+    assert embed.description == hub.PANEL_TEXT == hub.PANEL_GAME_TEXT
     assert len(embed.description) <= 4096 and len(embed) <= 6000         # Discord's limits
     assert len(embed.title) <= 256 and len(embed.footer.text) <= 2048 and not embed.fields
     # A pinned message everybody sees: the supporters' part is no longer than the game's part
@@ -256,17 +258,18 @@ def test_panel_fits_discord_limits_and_stays_compact():
     # (The achievements line also names the "Osiągnięcia" button and !osiagniecia.)
     assert all(len(line) <= 240 for line in hub.PANEL_BENEFITS)
 
-    # One line of the game's part per button, in the order of the buttons.
+    # One line of the guide's "Przyciski panelu" per button, in the order of the buttons.
     for label in LABELS:
-        assert f"**{label}**" in hub.PANEL_GAME_TEXT, label
-    order = [hub.PANEL_GAME_TEXT.index(f"**{label}** - ")
-             for label in ("Rankingi", "Najrzadszy towarzysz", "Osiągnięcia", "Album", "Pomoc", "Powiadomienia")]
+        assert f"**{label}**" in guide.BUTTONS_TEXT, label
+    order = [guide.BUTTONS_TEXT.index(f"**{label}** - ")
+             for label in ("Rankingi", "Najrzadszy towarzysz", "Osiągnięcia", "Album", "Pomoc", "Powiadomienia",
+                           "Przewodnik")]
     assert order == sorted(order)
-    assert "🏅 **Osiągnięcia** - Twoje kolekcjonerskie osiągnięcia (dla wspierających).\n" in hub.PANEL_GAME_TEXT
-    assert "📖 **Album** - kolekcja Twoich poświęconych towarzyszy (dla wspierających).\n" in hub.PANEL_GAME_TEXT
+    assert "🏅 **Osiągnięcia** - Twoje kolekcjonerskie osiągnięcia (dla wspierających).\n" in guide.BUTTONS_TEXT
+    assert "📖 **Album** - kolekcja Twoich poświęconych towarzyszy (dla wspierających).\n" in guide.BUTTONS_TEXT
     # (Owner, the evening of 2026-12-01: no supporters' remark next to the rankings - it read as if every
     # ranking were for supporters only; the help's "Przyciski:" paragraph neither.)
-    rankings = next(line for line in hub.PANEL_GAME_TEXT.splitlines() if line.startswith("🏆 **Rankingi**"))
+    rankings = next(line for line in guide.BUTTONS_TEXT.splitlines() if line.startswith("🏆 **Rankingi**"))
     assert rankings == ("🏆 **Rankingi** - sezonowy ranking łowców, Wieża Śmierci, najbardziej utalentowani "
                         "towarzysze i ranking kolekcji albumów.")
     buttons = next(line for line in help_cog.HELP_INTRO.splitlines() if line.startswith("👆 **Przyciski:**"))
@@ -284,7 +287,7 @@ async def test_the_items_button_follows_the_gems_and_shows_the_bag_also_without_
         assert str(button.emoji) == "🎒" and button.style is discord.ButtonStyle.secondary
     finally:
         view.stop()
-    assert "🎒 **Przedmioty** - " in hub.PANEL_GAME_TEXT
+    assert "🎒 **Przedmioty** - " in guide.BUTTONS_TEXT
     ala = game_db.add_member("Ala")                                      # no pet, nothing at all
     panel = await panel_on(game_db)
     click = await game_db.click(panel, ala, "Przedmioty")
@@ -309,7 +312,7 @@ def test_the_missions_button_follows_the_tower_and_has_its_line():
     # (2026-11-26: "raz w tygodniu" with the Klucz do wieży that opens the door again.)
     assert ("🏰 **Wieża** - wyrusz na eksplorację Wieży Śmierci (raz w tygodniu - **Klucz do wieży** otworzy ją "
             "ponownie). Im wyżej, tym trudniej!\n"
-            "🧭 **Zlecenia** - raz dziennie wyślij towarzysza na zlecenie z tablicy") in hub.PANEL_GAME_TEXT
+            "🧭 **Zlecenia** - raz dziennie wyślij towarzysza na zlecenie z tablicy") in guide.BUTTONS_TEXT
     assert hub.PANEL_FOOTER == ("Polowanie, Wieża i Zlecenia działają tylko na tym kanale i nie wtedy, gdy trwa "
                                 "inne wydarzenie.")
     assert "wysyła towarzysza na zlecenie" in help_cog.HELP_INTRO
@@ -324,7 +327,8 @@ def test_panel_buttons_fit_discord_limits_and_keep_their_ids():
         # Discord: at most 5 rows of at most 5 buttons; ids of at most 100 characters, labels of 80.
         per_row = collections.Counter(item.row for item in children)
         # (2026-12-01: "Najrzadszy towarzysz" fills row 2, next to "Rankingi".)
-        assert per_row == {0: 3, 1: 4, 2: 5, 3: 1} and max(per_row.values()) <= 5 and len(per_row) <= 5
+        # (2026-12-02: "Przewodnik" before "Powiadomienia" on the last row.)
+        assert per_row == {0: 3, 1: 4, 2: 5, 3: 2} and max(per_row.values()) <= 5 and len(per_row) <= 5
         assert all(len(item.custom_id) <= 100 and len(item.label) <= 80 for item in children)
         # The ids of the buttons that existed before never change (old pinned panels send them);
         # the new button got its own one.
@@ -335,11 +339,11 @@ def test_panel_buttons_fit_discord_limits_and_keep_their_ids():
         shelf = next(item for item in children if item.custom_id == hub.ALBUM_ID)
         assert hub.ALBUM_ID == "altermmo:hub:album" and shelf.label == "Album" and shelf.row == 2
         assert str(shelf.emoji) == "📖" and shelf.style is discord.ButtonStyle.secondary
-        # "Powiadomienia" (2026-11-22): the last button, alone on a row under the others.
+        # "Powiadomienia" (2026-11-22): the last button, on a row under the others (with "Przewodnik").
         bell = children[-1]
         assert bell.custom_id == hub.NOTIFY_ID == "altermmo:hub:notify" and bell.label == "Powiadomienia"
         assert str(bell.emoji) == "🔔" and bell.style is discord.ButtonStyle.secondary
-        assert bell.row == 3 > max(item.row for item in children[:-1])
+        assert bell.row == 3 > max(item.row for item in children[:-2]) and children[-2].row == 3
         assert not bell.custom_id.startswith(ui.FLOW_PREFIX) and view.is_persistent()
     finally:
         view.stop()
@@ -387,13 +391,14 @@ def test_panel_names_the_supporter_roles_the_benefits_and_the_links():
     assert "ramk" not in benefits.lower() and "shiny" not in benefits.lower()
 
     # The links: Patronite first and recommended, exactly the owner's addresses, as markdown links.
-    assert lines[-2] == "" and lines[-1] == hub.PANEL_TEXT.rsplit("\n", 1)[-1] == (
+    assert lines[-2] == "" and lines[-1] == guide.CHAPTERS[-1].text.rsplit("\n", 1)[-1] == (
         "**Wesprzyj AlterMMO:** **[Patronite](https://patronite.pl/altermmo)** (polecane)"
         " • [YouTube AlterMMO](http://youtube.com/@AlterMMO/join)"
         " • [YouTube Surowe AlterMMO](http://youtube.com/@Surowe_AlterMMO/join)"
         " • [Twitch](https://www.twitch.tv/products/altermmo_pl)")
     assert re.findall(r"\]\((\S+?)\)", lines[-1]) == [url for _, url in patrons.SUPPORT_LINKS]
-    assert hub.PANEL_TEXT.count("http") == 4                             # no bare address anywhere else
+    assert hub.PANEL_SUPPORT_TEXT.count("http") == 4                     # no bare address anywhere else
+    assert "http" not in hub.PANEL_TEXT                                  # (since 2026-12-02: in the guide)
 
 
 async def test_every_command_the_panel_names_exists_and_is_for_players(game, monkeypatch):
@@ -401,8 +406,9 @@ async def test_every_command_the_panel_names_exists_and_is_for_players(game, mon
     monkeypatch.setattr(bot.supervisor, "start", lambda *args, **kwargs: None)
     for extension in bot_module.EXTENSIONS:
         await bot.load_extension(extension)
-    named = set(re.findall(r"!(\w+)", hub.PANEL_TEXT))
-    assert not re.search(r"\$[^\W\d_]", hub.PANEL_TEXT)                 # commands are named with "!" only
+    every = "\n".join([hub.PANEL_TEXT, *(chapter.text for chapter in guide.CHAPTERS)])
+    named = set(re.findall(r"!(\w+)", every))
+    assert not re.search(r"\$[^\W\d_]", every)                         # commands are named with "!" only
     assert {"zaatakuj", "transformacja", "modlitwa"} <= named
     for word in named:
         command = bot.get_command(word)
@@ -448,7 +454,7 @@ async def test_panel_is_posted_pinned_remembered_and_survives_the_purge(game, co
     labels = [item.label for item in message.view.children]
     assert labels == LABELS
     rows = [item.row for item in message.view.children]
-    assert rows == [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3]
+    assert rows == [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3]
     assert [item.custom_id for item in message.view.children] == BUTTON_IDS
     styles = {item.label: item.style for item in message.view.children}
     assert styles["Polowanie"] is styles["Wieża"] is styles["Zlecenia"] is discord.ButtonStyle.primary
@@ -986,8 +992,9 @@ async def test_pinned_panel_gets_the_current_text_after_a_start(game, cog):
     assert await hub.refresh_panel(bot) is True
     assert panel.embeds[0].title == hub.PANEL_TITLE == "⚔️ Wordian - Panel gry"
     assert "tylko Ty" not in panel.embeds[0].description and panel.pinned
-    # ... so the supporters' part (2026-11-20) reaches a panel pinned earlier without a new !panel.
-    assert panel.embeds[0].description == hub.PANEL_TEXT and "Dodatkowe benefity dla" in hub.PANEL_TEXT
+    # ... so the short start (2026-12-02) reaches a panel pinned earlier without a new !panel.
+    assert panel.embeds[0].description == hub.PANEL_TEXT and "**Przewodniku**" in hub.PANEL_TEXT
+    assert "Przewodnik" in [item.label for item in panel.view.children]
     assert (await game.click(panel, game.add_member("Ala"), "Pomoc")).response.deferred   # the buttons work
 
     await panel.delete()                                                 # removed by hand: no error
@@ -1028,7 +1035,7 @@ def http_error(kind, status: int, code: int, message: str):
 
 
 def test_panel_names_the_notifications_button():
-    (line,) = [line for line in hub.PANEL_GAME_TEXT.split("\n") if "**Powiadomienia**" in line]
+    (line,) = [line for line in guide.BUTTONS_TEXT.split("\n") if "**Powiadomienia**" in line]
     assert line.startswith("🔔 **Powiadomienia** - ") and "**Łowca Potworów**" in line
     for what in ("bossach", "wydarzeniach", "nowościach"):                # bosses, events, patch notes
         assert what in line
