@@ -1,0 +1,249 @@
+"""The potions: drunk with ``!mikstura <rodzaj>``, each strengthens one of its drinker's companion skills for his next fight.
+
+The owner's request of 2026-12-02: "nowe przedmioty w postaci mikstur, które działają na następną stoczoną
+walkę. Na przykład mikstura spowolnienia, która daje dodatkowe 10% spowolnienia. Mikstura crita, która zwiększa
+szanse na uderzenie krytyczne o 10%. Mikstura bloku. Czy mikstura zastąpienia ataku."
+
+* Four kinds (:data:`KINDS`), each adds :data:`BONUS` percentage points to one of the skills the fights read
+  (``boss._PET_SKILL_KEYS``): spowolnienie (``SLOW_PERC``: more time for every word), krytyk (``CRIT_PERC``: a
+  right word may count twice), blok (``DEF_PERC``: a mistake may be blocked), zastąpienie ataku
+  (``REPLACE_PERC``: the companion may type the word for you).  They work also for a player without a
+  companion - the skills are the fight's, the potion lends them.
+* They drop (``config/lootConfig.json`` / ``config/mobLootConfig.json``, loot ids 42-45 - :mod:`items`).
+* ``!mikstura <rodzaj>`` (or the potion's button under ``!przedmioty``) takes one (atomically) and notes in
+  ``runtime.json`` that the player drank it (:data:`_KEY`).  Different kinds add up; the same kind twice before
+  the next fight is refused and nothing is taken.
+* The next fight - exactly where the 100-letnie wino works (``features/wine.py``: a hunt, a boss alone or in a
+  party, a floor of the tower, a deity) - takes the notes away (:func:`pour`) and adds the bonuses; one line
+  before the countdown names who fights strengthened and by what (:func:`say_felt`).  Not in a duel, the
+  tournament or the training: the opponent there is another player.  A deity's test fight only shows them
+  (they wait for the real one).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import time
+import unicodedata
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Iterable, MutableMapping
+
+import discord
+
+from . import items
+
+if TYPE_CHECKING:
+    from ..bot import AlterBot
+    from ..core.scene import Scene
+
+log = logging.getLogger(__name__)
+
+#: What one potion adds to its skill for the next fight (percentage points).
+BONUS = 10
+#: ``runtime.json``: ``{"<player id>": {"<item key>": unix time}}`` - the potions drunk for the next fight.
+_KEY = "potions_drunk"
+
+
+@dataclass(frozen=True)
+class Kind:
+    #: The item's key (``items.POTION_*``).
+    item: str
+    #: The skill it adds to (as the fights read it).
+    stat: str
+    #: What ``!mikstura`` takes (the first is shown in the hints); compared without case and Polish letters.
+    words: tuple[str, ...]
+    #: A short name in the line before the fight.
+    short: str
+
+
+KINDS: tuple[Kind, ...] = (
+    Kind(items.POTION_SLOW, "SLOW_PERC", ("spowolnienie", "spowolnienia", "slow"), "spowolnienie"),
+    Kind(items.POTION_CRIT, "CRIT_PERC", ("krytyk", "kryt", "crit", "krytyka", "krytyczne"), "krytyk"),
+    Kind(items.POTION_BLOCK, "DEF_PERC", ("blok", "bloku", "block", "obrona"), "blok"),
+    Kind(items.POTION_REPLACE, "REPLACE_PERC", ("zastapienie", "zastapienia", "zastapienieataku", "replace"),
+         "zastąpienie ataku"),
+)
+BY_ITEM = {kind.item: kind for kind in KINDS}
+
+MSG_WHICH = ("Którą miksturę chcesz wypić, <@{player_id}>? Wpisz np. **!mikstura krytyk** - rodzaje: "
+             "**spowolnienie**, **krytyk**, **blok**, **zastąpienie**.")
+MSG_NONE = "Nie masz mikstury: **{name}**, <@{player_id}>."
+MSG_OFF = "Mikstury są chwilowo niedostępne, <@{player_id}>."
+MSG_AGAIN = ("Ta mikstura już w Tobie buzuje, <@{player_id}> - druga taka sama poczeka, aż stoczysz kolejną walkę.")
+MSG_DRUNK = "🧪 <@{player_id}> wypija miksturę: **{name}**. Działa w następnej walce (+{bonus}%)."
+MSG_FAILED = "Coś poszło nie tak, <@{player_id}> <:Sadge:936907659142111273> Mikstura została w buteleczce."
+#: Before the countdown of a fight in which potions work.
+MSG_FELT = "🧪 Mikstury działają: {who}"
+LOG_UNSURE = ("Nie wiadomo, czy mikstura ({name}) gracza <@{player_id}> została zabrana - baza danych nie odpowiedziała "
+              "(`{error}`). Sprawdź PLAYER_ITEMS i w razie potrzeby oddaj ją: `!DajPrzedmiot @gracz {name} 1`")
+LOG_NOT_NOTED = ("Mikstura ({name}) gracza <@{player_id}> została zabrana, ale nie dało się zapisać, że ją wypił "
+                 "(`{error}`), i nie wróciła do niego - oddaj ją: `!DajPrzedmiot @gracz {name} 1`")
+
+
+def _folded(text: Any) -> str:
+    text = unicodedata.normalize("NFKD", str(text or "").replace("ł", "l").replace("Ł", "L"))
+    return "".join(char for char in text.casefold() if char.isalnum())
+
+
+def kind_of(text: Any) -> Kind | None:
+    """The kind ``text`` names (a word of :attr:`Kind.words`, the item's name or key); None when none."""
+    wanted = _folded(text)
+    if not wanted:
+        return None
+    for kind in KINDS:
+        item = items.BY_KEY[kind.item]
+        if wanted in {_folded(word) for word in kind.words} | {_folded(item.name), _folded(item.key)}:
+            return kind
+    return None
+
+
+def _drunk(bot: "AlterBot") -> dict[str, dict[str, Any]]:
+    value = bot.store.runtime_get(_KEY) or {}
+    if not isinstance(value, dict):
+        return {}
+    return {str(player): dict(kinds) for player, kinds in value.items() if isinstance(kinds, dict)}
+
+
+def waiting(bot: "AlterBot", player_id: Any) -> list[Kind]:
+    """The potions the player drank for his next fight (none: []).  Never raises."""
+    try:
+        noted = _drunk(bot).get(str(int(getattr(player_id, "id", player_id))), {})
+        return [kind for kind in KINDS if kind.item in noted]
+    except Exception:  # noqa: BLE001 - unknown: as if he had drunk nothing
+        log.exception("Potions: could not read who drank.")
+        return []
+
+
+def strengthened(pet: dict[str, Any], kinds: Iterable[Kind]) -> dict[str, Any]:
+    """A copy of ``pet`` (the skills a fight reads) with every potion of ``kinds`` added."""
+    pet = dict(pet)
+    for kind in kinds:
+        pet[kind.stat] = float(pet.get(kind.stat, 0) or 0) + BONUS
+    return pet
+
+
+def pour(bot: "AlterBot", pets: MutableMapping[Any, dict[str, Any]], *, consume: bool = True) -> dict[int, list[Kind]]:
+    """At the start of a fight: the drinkers among ``pets``' players get their potions now.  Never raises.
+
+    ``pets`` maps a player (id) to his skills, as the fights read them; a drinker's entry is replaced by a copy
+    with the bonuses (:func:`strengthened`) and - ``consume`` - his notes are taken away (one fight).
+    Synchronous: nothing waits for the database.  Returns ``{player id: the kinds}``.
+    """
+    try:
+        drunk = _drunk(bot)
+        if not drunk:
+            return {}
+        poured: dict[int, list[Kind]] = {}
+        for key in list(pets):
+            player_id = int(getattr(key, "id", key))
+            noted = drunk.get(str(player_id))
+            if not noted:
+                continue
+            kinds = [kind for kind in KINDS if kind.item in noted]
+            if not kinds:
+                continue
+            pets[key] = strengthened(pets[key], kinds)
+            poured[player_id] = kinds
+            if consume:
+                drunk.pop(str(player_id), None)
+        if poured and consume:
+            bot.store.runtime_set(_KEY, drunk)
+            log.info("Potions: %s work in this fight.", {player: [kind.item for kind in kinds]
+                                                          for player, kinds in poured.items()})
+        return poured
+    except Exception:  # noqa: BLE001 - the fight goes on without the potions
+        log.exception("Potions: could not pour for %s.", list(pets))
+        return {}
+
+
+def pour_one(bot: "AlterBot", player_id: Any, pet: dict[str, Any], *,
+             consume: bool = True) -> tuple[dict[str, Any], dict[int, list[Kind]]]:
+    """:func:`pour` for a fight of one player: ``(his skills, {his id: the kinds} or {})``."""
+    one = {int(getattr(player_id, "id", player_id)): pet}
+    poured = pour(bot, one, consume=consume)
+    return next(iter(one.values())), poured
+
+
+async def say_felt(scene: "Scene", players: Iterable[Any], poured: dict[int, list[Kind]]) -> bool:
+    """The line before the countdown: who fights strengthened, by which potions.  Never raises.
+
+    True when the line was posted (``features/veterans.py`` then keeps a short pause to read it).
+    """
+    if not poured:
+        return False
+    parts = []
+    for player in players:
+        kinds = poured.get(int(getattr(player, "id", player)))
+        if kinds:
+            name = discord.utils.escape_markdown(str(getattr(player, "name", player)))
+            parts.append(f"**{name}** ({', '.join(kind.short for kind in kinds)})")
+    if not parts:
+        return False
+    try:
+        await scene.send(MSG_FELT.format(who="; ".join(parts)), allowed_mentions=discord.AllowedMentions.none())
+    except asyncio.CancelledError:
+        raise
+    except Exception:  # noqa: BLE001 - cosmetic
+        log.info("Potions: the line before the fight could not be posted.")
+        return False
+    return True
+
+
+async def drink(scene: "Scene", which: Any = "") -> bool:
+    """``!mikstura <rodzaj>`` of ``scene.author``: True when he drank (one potion taken, his next fight noted).
+
+    ``which``: a :class:`Kind`, or the text the player typed.
+    """
+    bot, member = scene.bot, scene.author
+    player_id = int(member.id)
+    mentions = discord.AllowedMentions(everyone=False, roles=False, users=[member])
+    kind = which if isinstance(which, Kind) else kind_of(which)
+
+    async def say(text: str, **extra: Any) -> None:
+        await scene.send(text.format(player_id=player_id, **extra), allowed_mentions=mentions)
+
+    if kind is None:
+        await say(MSG_WHICH)
+        return False
+    name = items.BY_KEY[kind.item].name
+    if kind in waiting(bot, player_id):
+        await say(MSG_AGAIN)
+        return False
+    try:
+        if not await items.table_ready(bot):
+            await say(MSG_OFF)
+            return False
+        left = await items.take(bot, player_id, kind.item)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - taken or not: unknown, the owner checks
+        log.exception("Potions: the %s of %s could not be taken.", kind.item, player_id)
+        with contextlib.suppress(Exception):
+            await bot.log_to_owner(LOG_UNSURE.format(player_id=player_id, name=name, error=type(exc).__name__),
+                                   ping=True)
+        await say(MSG_FAILED)
+        return False
+    if left is None:
+        await say(MSG_NONE, name=name)
+        return False
+    try:
+        drunk = _drunk(bot)
+        drunk.setdefault(str(player_id), {})[kind.item] = time.time()
+        bot.store.runtime_set(_KEY, drunk)
+    except Exception as exc:  # noqa: BLE001 - not noted: the potion goes back
+        log.exception("Potions: could not note that %s drank %s.", player_id, kind.item)
+        try:
+            await items.grant(bot, player_id, kind.item)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001
+            with contextlib.suppress(Exception):
+                await bot.log_to_owner(LOG_NOT_NOTED.format(player_id=player_id, name=name,
+                                                            error=type(exc).__name__), ping=True)
+        await say(MSG_FAILED)
+        return False
+    log.info("Potions: %s drank a %s (%s left).", player_id, kind.item, left)
+    await say(MSG_DRUNK, name=name, bonus=BONUS)
+    return True

@@ -1465,6 +1465,10 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
 
     pet, drank = wine.pour_one(bot, hunter.id, pet)  # (a 100-letnie wino: more time - features/wine.py)
     felt = await wine.say_felt(scene, [hunter], [hunter.id] if drank else [])
+    from . import potions
+
+    pet, quaffed = potions.pour_one(bot, hunter.id, pet)  # (potions for this fight - features/potions.py)
+    felt = await potions.say_felt(scene, [hunter], quaffed) or felt
     dust = await items.reserve_dust(bot, [hunter])  # (read now: nothing waits for the database in a round)
     from . import voiddim
 
@@ -2075,6 +2079,9 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
     from . import wine
 
     felt = await wine.say_felt(scene, players, wine.pour(bot, pets))  # (a 100-letnie wino: features/wine.py)
+    from . import potions
+
+    felt = await potions.say_felt(scene, players, potions.pour(bot, pets)) or felt  # (features/potions.py)
     dust = await items.reserve_dust(bot, players)  # (read now: nothing waits for the database in a round)
 
     await scene.send(veterans.opening(MSG_GROUP_START.format(mentions=mentions), skip_rules))

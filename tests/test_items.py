@@ -66,14 +66,19 @@ def test_the_registry_holds_the_owners_ids_and_names():
         (31, "sacrifice_ash", "Proch poświęcenia", "⚱️"),
         (32, "god_fragment_wrath", "Fragment Boga: Dłoń o czterech palcach", "✋"),
         (33, "god_fragment_eternity", "Fragment Boga: Stopa", "🦶"),
-        (34, "god_fragment_death", "Fragment Boga: Śmierć", "🕯️"), (35, "god_particle", "Cząstka Boga", "🌟")]
+        (34, "god_fragment_death", "Fragment Boga: Śmierć", "🕯️"), (35, "god_particle", "Cząstka Boga", "🌟"),
+        # (Owner, 2026-12-02: the rest kit and the four potions - they drop.)
+        (41, "rest_kit", "Zestaw do odpoczynku", "⛺"), (42, "potion_slow", "Mikstura spowolnienia", "🧪"),
+        (43, "potion_crit", "Mikstura krytyka", "🧪"), (44, "potion_block", "Mikstura bloku", "🧪"),
+        (45, "potion_replace", "Mikstura zastąpienia ataku", "🧪")]
     assert items.RESERVED_LOOT_IDS == (21, 23, 24) and not set(items.RESERVED_LOOT_IDS) & set(items.BY_LOOT_ID)
     # Only the Zwój przywołania lives in PETOWNER.
     assert [item.key for item in items.ITEMS if item.in_petowner] == ["summon_scroll"]
     assert all(len(item.key) <= 32 and item.hint and item.description and item.label for item in items.ITEMS)
     # No id of an older loot row (0-15) is taken; 26 and 27 are Dova's prizes (§12), 28 the stories' obol,
-    # 29 the Martwa Gałązka of the Mroczny las, 30 Stasiek's wine, 31 the Reaper's ash, 32-35 the god items.
-    assert min(items.BY_LOOT_ID) == 16 and max(items.BY_LOOT_ID) == 35
+    # 29 the Martwa Gałązka of the Mroczny las, 30 Stasiek's wine, 31 the Reaper's ash, 32-35 the god items,
+    # 41-45 the rest kit and the potions (40 is the Przysmak's loot row, no item).
+    assert min(items.BY_LOOT_ID) == 16 and max(items.BY_LOOT_ID) == 45 and 40 not in items.BY_LOOT_ID
     assert items.GOD_FRAGMENTS == ("god_fragment_wrath", "god_fragment_eternity", "god_fragment_death")
     assert items.GOD_PRIZES == (*items.GOD_FRAGMENTS, "god_particle")
     assert {items.BY_KEY[key].hint for key in items.GOD_FRAGMENTS} == {"zbierz wszystkie trzy i złącz je: **!zloz**"}
@@ -190,6 +195,8 @@ FINAL_WEIGHTS = {
         22: ((1, 2, 3, 3, 5), None, True),
         25: ((0.05, 0.1, 0.2, 0.3, 0.5), None, True),
         29: ((0, 0, 0, 0, 0), None, True),  # (the Martwa Gałązka: no boss drops it)
+        # (Owner, 2026-12-02: the rest kit and the potions - my weights, everywhere.)
+        **{loot_id: ((1, 1.5, 2, 2.5, 3), None, True) for loot_id in (41, 42, 43, 44, 45)},
     },
     "mobLootConfig.json": {
         16: ((0, 0, 1), ["world"], True),
@@ -200,6 +207,7 @@ FINAL_WEIGHTS = {
         22: ((1, 3, 6), None, True),
         25: ((0.02, 0.05, 0.3), None, True),
         29: ((0, 8, 15), ["forest"], True),  # (only the Mroczny las: its monsters are rare or unique)
+        **{loot_id: ((0.5, 1, 1.5), None, True) for loot_id in (41, 42, 43, 44, 45)},
     },
 }
 

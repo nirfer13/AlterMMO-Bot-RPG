@@ -46,6 +46,31 @@
 		"descr": "✨ **Nieuchwytny pył**! Szczypta czegoś, co nie chce dać się złapać. Nosisz go przy sobie - sam wie, kiedy się przydać.",
 		"weight": 0.02
 	},
+	{
+		"id": 41,
+		"descr": "⛺ **Zestaw do odpoczynku**! Koc, krzesiwo i trochę suchego prowiantu - po dzisiejszym polowaniu pozwoli zapolować jeszcze raz (**!odpoczynek**).",
+		"weight": 0.5
+	},
+	{
+		"id": 42,
+		"descr": "🧪 **Mikstura spowolnienia**! Gęsta i fioletowa - wypita przed walką daje więcej czasu na każde słowo (**!mikstura spowolnienie**).",
+		"weight": 0.5
+	},
+	{
+		"id": 43,
+		"descr": "🧪 **Mikstura krytyka**! Czerwona i musująca - wypita przed walką zwiększa szansę na krytyczne uderzenie (**!mikstura krytyk**).",
+		"weight": 0.5
+	},
+	{
+		"id": 44,
+		"descr": "🧪 **Mikstura bloku**! Szara jak żelazo - wypita przed walką zwiększa szansę na zablokowanie ataku (**!mikstura blok**).",
+		"weight": 0.5
+	},
+	{
+		"id": 45,
+		"descr": "🧪 **Mikstura zastąpienia ataku**! Zielona, pachnie mokrą sierścią - wypita przed walką zwiększa szansę, że towarzysz wyręczy Cię w ataku (**!mikstura zastąpienie**).",
+		"weight": 0.5
+	},
 		{
 			"id": 40,
 			"descr": "🦴 **Przysmak**! Twój towarzysz pochłonął go, zanim zdążyłeś się obejrzeć - i patrzy na Ciebie zupełnie inaczej niż przed chwilą...",
@@ -110,6 +135,31 @@
 		"id": 25,
 		"descr": "✨ **Nieuchwytny pył**! Szczypta czegoś, co nie chce dać się złapać. Nosisz go przy sobie - sam wie, kiedy się przydać.",
 		"weight": 0.05
+	},
+	{
+		"id": 41,
+		"descr": "⛺ **Zestaw do odpoczynku**! Koc, krzesiwo i trochę suchego prowiantu - po dzisiejszym polowaniu pozwoli zapolować jeszcze raz (**!odpoczynek**).",
+		"weight": 1
+	},
+	{
+		"id": 42,
+		"descr": "🧪 **Mikstura spowolnienia**! Gęsta i fioletowa - wypita przed walką daje więcej czasu na każde słowo (**!mikstura spowolnienie**).",
+		"weight": 1
+	},
+	{
+		"id": 43,
+		"descr": "🧪 **Mikstura krytyka**! Czerwona i musująca - wypita przed walką zwiększa szansę na krytyczne uderzenie (**!mikstura krytyk**).",
+		"weight": 1
+	},
+	{
+		"id": 44,
+		"descr": "🧪 **Mikstura bloku**! Szara jak żelazo - wypita przed walką zwiększa szansę na zablokowanie ataku (**!mikstura blok**).",
+		"weight": 1
+	},
+	{
+		"id": 45,
+		"descr": "🧪 **Mikstura zastąpienia ataku**! Zielona, pachnie mokrą sierścią - wypita przed walką zwiększa szansę, że towarzysz wyręczy Cię w ataku (**!mikstura zastąpienie**).",
+		"weight": 1
 	},
 		{
 			"id": 40,
@@ -191,6 +241,31 @@
 		"id": 25,
 		"descr": "✨ **Nieuchwytny pył**! Szczypta czegoś, co nie chce dać się złapać. Nosisz go przy sobie - sam wie, kiedy się przydać.",
 		"weight": 0.3
+	},
+	{
+		"id": 41,
+		"descr": "⛺ **Zestaw do odpoczynku**! Koc, krzesiwo i trochę suchego prowiantu - po dzisiejszym polowaniu pozwoli zapolować jeszcze raz (**!odpoczynek**).",
+		"weight": 1.5
+	},
+	{
+		"id": 42,
+		"descr": "🧪 **Mikstura spowolnienia**! Gęsta i fioletowa - wypita przed walką daje więcej czasu na każde słowo (**!mikstura spowolnienie**).",
+		"weight": 1.5
+	},
+	{
+		"id": 43,
+		"descr": "🧪 **Mikstura krytyka**! Czerwona i musująca - wypita przed walką zwiększa szansę na krytyczne uderzenie (**!mikstura krytyk**).",
+		"weight": 1.5
+	},
+	{
+		"id": 44,
+		"descr": "🧪 **Mikstura bloku**! Szara jak żelazo - wypita przed walką zwiększa szansę na zablokowanie ataku (**!mikstura blok**).",
+		"weight": 1.5
+	},
+	{
+		"id": 45,
+		"descr": "🧪 **Mikstura zastąpienia ataku**! Zielona, pachnie mokrą sierścią - wypita przed walką zwiększa szansę, że towarzysz wyręczy Cię w ataku (**!mikstura zastąpienie**).",
+		"weight": 1.5
 	},
 		{
 			"id": 40,

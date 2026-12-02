@@ -290,6 +290,10 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
 
     pet, drank = wine.pour_one(bot, hunter.id, pet)  # (a 100-letnie wino: this floor - features/wine.py)
     felt = await wine.say_felt(scene, [hunter], [hunter.id] if drank else [])
+    from . import potions
+
+    pet, quaffed = potions.pour_one(bot, hunter.id, pet)  # (potions: this floor - features/potions.py)
+    felt = await potions.say_felt(scene, [hunter], quaffed) or felt
     from . import voiddim
 
     powers = await voiddim.prepare(scene, [hunter])  # (the companions' powers, this floor - voiddim.py)

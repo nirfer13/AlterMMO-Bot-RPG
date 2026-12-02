@@ -893,6 +893,9 @@ async def hunt_mobs(scene: "Scene", rarity: int, is_player_boss: bool, player_bo
     from . import wine
 
     felt = await wine.say_felt(scene, hunters, wine.pour(bot, pets))  # (a 100-letnie wino: features/wine.py)
+    from . import potions
+
+    felt = await potions.say_felt(scene, hunters, potions.pour(bot, pets)) or felt  # (features/potions.py)
     dust = await items.reserve_dust(bot, hunters)  # (read now: nothing waits for the database in a round)
     from . import voiddim
 

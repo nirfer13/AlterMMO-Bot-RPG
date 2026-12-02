@@ -158,6 +158,14 @@ GOD_WRATH = "god_fragment_wrath"
 GOD_ETERNITY = "god_fragment_eternity"
 GOD_DEATH = "god_fragment_death"
 GOD_PARTICLE = "god_particle"
+#: The owner's items of 2026-12-02: the rest kit (``features/restkit.py``) and the four potions for the next fight
+#: (``features/potions.py``) - they drop (loot ids 41-45).
+REST_KIT = "rest_kit"
+POTION_SLOW = "potion_slow"
+POTION_CRIT = "potion_crit"
+POTION_BLOCK = "potion_block"
+POTION_REPLACE = "potion_replace"
+POTIONS: tuple[str, ...] = (POTION_SLOW, POTION_CRIT, POTION_BLOCK, POTION_REPLACE)
 #: Dova's prizes (owner, 2026-11-26, ``items_decisions.md`` §12): only a won game of Dova's cups gives
 #: them (``features/dova.py``) - no loot table has a row of them and the merchant never sells them.
 #: Used with ``!kosc`` / ``!karta``.
@@ -231,6 +239,21 @@ ITEMS: tuple[Item, ...] = (
     Item(GOD_PARTICLE, 35, "Cząstka Boga", "Cząstki Boga", "🌟",
          "**!czastka** - przywołuje jedno z bóstw",
          "Trzy fragmenty, jedno serce. Bije powoli, jakby na coś czekało."),
+    Item(REST_KIT, 41, "Zestaw do odpoczynku", "Zestawy do odpoczynku", "⛺",
+         "**!odpoczynek** - po dzisiejszym polowaniu pozwala zapolować jeszcze raz",
+         "Koc, krzesiwo i trochę suchego prowiantu. Po nocy przy ognisku znów chce się polować."),
+    Item(POTION_SLOW, 42, "Mikstura spowolnienia", "Mikstury spowolnienia", "🧪",
+         "**!mikstura spowolnienie** - w następnej walce +10% spowolnienia przeciwnika (więcej czasu na słowo)",
+         "Gęsta i fioletowa. Po jednym łyku świat zwalnia - ale tylko dla innych."),
+    Item(POTION_CRIT, 43, "Mikstura krytyka", "Mikstury krytyka", "🧪",
+         "**!mikstura krytyk** - w następnej walce +10% szansy na krytyczne uderzenie",
+         "Czerwona, musuje i lekko pali w gardło. Ręka sama szuka słabego punktu."),
+    Item(POTION_BLOCK, 44, "Mikstura bloku", "Mikstury bloku", "🧪",
+         "**!mikstura blok** - w następnej walce +10% szansy na zablokowanie ataku",
+         "Szara jak żelazo i równie ciężka. Ciosy jakby same odbijały się od skóry."),
+    Item(POTION_REPLACE, 45, "Mikstura zastąpienia ataku", "Mikstury zastąpienia ataku", "🧪",
+         "**!mikstura zastąpienie** - w następnej walce +10% szansy, że towarzysz wyręczy Cię w ataku",
+         "Zielona, pachnie mokrą sierścią. Towarzysz po niej rwie się do walki."),
 )
 BY_KEY: Mapping[str, Item] = {item.key: item for item in ITEMS}
 BY_LOOT_ID: Mapping[int, Item] = {item.loot_id: item for item in ITEMS}

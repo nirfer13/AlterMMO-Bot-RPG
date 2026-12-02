@@ -280,6 +280,30 @@ async def _particle(interaction: Any) -> bool:
     return await _gameplay(interaction, _feature("deity", "use_particle"))
 
 
+async def _rest(interaction: Any) -> bool:
+    """``!odpoczynek``: like ``!wino``, allowed while the channel is busy, never posted into a typed fight."""
+    if not await _not_in_a_fight(interaction):
+        return False
+    if not await ui.ack(interaction):
+        return False
+    return bool(await _guarded(interaction, lambda: _feature("restkit", "use_rest_kit")(ui.scene_of(interaction))))
+
+
+def _potion(key: str) -> Callable[[Any], Awaitable[Any]]:
+    """``!mikstura <rodzaj>`` of one potion: like ``!wino`` (it waits for the next fight)."""
+    async def run(interaction: Any) -> bool:
+        from . import potions
+
+        if not await _not_in_a_fight(interaction):
+            return False
+        if not await ui.ack(interaction):
+            return False
+        return bool(await _guarded(interaction, lambda: potions.drink(ui.scene_of(interaction),
+                                                                      potions.BY_ITEM[key])))
+
+    return run
+
+
 def _actions() -> tuple[Action, ...]:
     from . import items
 
@@ -306,6 +330,11 @@ def _actions() -> tuple[Action, ...]:
         item(items.ASH, "ash", _ash),
         Action("combine", "Złącz fragmenty", fragment.emoji, tuple(items.GOD_FRAGMENTS), _combine),
         item(items.GOD_PARTICLE, "particle", _particle),
+        item(items.REST_KIT, "rest", _rest),
+        item(items.POTION_SLOW, "p-slow", _potion(items.POTION_SLOW)),
+        item(items.POTION_CRIT, "p-crit", _potion(items.POTION_CRIT)),
+        item(items.POTION_BLOCK, "p-block", _potion(items.POTION_BLOCK)),
+        item(items.POTION_REPLACE, "p-replace", _potion(items.POTION_REPLACE)),
     )
 
 

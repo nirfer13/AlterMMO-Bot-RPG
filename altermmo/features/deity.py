@@ -405,6 +405,11 @@ async def _fight(scene: _Tracked, hunter: Any, deity: Deity, *, test: bool) -> f
     else:
         pet, drank = wine.pour_one(bot, hunter.id, pet)  # (a 100-letnie wino: more time - features/wine.py)
     await wine.say_felt(scene, [hunter], [hunter.id] if drank else [])
+    from . import potions
+
+    # (A test fight only shows the potions: they wait for his real fight, as the glass does.)
+    pet, quaffed = potions.pour_one(bot, hunter.id, pet, consume=not test)
+    await potions.say_felt(scene, [hunter], quaffed)
     power = (await petpowers.abilities(bot, [hunter])).get(int(hunter.id), "")
     dust = await items.reserve_dust(bot, [hunter])  # (read now: nothing waits for the database in a round)
     hp = max(MIN_HP, boss._scaled_hp(HP, float(mods.get("hp_boost_perc", 0) or 0)

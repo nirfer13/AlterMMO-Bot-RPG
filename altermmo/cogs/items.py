@@ -47,7 +47,7 @@ from discord.ext import commands
 
 from ..core import guards, io
 from ..core.scene import Scene
-from ..features import ash, branch, deity, dova, godshards, items, wine
+from ..features import ash, branch, deity, dova, godshards, items, potions, restkit, wine
 
 log = logging.getLogger(__name__)
 
@@ -185,6 +185,19 @@ class ItemsCog(commands.Cog, name="Przedmioty"):
         glass waits for the next fight.
         """
         await wine.drink(Scene.from_ctx(ctx))
+
+    @commands.command(name="mikstura", aliases=["wypijmiksture"], brief="Drink a potion for the next fight.")
+    @guards.in_order(guards.boss_channel_only(), guards.not_during_fight())
+    async def mikstura(self, ctx: commands.Context, *, which: str = "") -> None:
+        """``!mikstura <spowolnienie|krytyk|blok|zastąpienie>``: a potion for the drinker's next fight
+        (``features/potions.py``).  Like ``!wino`` it works while the channel is busy: it waits for the next fight."""
+        await potions.drink(Scene.from_ctx(ctx), which)
+
+    @commands.command(name="odpoczynek", aliases=["odpocznij", "zestaw"], brief="Use a rest kit: hunt once more today.")
+    @guards.in_order(guards.boss_channel_only(), guards.not_during_fight())
+    async def odpoczynek(self, ctx: commands.Context) -> None:
+        """``!odpoczynek``: a Zestaw do odpoczynku lets its holder hunt once more today (``features/restkit.py``)."""
+        await restkit.use_rest_kit(Scene.from_ctx(ctx))
 
     @commands.command(name="DajPrzedmiot", brief="Give (or take back) a player's item (support).")
     @guards.owner_or_admin()
