@@ -262,8 +262,12 @@ MSG_WAITING_UNTIL = "⏳ Czekam na śmiałka - czas mija {when}."
 MSG_ALREADY_SIGNED = "Już jesteś na liście <:PepoG:790963160528977980>"
 MSG_TOO_LATE = "Ktoś był szybszy <:Sadge:936907659142111273>"
 MSG_SIGN_UP_TOO_LATE = "Za późno - zapisy już się zakończyły <:Sadge:936907659142111273>"
+#: The closing line of an event whose last drop failed ("Wróć do Panelu gry" comes with it).
+MSG_EVENT_OVER = "Wydarzenie zakończone."
+#: A sign-up with a limit (the bandits' raid) that is full.
+MSG_SIGN_UP_FULL = "Komplet - więcej osób już się nie zmieści <:Sadge:936907659142111273>"
 # The same for everybody who clicks: one line on the channel is enough (see ui.reply).
-ui.GENERAL_NOTICES.update({MSG_TOO_LATE, MSG_SIGN_UP_TOO_LATE})
+ui.GENERAL_NOTICES.update({MSG_TOO_LATE, MSG_SIGN_UP_TOO_LATE, MSG_SIGN_UP_FULL})
 
 
 # -- small helpers -------------------------------------------------------------------
@@ -364,8 +368,10 @@ class _SignUp:
 
     def __init__(self, scene: "Scene", embed: discord.Embed, *, emoji: Any,
                  roster_name: str = ROSTER_NAME,
-                 status: Callable[[int], str] | None = None) -> None:
+                 status: Callable[[int], str] | None = None, limit: int | None = None) -> None:
         self.scene = scene
+        #: At most this many members are signed up (None: no limit); a click beyond it is told so.
+        self.limit = limit
         #: An extra line from the number signed up (the invasion's chance); repainted with the roster.
         self.status = status
         self.embed = embed
@@ -384,6 +390,8 @@ class _SignUp:
         # Synchronous check-and-add: two quick clicks of one member queue one sign-up.
         if interaction.user.id in self._clicked:
             return MSG_ALREADY_SIGNED
+        if self.limit is not None and len(self._clicked) >= self.limit:
+            return MSG_SIGN_UP_FULL
         self._clicked.add(interaction.user.id)
         return None
 

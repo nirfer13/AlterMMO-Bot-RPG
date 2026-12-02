@@ -37,9 +37,11 @@ is left out (logged); a bank with fewer than :data:`QUESTIONS` usable items is n
 
 from __future__ import annotations
 
+import asyncio
 import collections
 import json
 import logging
+import math
 import random
 import time
 from dataclasses import dataclass, field
@@ -66,8 +68,9 @@ QUESTIONS = 8
 LOOT_FROM = 5
 #: Sign-up (seconds): (production, debug mode).
 SIGN_UP = (180, 10)
-#: After the time is up a click is still awaited this long (its delivery may be late).
-GRACE = 1.0
+#: After the time is up a click is still awaited this long: its delivery may be late, and a click - unlike a
+#: typed answer - cannot be found in the channel's history afterwards (review 2026-12-02; as the Żniwiarz).
+GRACE = challenge.MAX_GRACE
 BETWEEN_QUESTIONS = 3
 #: The loot boost is drawn from 0 .. this (percent), like the memory game's.
 MAX_BOOST = 25
@@ -223,9 +226,10 @@ def available(kind: Kind) -> bool:
     return len(load(kind)) >= QUESTIONS
 
 
-def draw(kind: Kind, count: int = QUESTIONS) -> list[Question]:
-    """``count`` different questions, the recently asked ones avoided while there are others."""
-    bank = load(kind)
+def draw(kind: Kind, count: int = QUESTIONS, *, exclude: frozenset[str] = frozenset()) -> list[Question]:
+    """``count`` different questions, the recently asked ones avoided while there are others, those of
+    ``exclude`` (keys asked in this quiz already) never."""
+    bank = [question for question in load(kind) if question.key not in exclude]
     fresh = [question for question in bank if question.key not in kind.recent]
     pool = fresh if len(fresh) >= count else bank
     chosen = random.sample(pool, min(count, len(pool)))
@@ -273,12 +277,19 @@ async def play(scene: "Scene", kind: Kind, users: list[Any]) -> None:
     await timing.pause(4)
     await challenge.countdown(scene.channel)
     questions = draw(kind, QUESTIONS + challenge.MAX_CONSECUTIVE_DISRUPTIONS)
+    used = {question.key for question in questions}
     asked = 0
     disrupted = 0
     interrupted = False
-    for question in questions:
-        if asked >= QUESTIONS:
-            break
+    while asked < QUESTIONS:
+        if not questions:
+            # (Spoiled questions used the drawn ones up: more, never one of this quiz again - review 2026-12-02.)
+            questions = draw(kind, QUESTIONS - asked, exclude=frozenset(used))
+            used.update(question.key for question in questions)
+            if not questions:
+                interrupted = True
+                break
+        question = questions.pop(0)
         right = await ask(scene, kind, question, asked + 1, users)
         if right is None:
             disrupted += 1
@@ -295,7 +306,7 @@ async def play(scene: "Scene", kind: Kind, users: list[Any]) -> None:
             await timing.pause(BETWEEN_QUESTIONS)
     if interrupted:
         await scene.send(MSG_INTERRUPTED)
-    await _finish(scene, list(scores.values()))
+    await _finish(scene, list(scores.values()), total=asked)
 
 
 async def ask(scene: "Scene", kind: Kind, question: Question, number: int,
@@ -315,8 +326,11 @@ async def ask(scene: "Scene", kind: Kind, question: Question, number: int,
         clicked.add(interaction.user.id)
         return None
 
+    # (auto_ack off: a click is queued AT ONCE and acknowledged by the flow without waiting for it - with
+    # the acknowledgement first, a click of the last moment could miss the question; review 2026-12-02.)
     view = ui.ClickView([ui.Choice(key, option[:LABEL_MAX]) for key, option in keys.items()],
-                        only=players, allow=allow)
+                        only=players, allow=allow, auto_ack=False)
+    acks: list[asyncio.Task] = []
     player_ids = {int(player.id) for player in players}
     right: dict[int, float] = {}
     answered: set[int] = set()
@@ -332,6 +346,7 @@ async def ask(scene: "Scene", kind: Kind, question: Question, number: int,
                 click = await view.next(deadline - time.monotonic())
                 if click is None:
                     break
+                acks.append(asyncio.ensure_future(ui.ack(click.interaction)))
                 player_id = int(click.member.id)
                 if player_id in answered:
                     continue
@@ -340,10 +355,15 @@ async def ask(scene: "Scene", kind: Kind, question: Question, number: int,
                 elapsed = (stamp - message.created_at).total_seconds() if stamp is not None else 0.0
                 if click.key == right_key and elapsed <= limit + challenge.TOLERANCE:
                     right[player_id] = max(elapsed, 0.0)
-        if answered != player_ids and net is not None and net.disrupted_since(started):
-            log.warning("Word quiz question disrupted: the gateway connection dropped.")
+            overshoot = time.monotonic() - deadline
+        acks.extend(asyncio.ensure_future(ui.ack(late.interaction)) for late in view.pending())
+        gateway = net is not None and net.disrupted_since(started)
+        if answered != player_ids and (gateway or overshoot > challenge.STALL_LIMIT):
+            log.warning("Word quiz question disrupted (%s).",
+                        "the gateway connection dropped" if gateway else f"the event loop stalled {overshoot:.2f}s")
             await view.close(keep_buttons=True, content=f"{text}\n{MSG_DISRUPTED}")
-            await net.wait_connected(timeout=120)
+            if gateway:
+                await net.wait_connected(timeout=120)
             return None
         view.relabel(right_key, style=discord.ButtonStyle.success)
         names = [f"{scene_member.mention} ({right[int(scene_member.id)]:.1f} s)"
@@ -354,25 +374,37 @@ async def ask(scene: "Scene", kind: Kind, question: Question, number: int,
                          allowed_mentions=discord.AllowedMentions.none())
     finally:
         await view.close()
+        if acks:
+            await asyncio.gather(*acks, return_exceptions=True)
     return right
 
 
-async def _finish(scene: "Scene", scores: list[Score]) -> None:
-    """The ranking and the loot of everybody with :data:`LOOT_FROM` points."""
+def loot_needs(total: int) -> int:
+    """Points for loot when ``total`` questions were asked: :data:`LOOT_FROM` of :data:`QUESTIONS`, in proportion
+    when Discord's lag ended the quiz sooner (at least 1)."""
+    return max(1, math.ceil(LOOT_FROM * total / QUESTIONS))
+
+
+async def _finish(scene: "Scene", scores: list[Score], *, total: int = QUESTIONS) -> None:
+    """The ranking and the loot of everybody with enough points (:func:`loot_needs` of the ``total`` asked)."""
+    need = loot_needs(total)
     ranked = sorted(scores, key=lambda score: (-score.points, score.seconds))
-    lines = [RANKING_LINE.format(place=place, mention=score.member.mention, points=score.points, total=QUESTIONS)
+    lines = [RANKING_LINE.format(place=place, mention=score.member.mention, points=score.points, total=total)
              for place, score in enumerate(ranked, start=1)]
-    winners = [score for score in ranked if score.points >= LOOT_FROM]
+    winners = [score for score in ranked if total > 0 and score.points >= need]
     lines.append("")
-    lines.append(MSG_LOOT.format(need=LOOT_FROM) if winners else MSG_NO_LOOT.format(need=LOOT_FROM))
+    lines.append(MSG_LOOT.format(need=need) if winners else MSG_NO_LOOT.format(need=need))
     embed = discord.Embed(title=RANKING_TITLE, description="\n".join(lines), color=0xfcba03)
     await scene.send(embed=embed, allowed_mentions=discord.AllowedMentions.none(),
                      **({} if winners else events._closing(scene)))
     log.info("Word quiz over: %s.", [(score.member.id, score.points) for score in ranked])
     for number, score in enumerate(winners, start=1):
+        last = number == len(winners)
         try:
-            await daily.rand_loot(scene, 2 if score.points >= QUESTIONS else 1, score.member,
-                                  random.randint(0, MAX_BOOST), panel=number == len(winners))
+            await daily.rand_loot(scene, 2 if score.points >= total else 1, score.member,
+                                  random.randint(0, MAX_BOOST), panel=last)
         except Exception:  # noqa: BLE001 - one failed drop must not take the others' loot
             log.exception("Word quiz: the loot of %s failed.", score.member.id)
             await scene.bot.log_to_owner(f"Quiz skryby: błąd przy łupie gracza <@{score.member.id}> - sprawdź log.")
+            if last:  # (the drop that was to close the event: the closing line comes all the same)
+                await scene.send(events.MSG_EVENT_OVER, **events._closing(scene))

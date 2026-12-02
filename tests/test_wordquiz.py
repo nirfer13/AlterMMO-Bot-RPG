@@ -29,7 +29,10 @@ QUESTIONS = [wordquiz.Question(f"dobrze{n}", (f"źle{n}", f"gorzej{n}"), word=f"
 @pytest.fixture
 def fixed(monkeypatch):
     """The quiz asks QUESTIONS in their order."""
-    monkeypatch.setattr(wordquiz, "draw", lambda kind, count=wordquiz.QUESTIONS: QUESTIONS[:count])
+    def draw(kind, count=wordquiz.QUESTIONS, *, exclude=frozenset()):
+        return [question for question in QUESTIONS if question.key not in exclude][:count]
+
+    monkeypatch.setattr(wordquiz, "draw", draw)
     return QUESTIONS
 
 
@@ -214,3 +217,68 @@ async def test_through_the_event_loop_the_sign_up_leaves_the_channel_free(game, 
     await game.click(board, ala, "join")
     await asyncio.wait_for(task, 5)
     assert held == [("spelling", "event:SPELLING", [ala.id])] and not state.busy
+
+
+
+# -- review 2026-12-02 ---------------------------------------------------------------------------
+
+async def test_spread_out_lag_still_asks_all_eight_questions(game, loot, roomy, fixed, monkeypatch):
+    """Lag on every other question (never three in a row) used the drawn questions up: more are drawn."""
+    ala = game.add_member("Ala")
+    clicks(game, ala, right)
+    real_ask = wordquiz.ask
+    calls = [0]
+
+    async def flaky(scene, kind, question, number, players):
+        calls[0] += 1
+        if calls[0] % 2 == 1:
+            return None                                                       # spoiled by Discord's lag
+        return await real_ask(scene, kind, question, number, players)
+
+    monkeypatch.setattr(wordquiz, "ask", flaky)
+    await wordquiz.play(game.scene(), wordquiz.SPELLING, [ala])
+    assert calls[0] == 2 * wordquiz.QUESTIONS and loot and loot[0][0] == 2   # 8/8: the better loot
+    assert not game.channel.contains(wordquiz.MSG_INTERRUPTED)
+
+
+def test_the_loot_threshold_follows_the_questions_asked():
+    assert wordquiz.loot_needs(wordquiz.QUESTIONS) == wordquiz.LOOT_FROM
+    assert wordquiz.loot_needs(4) == 3 and wordquiz.loot_needs(1) == 1
+
+
+async def test_a_stalled_event_loop_spoils_the_question(game, loot, roomy, fixed, monkeypatch):
+    """Nobody clicked and the bot woke up long after the time: the question does not count."""
+    ala = game.add_member("Ala")
+    real_next = wordquiz.ui.ClickView.next
+
+    async def stalled(self, timeout):
+        click = await real_next(self, timeout)
+        if click is None:
+            time.sleep(0.7)                                                   # (blocks the loop, like a stall)
+        return click
+
+    monkeypatch.setattr(wordquiz.ui.ClickView, "next", stalled)
+    right = await wordquiz.ask(game.scene(), wordquiz.SPELLING, QUESTIONS[0], 1, [ala])
+    assert right is None and game.channel.contains(wordquiz.MSG_DISRUPTED)
+
+
+async def test_every_click_is_acknowledged(game, loot, roomy, fixed):
+    ala, bob = game.add_member("Ala"), game.add_member("Bob")
+    clicks(game, ala, right)
+    clicks(game, bob, wrong)
+    await wordquiz.play(game.scene(), wordquiz.SPELLING, [ala, bob])
+    interactions = [await task for task in list(game._tasks)]
+    assert len(interactions) == 2 * wordquiz.QUESTIONS
+    assert all(interaction.response.is_done() for interaction in interactions)   # (auto_ack is off: the flow acks)
+
+
+async def test_when_the_last_drop_fails_the_closing_line_still_comes(game, roomy, fixed, monkeypatch):
+    ala = game.add_member("Ala")
+    clicks(game, ala, right)
+
+    async def broken(*args, **kwargs):
+        raise RuntimeError("database down")
+
+    monkeypatch.setattr(wordquiz.daily, "rand_loot", broken)
+    await wordquiz.play(game.scene(), wordquiz.SPELLING, [ala])
+    assert game.channel.sent[-1].text == wordquiz.events.MSG_EVENT_OVER

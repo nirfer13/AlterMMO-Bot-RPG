@@ -221,3 +221,96 @@ async def test_ask_many_a_late_answer_is_no_answer(game, monkeypatch):
     finally:
         fakes.reset_discord_clock()
     assert result.answers == {} and not result.is_correct(bob, "blok") and result.text_of(ala) == ""
+
+
+
+# -- review 2026-12-02 ---------------------------------------------------------------------------
+
+def test_names_with_markdown_twice_are_told_apart():
+    one = type("M", (), {"id": 1, "name": "x1", "display_name": "a_b"})()
+    two = type("M", (), {"id": 2, "name": "x2", "display_name": "a_b"})()
+    first, second = chaos.names_of([chaos.Defender(one), chaos.Defender(two)])
+    assert first != second and "x2" in second
+
+
+def test_a_full_round_fits_in_one_discord_message():
+    members = [type("M", (), {"id": index, "name": f"u{index}", "display_name": "W" * 32})()
+               for index in range(chaos.MAX_PLAYERS)]
+    for _ in range(50):
+        text, expected = chaos.build_round([chaos.Defender(member) for member in members])
+        header = chaos.MSG_ROUND.format(round=6, rounds=6, seconds="16")
+        assert len(f"{header}\n{text}") <= 2000 and len(expected) == chaos.MAX_PLAYERS
+    assert len(chaos.WORDS) >= chaos.MAX_PLAYERS + chaos.DECOYS
+
+
+async def test_the_sign_up_is_full_at_the_limit(game, loot, roomy, monkeypatch):
+    held: list = []
+
+    async def play(scene, users):
+        held.append(len(users))
+
+    monkeypatch.setattr(chaos, "play", play)
+    monkeypatch.setattr(chaos.events, "_wait", lambda bot, seconds: 1.0)
+    members = [game.add_member(f"P{index}") for index in range(chaos.MAX_PLAYERS + 2)]
+    task = asyncio.ensure_future(chaos.spawn_chaos(game.scene()))
+    deadline = time.monotonic() + 3
+    board = None
+    while board is None:
+        assert time.monotonic() < deadline
+        await asyncio.sleep(0.005)
+        board = next((m for m in game.channel.sent if m.embeds and m.embeds[0].title == chaos.TITLE
+                      and m.view is not None), None)
+    for member in members:
+        await game.click(board, member, "join")
+    await asyncio.wait_for(task, 5)
+    assert held == [chaos.MAX_PLAYERS]
+    assert game.channel.contains(chaos.events.MSG_SIGN_UP_FULL)
+
+
+async def test_more_users_than_the_limit_fight_as_the_first_twelve(game, loot, roomy):
+    members = [game.add_member(f"P{index}") for index in range(30)]
+    for member in members:
+        answers(game, member)
+    await chaos.play(game.scene(), members)
+    first = rounds(game)[0].text
+    assert first.count("Wpisz") == chaos.MAX_PLAYERS + chaos.DECOYS and "**P12**" not in first
+    assert len(loot) == chaos.MAX_PLAYERS
+
+
+async def test_when_the_last_drop_fails_the_closing_line_still_comes(game, roomy, monkeypatch):
+    ala, bob = game.add_member("Ala"), game.add_member("Bob")
+    answers(game, ala)
+    answers(game, bob)
+    calls = []
+
+    async def rand_loot(scene, rarity, member, boost, **kwargs):
+        calls.append(member)
+        if member is bob:
+            raise RuntimeError("database down")
+
+    monkeypatch.setattr(daily, "rand_loot", rand_loot)
+    await chaos.play(game.scene(), [ala, bob])
+    assert calls == [ala, bob] and game.channel.sent[-1].text == chaos.events.MSG_EVENT_OVER
+
+
+async def test_the_history_net_reads_past_every_other_answer(game, monkeypatch):
+    """Ten players answered after the one whose answer the gateway lost: it is still found."""
+    players = [game.add_member(f"P{index}") for index in range(11)]
+    lost = players[0]
+    seen_limits = []
+    real_history = game.channel.history
+
+    def history(limit=100, **kwargs):
+        seen_limits.append(limit)
+        return real_history(limit=limit, **kwargs)
+
+    monkeypatch.setattr(game.channel, "history", history)
+    result = challenge.GroupRound(challenge.Outcome.ANSWERED)
+    prompt = await game.channel.send("prompt")
+    from fakes import FakeMessage
+    answer = FakeMessage(game.channel, lost, "unik")
+    game.channel.messages.append(answer)
+    for player in players[1:]:
+        game.channel.messages.append(FakeMessage(game.channel, player, "blok"))
+    await challenge._undelivered_answers(game.channel, prompt, {lost.id}, 5.0, result, everybody=len(players))
+    assert result.answers.get(lost.id) is answer and seen_limits[0] >= len(players) + 1

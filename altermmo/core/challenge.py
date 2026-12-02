@@ -439,15 +439,19 @@ async def ask_many(bot: discord.Client, channel: discord.abc.Messageable, prompt
             log.warning("Group round disrupted: the event loop stalled for %.2fs.", overshoot)
             result.outcome = Outcome.DISRUPTED
             return result
-        await _undelivered_answers(channel, prompt, author_ids - heard, timeout, result)
+        await _undelivered_answers(channel, prompt, author_ids - heard, timeout, result, everybody=len(author_ids))
     return result
 
 
 async def _undelivered_answers(channel: Any, prompt: Any, missing: set[int], timeout: float,
-                               result: GroupRound) -> None:
-    """The safety net of :func:`ask_many`: the first message of each ``missing`` player in the history."""
+                               result: GroupRound, *, everybody: int) -> None:
+    """The safety net of :func:`ask_many`: the first message of each ``missing`` player in the history.
+
+    The newest messages are read - as many as ALL ``everybody`` players may have written after the prompt
+    (and some chat): the missing answer may lie under every other player's (review 2026-12-02).
+    """
     try:
-        recent = [message async for message in channel.history(limit=min(50, HISTORY_DEPTH + 3 * len(missing)))]
+        recent = [message async for message in channel.history(limit=min(100, HISTORY_DEPTH + 3 * everybody))]
     except asyncio.CancelledError:
         raise
     except Exception:  # noqa: BLE001

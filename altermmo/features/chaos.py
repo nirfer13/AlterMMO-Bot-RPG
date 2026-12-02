@@ -46,6 +46,9 @@ log = logging.getLogger(__name__)
 # -- rules ---------------------------------------------------------------------------------------
 
 MIN_PLAYERS = 2
+#: At most this many defenders (the sign-up is full then): a round's message must stay under Discord's
+#: 2000 characters (a line can take ~120 with a long name) and every line needs its own word (review 2026-12-02).
+MAX_PLAYERS = 12
 ROUNDS = 6
 HEARTS = 3
 #: Sign-up (seconds): (production, debug mode).
@@ -89,7 +92,8 @@ DECOY_NAMES: tuple[str, ...] = ("Woźnica", "Kupiec", "Sołtys", "Młynarz", "Ko
 # -- texts ---------------------------------------------------------------------------------------
 
 TITLE = "⚔️ Napad na wioskę! ⚔️"
-DESCR = ("Banda zbójów wpadła do wioski i plądruje wóz z zapasami! Potrzeba co najmniej **{min} obrońców**.\n\n"
+DESCR = ("Banda zbójów wpadła do wioski i plądruje wóz z zapasami! Potrzeba co najmniej **{min} obrońców** "
+         "(zmieści się najwyżej {max}).\n\n"
          "Walka będzie chaotyczna: w każdej turze wszyscy walczą **naraz**, a każdy dostaje **własne słowo**. "
          "Znajdź w zamieszaniu swoje imię i wpisz swoje słowo, zanim minie czas - czasu jest sporo, "
          "ale liczy się tylko pierwsza wiadomość. Cudze słowo albo spóźnienie kosztuje serce "
@@ -148,10 +152,12 @@ def hearts_text(hearts: int) -> str:
 def names_of(defenders: list[Defender]) -> list[str]:
     """The names a round shows, one per defender - made unique when two display names are the same."""
     names: list[str] = []
+    seen: set[str] = set()  # (the raw names: "a_b" twice must be told apart, escaped or not - review 2026-12-02)
     for defender in defenders:
         name = str(getattr(defender.member, "display_name", None) or defender.member.name)
-        if name in names or name in DECOY_NAMES:
+        if name in seen or name in DECOY_NAMES:
             name = f"{name} ({defender.member.name})"
+        seen.add(name)
         names.append(discord.utils.escape_markdown(name))
     return names
 
@@ -179,8 +185,9 @@ async def spawn_chaos(scene: "Scene", *, clear: bool = False) -> None:
     """The raid: the sign-up (channel free), then - held - the fight and its loot."""
     bot = scene.bot
     log.info("Chaos (bandits' raid) spawn.")
-    embed = events._embed(TITLE, DESCR.format(min=MIN_PLAYERS, hearts=HEARTS), COLOUR)
-    async with events._SignUp(scene, embed, emoji=JOIN_EMOJI, roster_name="Obrońcy ({count})") as sign_up:
+    embed = events._embed(TITLE, DESCR.format(min=MIN_PLAYERS, max=MAX_PLAYERS, hearts=HEARTS), COLOUR)
+    async with events._SignUp(scene, embed, emoji=JOIN_EMOJI, roster_name="Obrońcy ({count})",
+                              limit=MAX_PLAYERS) as sign_up:
         async with events._channel_held(scene, BUSY):
             if clear:
                 await io.clear_channel(scene.channel)
@@ -201,7 +208,7 @@ async def play(scene: "Scene", users: list[Any]) -> None:
         text = MSG_TOO_FEW if not users else MSG_TOO_FEW_SOME.format(count=len(users), min=MIN_PLAYERS)
         await scene.send(text, **events._closing(scene))
         return
-    defenders = [Defender(user) for user in users]
+    defenders = [Defender(user) for user in users[:MAX_PLAYERS]]
     await scene.send(MSG_START.format(names=", ".join(f"**{name}**" for name in names_of(defenders))))
     await timing.pause(5)
     await challenge.countdown(scene.channel)
@@ -264,12 +271,14 @@ async def _finish(scene: "Scene", defenders: list[Defender], *, signed_up: int, 
     await scene.send(MSG_WON.format(names=", ".join(f"**{name}**" for name in names_of(winners))))
     boost = signed_up * BOOST_PER_DEFENDER
     for number, defender in enumerate(winners, start=1):
+        last = number == len(winners)
         try:
-            await daily.rand_loot(scene, 2 if defender.unhurt else 1, defender.member, boost,
-                                  panel=number == len(winners))
+            await daily.rand_loot(scene, 2 if defender.unhurt else 1, defender.member, boost, panel=last)
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001 - one failed drop must not take the others' loot
             log.exception("Chaos: the loot of %s failed.", defender.member.id)
             await scene.bot.log_to_owner(f"Napad na wioskę: błąd przy łupie gracza <@{defender.member.id}> - "
                                          "sprawdź log.")
+            if last:  # (the drop that was to close the event: the closing line comes all the same)
+                await scene.send(events.MSG_EVENT_OVER, **events._closing(scene))
