@@ -76,7 +76,7 @@ def wanted(bot: Any, message: Any) -> bool:
 
     if deity.answering(channel):
         return False  # the sentences of a deity's rounds are answers, not feedback
-    if challenge.fight_on(channel) and len(text.split()) <= 1 and not attachments:
+    if challenge.answers_heard(channel) and len(text.split()) <= 1 and not attachments:
         return False  # most likely the word of a round
     return True
 
@@ -97,7 +97,7 @@ def line(message: Any) -> str:
     replied = getattr(reference, "message_id", None) if reference is not None else None
     if replied:
         parts.append(f"{REPLY_TO}{replied}")
-    if challenge.fight_on(message.channel):
+    if challenge.answers_heard(message.channel):
         parts.append(MARK_FIGHT)
     return SEPARATOR.join(parts)
 

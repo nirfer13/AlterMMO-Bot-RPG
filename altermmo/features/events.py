@@ -696,6 +696,7 @@ async def spawn_party(scene: "Scene") -> None:
             continue
         await scene.send(MSG_PARTY_BRAVO.format(name=drinker.name))
         ranking[drinker.id] = ranking.get(drinker.id, 0) + 1
+    challenge.fight_over(channel)  # (the last toast is drunk: the loot's buttons work at once)
 
     if not ranking:
         log.info("Party over: nobody managed a single toast.")
@@ -1070,25 +1071,26 @@ async def spawn_pvp_tournament(scene: "Scene") -> Any:
     await scene.send(MSG_TOURNAMENT_CLOSED.format(players=', '.join(user.mention for user in participants)))
 
     round_number = 1
-    while len(participants) > 1:
-        await scene.send(MSG_TOURNAMENT_ROUND.format(round=round_number))
-        next_round: list[Any] = []
-        if len(participants) % 2 == 1:
-            lucky_player = participants.pop()
-            next_round.append(lucky_player)
-            await scene.send(MSG_TOURNAMENT_BYE.format(mention=lucky_player.mention))
+    with challenge.series(scene.channel):  # (the duels are one series: the channel is free after the last)
+        while len(participants) > 1:
+            await scene.send(MSG_TOURNAMENT_ROUND.format(round=round_number))
+            next_round: list[Any] = []
+            if len(participants) % 2 == 1:
+                lucky_player = participants.pop()
+                next_round.append(lucky_player)
+                await scene.send(MSG_TOURNAMENT_BYE.format(mention=lucky_player.mention))
 
-        for i in range(0, len(participants), 2):
-            player_1, player_2 = participants[i], participants[i + 1]
-            _finished, winner = await boss.duel_fight(scene, [player_1, player_2], False, panel=False)
-            if winner is None:
-                winner = random.choice([player_1, player_2])
-                await scene.send(MSG_TOURNAMENT_DRAW.format(mention=winner.mention))
-            next_round.append(winner)
-            await scene.send(MSG_TOURNAMENT_DUEL_WINNER.format(mention=winner.mention))
+            for i in range(0, len(participants), 2):
+                player_1, player_2 = participants[i], participants[i + 1]
+                _finished, winner = await boss.duel_fight(scene, [player_1, player_2], False, panel=False)
+                if winner is None:
+                    winner = random.choice([player_1, player_2])
+                    await scene.send(MSG_TOURNAMENT_DRAW.format(mention=winner.mention))
+                next_round.append(winner)
+                await scene.send(MSG_TOURNAMENT_DUEL_WINNER.format(mention=winner.mention))
 
-        participants = next_round
-        round_number += 1
+            participants = next_round
+            round_number += 1
 
     tournament_winner = participants[0]
     await _send_image(scene, "tournament", "1.gif")

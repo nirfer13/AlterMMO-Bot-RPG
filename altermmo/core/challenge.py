@@ -44,17 +44,39 @@ log = logging.getLogger(__name__)
 
 #: A fight "is on" on a channel from its countdown / first prompt until this many seconds
 #: after its last round: nothing else should be posted between its prompts (see :func:`fight_on`).
+#: A fight that knows it is over says so (:func:`fight_over`) and the channel is free at once.
 FIGHT_LINGER = 15.0
 #: channel id -> rounds running right now.
 _rounds_running: dict[int, int] = {}
 #: channel id -> when the fight there was last seen (``time.monotonic``).
 _fight_seen: dict[int, float] = {}
+#: The same, but never dropped by :func:`fight_over` (see :func:`answers_heard`).
+_fight_heard: dict[int, float] = {}
 
 
 def _mark_fight(channel: Any) -> None:
     channel_id = getattr(channel, "id", None)
     if channel_id is not None:
-        _fight_seen[int(channel_id)] = time.monotonic()
+        _fight_seen[int(channel_id)] = _fight_heard[int(channel_id)] = time.monotonic()
+
+
+def answers_heard(channel: Any) -> bool:
+    """True while a word written on ``channel`` may still be the answer of a fight's round.
+
+    :func:`fight_on`, but :func:`fight_over` does not end it: a hunter's word
+    that comes a moment after his last round (too late, or after the winner's)
+    is still a fight's word - not chatter for the players' feedback log
+    (``features/feedback.py``) or for Echa rozmów (``features/echoes.py``).
+    It ends :data:`FIGHT_LINGER` after the last round, as it always did
+    (second review, 2026-12-02).
+    """
+    if fight_on(channel):
+        return True
+    channel_id = getattr(channel, "id", None)
+    if channel_id is None:
+        return False
+    seen = _fight_heard.get(int(channel_id))
+    return seen is not None and time.monotonic() - seen < FIGHT_LINGER
 
 
 def fight_on(channel: Any) -> bool:
@@ -77,6 +99,57 @@ def fight_on(channel: Any) -> bool:
         return True
     seen = _fight_seen.get(channel_id)
     return seen is not None and time.monotonic() - seen < FIGHT_LINGER
+
+
+def fight_over(channel: Any) -> None:
+    """The fight on ``channel`` is decided: :func:`fight_on` is False from now on (no :data:`FIGHT_LINGER`).
+
+    The linger only bridges the gaps between a fight's rounds.  After the last
+    one it kept the channel "in a fight" for 15 more seconds - exactly while
+    the drop, with its "Pokaż towarzysza" button, was on the channel: the
+    clicks and typed commands of those seconds were swallowed silently, and
+    the same click worked a moment later (owner's report 2026-12-02; the log:
+    a drop at 16:48:01, clicks at :06 and :13 swallowed, the one at :17 shown).
+    Every fight calls this once it is won, lost or given up.  A round still
+    running on the channel (another contest) keeps it on, and so does a
+    :func:`series` of fights (the next floor of the tower comes in seconds):
+    the series frees the channel when it ends.  Never raises.
+    """
+    channel_id = getattr(channel, "id", None)
+    if channel_id is None:
+        return
+    channel_id = int(channel_id)
+    if _rounds_running.get(channel_id, 0) <= 0 and _series_running.get(channel_id, 0) <= 0:
+        _fight_seen.pop(channel_id, None)
+
+
+#: channel id -> series of fights running there now (see :func:`series`).
+_series_running: dict[int, int] = {}
+
+
+@contextlib.contextmanager
+def series(channel: Any) -> Iterator[None]:
+    """Several fights in a row on ``channel`` (the floors of a tower run, the duels of a tournament).
+
+    Between two of them the linger keeps the channel "in a fight", as it
+    always did - nothing is posted into the seconds before the next countdown
+    (review 2026-12-02: a ``!mikstury`` window between two floors).  The
+    single fights' :func:`fight_over` waits for the end of the series; when
+    the block ends - however - the channel is free at once.
+    """
+    channel_id = getattr(channel, "id", None)
+    if channel_id is None:
+        yield
+        return
+    channel_id = int(channel_id)
+    _series_running[channel_id] = _series_running.get(channel_id, 0) + 1
+    try:
+        yield
+    finally:
+        _series_running[channel_id] = _series_running.get(channel_id, 1) - 1
+        if _series_running[channel_id] <= 0:
+            del _series_running[channel_id]
+        fight_over(channel)
 
 
 @contextlib.contextmanager

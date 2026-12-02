@@ -98,6 +98,20 @@ LOOP_NAME = "boss-cycle"
 #: Who holds the busy flag while an item of Dova changes the boss (``features/dova.py``): the boss on the
 #: channel is being shown anew, so an attack waits for that moment like for an activity (:meth:`BossCycle.attack`).
 BOSS_CHANGING = "dova"
+#: The busy owners while a boss is being put on the channel (``_phase_pre_spawn``, ``summon``, the ritual's
+#: circle - ``events.spawn_ritual``, made attackable by ``summon(show_image=False)`` right after).
+BOSS_SHOWING = ("boss-spawn", "boss-summon", "event:RITUAL")
+#: Review 2026-12-02: "Zaatakuj" works the moment players see the boss (its view is registered for good), but
+#: the boss becomes attackable only once Discord has answered the bot's send and the phase is VISIBLE.  A quick
+#: click in that gap was told to wait for the next boss although this one stood right there.  Now the CLICK
+#: waits - at most SHOW_WAIT seconds for the posting (or for a Dova item changing the boss, BOSS_CHANGING),
+#: then SHOW_SETTLE for the phase.  A typed ``!zaatakuj`` does not wait: it could be typed before the boss
+#: is on the channel at all and would then win it before anybody saw it (second review, 2026-12-02).
+SHOW_WAIT = 20.0
+SHOW_SETTLE = 5.0
+SHOW_POLL = 0.05
+#: Seconds the clocks of Discord and of the bot may differ (a message is "posted during the hold").
+SHOW_STAMP_SLACK = 2.0
 
 MSG_SILENCE = "Dookoła rozlega się cisza, jedynie wiatr wzbija w powietrze tumany kurzu..."
 MSG_WIND = ("Wiatr wzmaga się coraz mocniej, z oddali słychać ryk, "
@@ -396,6 +410,7 @@ async def handle_attack_click(interaction: Any) -> None:
     if not await ui.gate(interaction, unless_busy=False):
         return
     cycle: BossCycle = bot.boss_cycle
+    await cycle._wait_shown(interaction)  # (before the door: a click that waited joins the lobby like any other)
     door = cycle.lobby_door
     if bot.state.boss_phase is BossPhase.ENGAGED and door is not None:
         await door(interaction)  # an old button clicked while a lobby runs: like a typed !zaatakuj
@@ -1635,6 +1650,39 @@ class BossCycle:
 
     # -- fights -----------------------------------------------------------------
 
+    async def _wait_shown(self, interaction: Any = None) -> None:
+        """A click on "Zaatakuj" while its boss is still being posted (or changed by a Dova item) waits until
+        it is attackable (:data:`SHOW_WAIT`).
+
+        Only a click (``interaction``): its button exists only once the boss is
+        on the channel.  It is acknowledged first (Discord's 3 seconds).
+        Returns at once when nothing is being posted.  Never raises.
+        """
+        state = self.bot.state
+        if interaction is None:
+            return
+        showing = state.busy_owner in BOSS_SHOWING and state.boss_phase not in (BossPhase.VISIBLE, BossPhase.ENGAGED)
+        changing = state.busy_owner == BOSS_CHANGING and state.boss_phase is BossPhase.VISIBLE
+        if not (showing or changing):
+            return
+        # Only the button of the boss being posted now: one left from an earlier picture (a ritual overtaken by
+        # the scheduled boss) is older than the posting - it must not wait and win the boss unseen (review 3).
+        posted = getattr(getattr(interaction, "message", None), "created_at", None)
+        held = state.busy_for
+        try:
+            if posted is not None and held is not None and                     (clock.utcnow() - posted).total_seconds() > held + SHOW_STAMP_SLACK:
+                return
+        except (TypeError, AttributeError):  # (a naive stamp: not worth guessing)
+            pass
+        await ui.ack(interaction)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + SHOW_WAIT
+        while state.busy_owner in (*BOSS_SHOWING, BOSS_CHANGING) and loop.time() < deadline:
+            await asyncio.sleep(SHOW_POLL)
+        settle = loop.time() + SHOW_SETTLE  # (the phase follows the posting at once - see _phase_pre_spawn)
+        while state.boss_phase not in (BossPhase.VISIBLE, BossPhase.ENGAGED) and loop.time() < settle:
+            await asyncio.sleep(SHOW_POLL)
+
     async def attack(self, scene: Scene, *, interaction: Any = None) -> None:
         """``!zaatakuj``: claim the visible boss and run the whole encounter.
 
@@ -1657,6 +1705,7 @@ class BossCycle:
         """
         bot = self.bot
         state = bot.state
+        await self._wait_shown(interaction)
         if state.boss_phase is BossPhase.ENGAGED:
             # Other players' !zaatakuj during the lobby is handled by the lobby itself.
             if interaction is not None:

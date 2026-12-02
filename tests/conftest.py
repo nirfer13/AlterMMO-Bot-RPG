@@ -81,6 +81,8 @@ def _fast_rounds(monkeypatch):
     monkeypatch.setattr(challenge, "FIGHT_LINGER", 0.0)
     challenge._rounds_running.clear()
     challenge._fight_seen.clear()
+    challenge._series_running.clear()
+    challenge._fight_heard.clear()
     guards._last_notice.clear()
     monkeypatch.setattr(timing, "PAUSE_SCALE", 0.0)
 

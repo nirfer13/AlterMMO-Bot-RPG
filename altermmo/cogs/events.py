@@ -92,6 +92,14 @@ RITUAL_MARGIN, RITUAL_MARGIN_DEBUG = 180.0, 10.0
 
 #: Passive events: posted, then they wait for ``!modlitwa`` / ``!skrzynia``.
 PASSIVE = (EventType.SHRINE, EventType.CHEST)
+#: A click on "Otwórz skrzynię" / "Pomódl się" that comes while the panel is still being posted waits at most
+#: this many seconds for it (review 2026-12-02).  The button works the moment players see the panel - its view
+#: is registered for good - but the event opens only once Discord has answered the bot's send: a quick click
+#: got "Czy ta skrzynia jest tutaj z nami w pokoju?" and the button was taken off the panel, the chest opening
+#: a moment later with nobody able to click it.  A typed ``!skrzynia`` / ``!modlitwa`` does not wait: it may
+#: be typed before the panel is on the channel at all, and would then open a chest nobody saw yet.
+PANEL_WAIT = 15.0
+PANEL_POLL = 0.1
 #: Events that stay open with the channel free and are closed by the next event / the
 #: tournament: the chest, the shrine, the wandering merchant (passive since 2026-11-23,
 #: his own coroutine notices the close and leaves) and the mine (its expeditions are
@@ -181,6 +189,8 @@ class EventsCog(commands.Cog, name="Events"):
         #: The panel of the open chest / shrine (its button is taken off when the event ends).
         self._panel: Any = None
         self._panel_type: EventType | None = None
+        #: The chest / shrine whose panel is being posted right now (see :data:`PANEL_WAIT`).
+        self._posting_panel: EventType | None = None
         #: When the event loop wakes up for its next event (None: not known - the loop is not
         #: sleeping).  That slot closes every passive event, so an open mine closes then at the
         #: latest; the mine shows the moment to its players (see :meth:`closing_slot`).
@@ -435,20 +445,24 @@ class EventsCog(commands.Cog, name="Events"):
             return
 
         if event_type in PASSIVE:
-            with state.hold_busy(f"event-spawn:{event_type.name}"):
-                await io.clear_channel(scene.channel)
-                view: ui.GameView
-                if event_type is EventType.SHRINE:
-                    view = ShrineView(self)
-                    panel = await modifiers.spawn_modifier_shrine(scene, view=view)
-                else:
-                    view = ChestView(self)
-                    panel = await events.spawn_chest(scene, view=view)
-                # Clicks are answered by the views registered in cog_load (same custom_id);
-                # discord.py would otherwise keep one view per panel for ever.
-                view.stop()
-            self._panel, self._panel_type = panel, event_type
-            state.open_event(event_type)
+            self._posting_panel = event_type  # (an early click waits for the panel: PANEL_WAIT)
+            try:
+                with state.hold_busy(f"event-spawn:{event_type.name}"):
+                    await io.clear_channel(scene.channel)
+                    view: ui.GameView
+                    if event_type is EventType.SHRINE:
+                        view = ShrineView(self)
+                        panel = await modifiers.spawn_modifier_shrine(scene, view=view)
+                    else:
+                        view = ChestView(self)
+                        panel = await events.spawn_chest(scene, view=view)
+                    # Clicks are answered by the views registered in cog_load (same custom_id);
+                    # discord.py would otherwise keep one view per panel for ever.
+                    view.stop()
+                self._panel, self._panel_type = panel, event_type
+                state.open_event(event_type)
+            finally:
+                self._posting_panel = None
             return
 
         runners = {
@@ -603,10 +617,20 @@ class EventsCog(commands.Cog, name="Events"):
                 log.warning("Could not tell the channel about the failed reward.")
         return True
 
+    async def _panel_posted(self, event_type: EventType) -> None:
+        """Wait (at most :data:`PANEL_WAIT`) while the panel of ``event_type`` is being posted.  Never raises."""
+        deadline = asyncio.get_running_loop().time() + PANEL_WAIT
+        while self._posting_panel is event_type and asyncio.get_running_loop().time() < deadline:
+            await asyncio.sleep(PANEL_POLL)
+
     async def passive_clicked(self, interaction: Any, event_type: EventType) -> None:
         """A click on "Otwórz skrzynię" / "Pomódl się"."""
         if not await ui.gate(interaction, unless_busy=False):  # "busy" is answered by _claim, as for the commands
             return
+        if self._posting_panel is event_type and self._panel is None:
+            # Clicked the moment the panel appeared, before Discord answered its send: wait for it.
+            await ui.ack(interaction)
+            await self._panel_posted(event_type)
         message = interaction.message
         if message is None or self._panel is None or message.id != self._panel.id:
             # A panel the cog no longer knows (a restart, an old message): nothing to claim there.

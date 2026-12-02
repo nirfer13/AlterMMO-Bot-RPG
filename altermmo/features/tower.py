@@ -354,6 +354,7 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
                 continue
 
         fightlog.lost(channel, timed_out=timed_out)
+        challenge.fight_over(channel)  # (decided: the channel is free at once)
         # (Guarded: a lost floor stays lost when the message cannot be sent - it must not turn
         # into "a technical problem" that gives the attempt back.  A lost floor ends the run: its
         # last message gets "Wróć do Panelu gry" - boss._closing.)
@@ -367,6 +368,7 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
 
     # -- the floor is cleared: from here on nothing may turn it into a failure --
     fightlog.won(channel)
+    challenge.fight_over(channel)  # (decided: the channel is free at once)
     if progress is not None:
         progress["rewarded"] = True
     fight_time = timedelta(seconds=time.monotonic() - started)
@@ -473,15 +475,17 @@ async def _explore_tower(scene: "Scene") -> int:
     progress: dict[str, Any] = {"rewarded": False}
     try:
         progress["dust"] = await items.reserve_dust(bot, [player])
-        for level in range(1, TOWER_FLOORS + 1):
-            await tower_image(scene, level)
-            result = await tower_fight(scene, level, player, progress=progress)
-            if result is None:
-                await _end_broken_run(scene, player, cleared, progress["rewarded"], progress)
-                return cleared
-            if not result:
-                break
-            cleared = level
+        # (the floors are one series: nothing between them, the channel is free when the run ends)
+        with challenge.series(scene.channel):
+            for level in range(1, TOWER_FLOORS + 1):
+                await tower_image(scene, level)
+                result = await tower_fight(scene, level, player, progress=progress)
+                if result is None:
+                    await _end_broken_run(scene, player, cleared, progress["rewarded"], progress)
+                    return cleared
+                if not result:
+                    break
+                cleared = level
     except asyncio.CancelledError:
         if progress["rewarded"]:
             log.warning("Tower run of %s (%s) cancelled after rewarded floors (%s cleared); the attempt "

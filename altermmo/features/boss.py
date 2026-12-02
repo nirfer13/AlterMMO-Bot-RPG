@@ -717,6 +717,7 @@ async def _ask(bot: "AlterBot", channel: Any, prompt: str, *, players: Sequence[
         if attempt < challenge.MAX_CONSECUTIVE_DISRUPTIONS:
             await challenge.notify_disrupted(channel)
     fightlog.interrupted(channel, f"{challenge.MAX_CONSECUTIVE_DISRUPTIONS} rounds in a row were disrupted")
+    challenge.fight_over(channel)  # (decided: the channel is free at once)
     return None
 
 
@@ -1388,6 +1389,7 @@ async def single_init(scene: "Scene", rarity: int) -> Any:
                                          timing.timeout(SPELL_TIME))
 
     if winner is None:
+        challenge.fight_over(channel)  # (nobody fights after it; with a winner his fight follows at once)
         closing = shortcuts.with_panel(bot, channel)  # (the boss leaves: the end of this encounter)
         await scene.send(MSG_NOBODY_WORTHY, **({"view": closing} if closing is not None else {}))
         await bot.log_to_owner(LOG_SPELL_TIMEOUT)
@@ -1527,6 +1529,7 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
             continue
 
         fightlog.lost(channel, timed_out=timed_out)
+        challenge.fight_over(channel)  # (decided: the channel is free at once)
         lost = fight_types.FightResult(won=False, losers_to_ban=banned)
         await _decided(bot, lost)
         await items.settle_dust(bot, dust)
@@ -1549,6 +1552,7 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
     fight_time = timedelta(seconds=time.monotonic() - started)  # (measured before anything is awaited)
     turn_time = fight_time / record_hp
     fightlog.won(channel)
+    challenge.fight_over(channel)  # (decided: the channel is free at once)
     await _decided(bot, fight_types.FightResult(won=True))
     await items.settle_dust(bot, dust)
     log.info("Single boss fight won by %s (%s) in %.2f s.", hunter, hunter.id, fight_time.total_seconds())
@@ -1672,6 +1676,7 @@ async def duel_fight(scene: "Scene", participants: Sequence[Any], ban: bool = Tr
         turn += 1
         if turn > DUEL_MAX_TURNS:
             fightlog.draw(channel)
+            challenge.fight_over(channel)  # (decided: the channel is free at once)
             closing = await _closing(scene, duelers) if panel else None
             await scene.send(MSG_DUEL_DRAW, **({"view": closing} if closing is not None else {}))
             log.info("Duel %s vs %s: draw after %d turns.", first, second, DUEL_MAX_TURNS)
@@ -1746,6 +1751,7 @@ async def duel_fight(scene: "Scene", participants: Sequence[Any], ban: bool = Tr
 
         loser = duelers[foe]
         fightlog.won(channel, winner=fighter, loser=loser)
+        challenge.fight_over(channel)  # (decided: the channel is free at once)
         log.info("Duel: %s beat %s in turn %d.", fighter, loser, turn)
         await _guarded(bot, "ogłoszenie wyniku pojedynku",
                        scene.send("**" + str(fighter) + "** wygrał walkę z **" + str(loser) + "**."))
@@ -2146,6 +2152,7 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
             continue
 
         fightlog.lost(channel, timed_out=timed_out)
+        challenge.fight_over(channel)  # (decided: the channel is free at once)
         lost = fight_types.FightResult(won=False, losers_to_ban=banned)
         await _decided(bot, lost)
         await items.settle_dust(bot, dust)
@@ -2164,6 +2171,7 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
     fight_time = timedelta(seconds=time.monotonic() - started)  # (measured before anything is awaited)
     turn_time = fight_time / record_hp
     fightlog.won(channel)
+    challenge.fight_over(channel)  # (decided: the channel is free at once)
     await _decided(bot, fight_types.FightResult(won=True))
     await items.settle_dust(bot, dust)
     log.info("Group boss fight won by %s in %.2f s.", party, fight_time.total_seconds())

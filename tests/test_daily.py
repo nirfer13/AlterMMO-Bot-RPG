@@ -1245,7 +1245,8 @@ async def test_hunting_cog_registers_the_legacy_commands(game):
     command = bot.get_command("polowanie")
     assert command is not None and command.cog_name == "Hunting"
     assert bot.get_command("pol") is command and bot.get_command("p") is command
-    assert len(command.checks) == 3 and command._buckets._cooldown is None
+    # ONE check in order (guards.in_order): the join of a gathering hunt before the busy notice (review 2026-12-02).
+    assert len(command.checks) == 1 and command._buckets._cooldown is None
     for name in ("ClearDaily", "ClearDailyAlter"):
         admin = bot.get_command(name)
         assert admin is not None and len(admin.checks) == 1

@@ -462,7 +462,7 @@ def heard(bot: "AlterBot", message: Any) -> bool:
     try:
         if not _is_player_text(bot, message):
             return False
-        if challenge.fight_on(message.channel):
+        if challenge.answers_heard(message.channel):  # (also a word a moment after the fight's end)
             _chatter.fight_ids.append(int(message.id))
             return False
         moment = _now()

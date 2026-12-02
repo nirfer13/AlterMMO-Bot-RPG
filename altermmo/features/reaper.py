@@ -809,6 +809,7 @@ class Reaper:
             except Exception:
                 fightlog.interrupted(self.channel, "error")  # (nobody lost it; the dust is not taken)
                 raise
+        challenge.fight_over(self.channel)  # (the prize's buttons work at once - challenge.fight_over)
         if result in (_Fight.WON, _Fight.LOST):
             await items.settle_dust(bot, guard)  # (never raises)
         if result == _Fight.WON:

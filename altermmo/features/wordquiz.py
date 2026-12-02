@@ -300,8 +300,10 @@ async def play(scene: "Scene", kind: Kind, player: Any) -> None:
         used.add(drawn[0].key)
         answer = await ask(scene, kind, drawn[0], player, last=attempt == challenge.MAX_CONSECUTIVE_DISRUPTIONS)
         if answer is not None:
+            challenge.fight_over(scene.channel)  # (the drop's buttons work at once - challenge.fight_over)
             await _finish(scene, player, answer)
             return
+    challenge.fight_over(scene.channel)
     await scene.send(MSG_INTERRUPTED, **events._closing(scene))
 
 

@@ -426,6 +426,7 @@ async def play(scene: "Scene", users: list[Any]) -> None:
         log.exception("Chaos: the fight broke off.")
         await scene.bot.log_to_owner("Napad na wioskę: walka przerwana przez błąd - sprawdź log.")
         await io.send_patient(scene.channel, MSG_FIGHT_BROKEN, give_up_after=120)
+    challenge.fight_over(scene.channel)  # (the drops' buttons work at once - challenge.fight_over)
     await _finish(scene, defenders, signed_up=len(users))
 
 

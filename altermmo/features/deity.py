@@ -462,6 +462,7 @@ async def _lost(scene: _Tracked, hunter: Any, deity: Deity, quote: Quote, dust: 
                 test: bool, mods: dict[str, Any] | None = None) -> fight_types.FightResult:
     bot, channel = scene.bot, scene.channel
     fightlog.lost(channel, timed_out=timed_out)
+    challenge.fight_over(channel)  # (decided: the channel is free at once)
     lost = fight_types.FightResult(won=False, losers_to_ban=[] if test else [hunter])
     shrine = ""  # (the shrine's loss perks: a deity is the "next boss" too - features/shrineperks.py)
     if not test:
@@ -495,6 +496,7 @@ async def _won(scene: _Tracked, hunter: Any, deity: Deity, mods: dict[str, Any],
     """The deity is beaten: from here on nothing may turn the victory into a failure."""
     bot, channel = scene.bot, scene.channel
     fightlog.won(channel)
+    challenge.fight_over(channel)  # (decided: the channel is free at once)
     won = fight_types.FightResult(won=True)
     if not test:
         await boss._decided(bot, won)

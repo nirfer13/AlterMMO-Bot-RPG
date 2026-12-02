@@ -45,13 +45,15 @@ per message for it, so sending many drops does not grow the bot's memory.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
+import time
 from typing import Any
 
 import discord
 
-from ..core import ui
+from ..core import challenge, ui
 
 log = logging.getLogger(__name__)
 
@@ -74,15 +76,43 @@ PANEL_LABEL = "Wróć do Panelu gry"
 PANEL_EMOJI = "⬆️"
 #: Where a link to a message leads (Discord jumps to that message in the channel).
 JUMP_URL = "https://discord.com/channels/{guild}/{channel}/{message}"
+#: A display shortcut clicked while the channel is not free yet waits up to this many seconds for it (owner,
+#: 2026-12-02: "Pokaż towarzysza" under a drop did not work at once).  The drop is posted while its fight or
+#: event is still closing - a hunt holds the channel until every hunter's drop is out, an event until its last
+#: message - so a quick click came a moment too early and was refused (during a fight, silently).  Now it is
+#: acknowledged and shown as soon as the channel is free; a channel still taken after the wait gets the usual
+#: answer (the busy notice).  Long enough for a big event's drops (a raid of 12 defenders: review 2026-12-02).
+FREE_WAIT = 30.0
+FREE_POLL = 0.25
+#: (player, shortcut, entry) of the shortcut clicks being answered now: a player who clicks again while his
+#: click still waits for the channel gets ONE display, not one per click (review 2026-12-02).
+_answering: set[tuple[int, str, int]] = set()
 
 
 async def _clicked(interaction: Any, player_id: int, what: str, entry_id: int | None = None) -> bool:
     """A shortcut was clicked: its owner gets the display, anybody else a refusal.  Never raises."""
-    from . import hub  # (lazily: the hub imports half of the game)
-
     if getattr(interaction.user, "id", None) != player_id:
         await ui.reply(interaction, ui.MSG_NOT_YOURS_NAMED.format(player_id=player_id))
         return False
+    log.info("Shortcut %s clicked by %s.", what, player_id)
+    if what == "key":  # (a gameplay click: the tower's own gate - it never waits to start a run later)
+        return await _show(interaction, player_id, what, entry_id)
+    key = (player_id, what, int(entry_id or 0))
+    if key in _answering:
+        await ui.ack(interaction)  # (clicked again: the first click's display is on its way)
+        return False
+    _answering.add(key)
+    try:
+        await _wait_free(interaction, stable=what == "missions")
+        return await _show(interaction, player_id, what, entry_id)
+    finally:
+        _answering.discard(key)
+
+
+async def _show(interaction: Any, player_id: int, what: str, entry_id: int | None) -> bool:
+    """The display (or the key's tower run) of a shortcut click.  Never raises."""
+    from . import hub  # (lazily: the hub imports half of the game)
+
     if what == "entry":
         from . import album
 
@@ -90,7 +120,6 @@ async def _clicked(interaction: Any, player_id: int, what: str, entry_id: int | 
             return await album.show_entry(scene, int(entry_id or 0))
     else:
         show = hub.show_pet if what == "pet" else hub.show_album
-    log.info("Shortcut %s clicked by %s.", what, player_id)
     try:
         if what == "missions":  # (the board's own gate: boss channel only)
             return await hub.missions_clicked(interaction, seen=int(entry_id or 0))
@@ -104,6 +133,36 @@ async def _clicked(interaction: Any, player_id: int, what: str, entry_id: int | 
         if report is not None:
             await report(f"Błąd przycisku `{what}` ({interaction.user}): `{type(exc).__name__}: {exc}`")
         return False
+
+
+def _blocked(interaction: Any, *, stable: bool) -> bool:
+    """True while a display would be refused because the channel is taken (see :func:`hub.display_gate`)."""
+    from . import hub
+
+    bot = interaction.client
+    if challenge.fight_on(interaction.channel):
+        return True
+    state = bot.state
+    return hub.display_blocked_while_busy(bot) and state.busy and not (stable and state.stable_open)
+
+
+async def _wait_free(interaction: Any, *, stable: bool = False) -> None:
+    """Wait (at most :data:`FREE_WAIT`) until the channel is free for a display - the click acknowledged first.
+
+    Returns at once when it is free.  Never raises; the gate of the display decides afterwards as always.
+    """
+    try:
+        if not _blocked(interaction, stable=stable):
+            return
+        if not await ui.ack(interaction):  # (Discord's 3 seconds: answered now, the display follows on the channel)
+            return
+        deadline = time.monotonic() + FREE_WAIT
+        while time.monotonic() < deadline and _blocked(interaction, stable=stable):
+            await asyncio.sleep(FREE_POLL)
+    except asyncio.CancelledError:
+        raise
+    except Exception:  # noqa: BLE001 - no waiting then: the display's gate answers as it always did
+        log.exception("Shortcut: could not wait for a free channel.")
 
 
 class PetButton(discord.ui.DynamicItem[discord.ui.Button], template=r"altermmo:show:pet:(?P<player>[0-9]{1,20})"):

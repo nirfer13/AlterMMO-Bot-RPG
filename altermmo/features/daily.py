@@ -216,6 +216,7 @@ ROSTER_NAME = "Łowcy ({count}/{limit})"
 MSG_JOIN_UNTIL = "⏳ Dołączanie kończy się {when}."
 MSG_ALREADY_HUNTING = "Już jesteś na tym polowaniu <:PepoG:790963160528977980>"
 MSG_JOIN_TOO_LATE = "Za późno - polowanie już się zaczęło <:Sadge:936907659142111273>"
+MSG_JOIN_BROKEN = "To polowanie się nie odbyło <:Sadge:936907659142111273> Spróbuj za chwilę."
 # The same for everybody who clicks: one line on the channel is enough (see ui.reply).
 ui.GENERAL_NOTICES.add(MSG_JOIN_TOO_LATE)
 #: Seconds between two edits of the hunters' list on the monster's embed.
@@ -312,6 +313,7 @@ async def fight_round(bot: "AlterBot", channel: Any, prompt: str, *, players: Se
         if attempt < challenge.MAX_CONSECUTIVE_DISRUPTIONS:
             await challenge.notify_disrupted(channel)
     fightlog.interrupted(channel, f"{challenge.MAX_CONSECUTIVE_DISRUPTIONS} rounds in a row were disrupted")
+    challenge.fight_over(channel)  # (decided: the channel is free at once)
     return None
 
 
@@ -524,20 +526,26 @@ async def send_mob_image(scene: "Scene", rarity: int, *, note: str = "") -> tupl
         color=_MOB_COLOURS.get(rarity, _MOB_COLOUR_FALLBACK))
     embed.set_thumbnail(url=_MOB_THUMBS.get(rarity, _MOB_THUMB_FALLBACK))
 
-    if is_player_boss:
-        avatar = getattr(getattr(boss_player, "display_avatar", None), "url", None)
-        if avatar:
-            await scene.send(str(avatar))
-    else:
-        picture = _mob_picture(rarity)
-        if picture.is_file():
-            await scene.send(file_path=picture)
-        else:
-            log.warning("Monster picture %s is missing; showing the monster without it.", picture)
     panel = _JoinPanel(bot, embed)
+    # From the first picture on the players see the monster: a !polowanie or the hub's "Polowanie" joins it
+    # from then on, before the gathering itself begins (second review, 2026-12-02 - see _announced).
+    _announced[scene.channel.id] = (panel, time.monotonic())
     try:
+        if is_player_boss:
+            avatar = getattr(getattr(boss_player, "display_avatar", None), "url", None)
+            if avatar:
+                await scene.send(str(avatar))
+        else:
+            picture = _mob_picture(rarity)
+            if picture.is_file():
+                await scene.send(file_path=picture)
+            else:
+                log.warning("Monster picture %s is missing; showing the monster without it.", picture)
         await panel.view.send(scene.channel, embed=embed)
     except BaseException:
+        if _announced.get(scene.channel.id, (None,))[0] is panel:
+            del _announced[scene.channel.id]
+        await _refuse_leftovers(panel.requests, MSG_JOIN_BROKEN)  # (clicks queued meanwhile get an answer)
         await panel.view.close()
         raise
     await _keep_panel(scene.channel, panel)
@@ -595,22 +603,67 @@ _gathering: dict[int, _Gathering] = {}
 _panels: dict[int, "_JoinPanel"] = {}
 #: Answers still on their way (kept here so they are not garbage-collected).
 _answers: set[asyncio.Future] = set()
+#: Channel id -> (the join panel, since when) of a monster being shown there, before its gathering begins.
+#: Second review, 2026-12-02: the players see the monster's picture while the bot still posts its card; a
+#: !polowanie or the hub's "Polowanie" in those moments got the busy notice and the join was lost.  Their
+#: requests go into the panel's queue - the very queue the gathering reads (:func:`_gather_hunters`).
+_announced: dict[int, tuple[Any, float]] = {}
+#: An announcement older than this (seconds) is forgotten (a hunt that broke before it gathered).
+ANNOUNCED_MAX = 60.0
+
+
+def _announcing(channel: Any) -> Any:
+    """The join panel of a monster being shown on ``channel`` whose gathering has not begun (None: none)."""
+    channel_id = getattr(channel, "id", None)
+    entry = _announced.get(channel_id)
+    if entry is None:
+        return None
+    panel, since = entry
+    if (time.monotonic() - since > ANNOUNCED_MAX or panel.view.closed
+            or not getattr(getattr(panel.bot, "state", None), "busy", False)):
+        _announced.pop(channel_id, None)  # (the hunt is over or broke: nothing gathers any more)
+        return None
+    return panel
 
 
 def is_gathering(channel: Any) -> bool:
-    """True while a hunt on ``channel`` waits for more hunters.
+    """True while a hunt on ``channel`` waits for more hunters (or its monster is being shown).
 
     The ``!polowanie`` command asks: typed in that moment the word joins the
     running hunt, so the command itself must neither start a second hunt nor
     answer with the "bot is busy" notice.
     """
-    return getattr(channel, "id", None) in _gathering
+    return getattr(channel, "id", None) in _gathering or _announcing(channel) is not None
+
+
+def join_early(channel: Any, member: Any, content: str = JOIN_WORD) -> bool:
+    """A typed ``!polowanie`` (``!p``, ``!pol``...) that the hunt gathering on ``channel`` must hear: queued.
+
+    While the monster is still being shown, any of them goes into its panel's
+    queue.  Once the gathering runs, its own listener hears the full word
+    (``content`` that :func:`says_command` takes for :data:`JOIN_WORD`); the
+    shortcuts and a word with something after it are queued here - they used
+    to get the busy notice, and then nothing at all (fourth review, 2026-12-02).
+    False when nothing was queued.
+    """
+    gathering = _gathering.get(getattr(channel, "id", None))
+    if gathering is not None:
+        if says_command(str(content or ""), JOIN_WORD):
+            return False  # (the gathering's listener has it already)
+        gathering.queue.put_nowait(_JoinRequest(member))
+        return True
+    panel = _announcing(channel)
+    if panel is None:
+        return False
+    panel.requests.put_nowait(_JoinRequest(member))
+    return True
 
 
 def is_hunting(channel: Any, member: Any) -> bool:
     """True when ``member`` is on the list of the hunt gathering on ``channel`` already."""
     gathering = _gathering.get(getattr(channel, "id", None))
     return gathering is not None and _on_list(gathering.hunters, member, gathering.debug)
+    # (While the monster is still being shown nobody is on the list yet: the gathering refuses a repeat.)
 
 
 def request_join(channel: Any, member: Any, answer: Answer | None = None) -> bool:
@@ -623,7 +676,11 @@ def request_join(channel: Any, member: Any, answer: Answer | None = None) -> boo
     """
     gathering = _gathering.get(getattr(channel, "id", None))
     if gathering is None:
-        return False
+        panel = _announcing(channel)  # (the monster is still being shown: its gathering will read it)
+        if panel is None:
+            return False
+        panel.requests.put_nowait(_JoinRequest(member, answer))
+        return True
     gathering.queue.put_nowait(_JoinRequest(member, answer))
     return True
 
@@ -641,15 +698,15 @@ def _answer_later(answer: Answer, text: str) -> None:
     task.add_done_callback(done)
 
 
-async def _refuse_leftovers(queue: asyncio.Queue) -> None:
-    """Tell every join request nobody took that the hunt has started.  Never raises.
+async def _refuse_leftovers(queue: asyncio.Queue, text: str = MSG_JOIN_TOO_LATE) -> None:
+    """Tell every join request nobody took that the hunt has started (or ``text``).  Never raises.
 
     The answers go out in the background: the hunt does not wait for Discord.
     """
     while not queue.empty():
         request = queue.get_nowait()
         if request.answer is not None:
-            _answer_later(request.answer, MSG_JOIN_TOO_LATE)
+            _answer_later(request.answer, text)
 
 
 def _mentions(hunters: Sequence[Any]) -> str:
@@ -807,6 +864,7 @@ async def _gather_hunters(scene: "Scene", first: Any, panel: _JoinPanel | None =
     gathering = _Gathering(queue, hunters, bool(bot.debug))
     bot.add_listener(on_message, "on_message")
     _gathering[channel_id] = gathering
+    _announced.pop(channel_id, None)  # (the gathering itself takes the requests from here on)
     try:
         if panel is not None:
             panel.start(hunters)
@@ -954,6 +1012,7 @@ async def hunt_mobs(scene: "Scene", rarity: int, is_player_boss: bool, player_bo
 
         # The hunt is lost - decided: from here on nothing gives the attempt back.
         fightlog.lost(channel, timed_out=timed_out)
+        challenge.fight_over(channel)  # (decided: the channel is free at once)
         if progress is not None:
             progress["decided"] = True
         await items.settle_dust(bot, dust)  # (not under "progress": the Mroczny las passes none)
@@ -968,6 +1027,7 @@ async def hunt_mobs(scene: "Scene", rarity: int, is_player_boss: bool, player_bo
 
     # -- the monster is dead: from here on nothing may turn the victory into a failure --
     fightlog.won(channel)
+    challenge.fight_over(channel)  # (decided: the channel is free at once)
     if progress is not None:
         progress["decided"] = True
     fight_time = timedelta(seconds=time.monotonic() - started)

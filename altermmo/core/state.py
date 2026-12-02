@@ -244,6 +244,11 @@ class GameState:
             self._busy_owner = None
             self._busy_since = None
 
+    @property
+    def busy_for(self) -> float | None:
+        """Seconds since the busy flag was taken (None: nobody holds it)."""
+        return None if self._busy_since is None else time.monotonic() - self._busy_since
+
     def force_release_busy(self) -> str | None:
         """Admin escape hatch (``!ResetBoss``); returns the previous owner."""
         owner, self._busy_owner, self._busy_since = self._busy_owner, None, None

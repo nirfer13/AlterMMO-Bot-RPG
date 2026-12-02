@@ -38,6 +38,8 @@ def not_joining_a_hunt():
 
     async def predicate(ctx: commands.Context) -> bool:
         if daily.is_gathering(ctx.channel):
+            # (the monster still being shown, or a shortcut the gathering's listener does not hear: queued)
+            daily.join_early(ctx.channel, ctx.author, str(getattr(ctx.message, "content", "") or ""))
             raise guards.SilentCheckFailure("a hunt is gathering hunters")
         return True
 
@@ -74,9 +76,9 @@ class HuntingCog(commands.Cog, name="Hunting"):
         self.bot = bot
 
     @commands.command(name="polowanie", aliases=['pol', 'p'], brief="Try to hunt on a mobs.")
-    @guards.boss_channel_only()
-    @not_joining_a_hunt()
-    @guards.unless_busy()
+    # ONE check, in this order (guards.in_order: stacked checks run bottom to top in the running bot - the busy
+    # notice came before the join, and a join while the monster was still being shown was lost; review 2026-12-02).
+    @guards.in_order(guards.boss_channel_only(), not_joining_a_hunt(), guards.unless_busy())
     async def hunting(self, ctx: commands.Context) -> None:
         """Hunt a monster; once a day (a prayer at the shrine may reset the cooldown)."""
         await daily.start_hunt(Scene.from_ctx(ctx))

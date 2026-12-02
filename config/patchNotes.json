@@ -274,5 +274,15 @@
             "👑 Wspierający rzadziej wcielają się w bossa - częściej pojawiają się prawdziwe potwory.",
             "🧪 W łupach można teraz znaleźć nowe przedmioty - mikstury i coś dla zmęczonych łowców. Zajrzyjcie do **!przedmioty**, gdy coś wypadnie."
         ]
+    },
+    {
+        "id": 26,
+        "date": "2026-12-02",
+        "title": "Przyciski od razu",
+        "changes": [
+            "🐾 Przyciski pod łupem, takie jak **Pokaż towarzysza**, działają od razu po walce - nie trzeba już czekać kilkunastu sekund ani wpisywać komendy.",
+            "⚔️ Zaraz po końcu walki czy wydarzenia kanał jest od razu wolny na kolejne komendy.",
+            "⚡ Skrzynia, kapliczka i atak na bossa łapią nawet bardzo szybkie kliknięcie - zaraz po pojawieniu się."
+        ]
     }
 ]
