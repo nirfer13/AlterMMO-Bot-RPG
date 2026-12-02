@@ -131,3 +131,21 @@ def test_the_help_sends_supporters_to_the_guide():
 
     assert "(przycisk **Przewodnik**)" in help_cog.HELP_TEXT
     assert len(help_cog.help_embed()) <= 6000
+
+
+async def test_a_double_click_posts_one_guide(game_db, cog, monkeypatch):
+    from altermmo.core import ui
+
+    real_ack = ui.ack
+
+    async def slow_ack(interaction):  # Discord answers the defer after a moment: the clicks overlap
+        await asyncio.sleep(0.05)
+        return await real_ack(interaction)
+
+    monkeypatch.setattr(ui, "ack", slow_ack)
+    ala = game_db.add_member("Ala")
+    panel = await panel_on(game_db)
+    posted = len(game_db.channel.sent)
+    await asyncio.gather(game_db.click(panel, ala, "Przewodnik"), game_db.click(panel, ala, "Przewodnik"))
+    guides = [m for m in game_db.channel.sent[posted:] if m.embeds and m.embeds[0].title == guide.TITLE]
+    assert len(guides) == 1

@@ -173,12 +173,17 @@ async def guide_clicked(interaction: Any) -> bool:
     if wait > 0:
         await ui.reply(interaction, cooldown_text(wait))
         return False
-    if not await ui.ack(interaction):
-        return False
+    # Charged before the first await: a double click must not post the guide twice (review, 2026-12-02).
     _next_allowed[player_id] = now + COOLDOWN
+    if not await ui.ack(interaction):
+        _next_allowed.pop(player_id, None)
+        return False
     view = GuideView()
     try:
         await ui.scene_of(interaction).send(embed=start_embed(), view=view)
+    except BaseException:
+        _next_allowed.pop(player_id, None)  # (nothing was posted: no cooldown for it)
+        raise
     finally:
         view.stop()
     log.info("Hub: guide posted for %s.", player_id)

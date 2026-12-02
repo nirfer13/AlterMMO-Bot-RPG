@@ -524,16 +524,22 @@ INVASION_BUSY = "event:INVASION"
 async def _channel_held(scene: "Scene", owner: str):
     """Wait until the channel is free, then hold it (the busy flag) for the block.
 
-    Free = nobody holds the busy flag (a hunt, a tower run...), no typed fight
-    runs on the channel and no hunt gathers hunters there.  No await between
-    the last look and taking the flag: nothing can start in between.  For an
-    event whose sign-up leaves the channel free (``OPEN_SIGN_UP_EVENTS``): its
-    own posts never land in the middle of somebody else's fight.
+    The flag is taken as soon as nobody holds it (a hunt, a tower run...) and
+    no hunt gathers hunters there - no await between the last look and taking
+    it, so nothing can start in between.  Only THEN the block waits for the
+    lingering end of a typed fight (``challenge.fight_on``: its last prompt is
+    over, its few seconds of linger are not): a ``!polowanie`` typed in that
+    gap is refused by the flag (its busy notice is swallowed during the fight)
+    instead of making the invasion wait through one more whole hunt (review,
+    2026-12-02).  For an event whose sign-up leaves the channel free
+    (``OPEN_SIGN_UP_EVENTS``): its own posts never land in somebody's fight.
     """
     state = scene.bot.state
-    while state.busy or challenge.fight_on(scene.channel) or daily.is_gathering(scene.channel):
+    while state.busy or daily.is_gathering(scene.channel):
         await asyncio.sleep(1)
     with state.hold_busy(owner):
+        while challenge.fight_on(scene.channel):
+            await asyncio.sleep(1)
         yield
 
 

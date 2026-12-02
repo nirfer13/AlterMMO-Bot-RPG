@@ -148,3 +148,30 @@ async def test_nothing_barges_into_the_invasions_sign_up(game, monkeypatch):
         assert branch._refusal(game.bot, game.channel) == branch.MSG_BUSY
         assert deity._refusal(game.bot, game.channel) == deity.MSG_BUSY
         assert missions._summon_refusal(game.bot) == missions.MSG_SUMMON_BUSY
+
+
+async def test_a_hunt_typed_in_the_fights_linger_does_not_jump_the_queue(game, loot, monkeypatch):
+    """The busy flag is free, the last hunt's fight still lingers: the invasion takes the channel FIRST,
+    so a !polowanie typed now is refused instead of making the result wait through another hunt."""
+    monkeypatch.setattr(timing, "TIMEOUT_SCALE", 0.02)
+    monkeypatch.setattr(random, "randint", lambda low, high: high)       # the village burns
+    bot = game.bot
+    state = bot.state
+    ala = game.add_member("Ala")
+    lingering = [True]
+    real_fight_on = challenge.fight_on
+    monkeypatch.setattr(challenge, "fight_on", lambda channel: lingering[0] or real_fight_on(channel))
+    task = asyncio.ensure_future(events.spawn_invasion(game.scene()))
+    # The opening takes the flag at once and waits out the linger while holding it.
+    await _wait_until(lambda: state.busy_owner == events.INVASION_BUSY)
+    monkeypatch.setattr(daily, "load_daily_from_file", lambda bot, player_id: False)
+    refused: list = []
+
+    async def refuse(text, **kwargs):
+        refused.append(text)
+
+    assert await daily.start_hunt(game.scene(ala, "!polowanie"), refuse=refuse) is False
+    assert refused and state.busy_owner == events.INVASION_BUSY
+    lingering[0] = False
+    await asyncio.wait_for(task, 10)
+    assert game.channel.contains("Niestety nie udało się obronić wioski")
