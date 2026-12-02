@@ -142,7 +142,7 @@ def fight_over(channel: Any) -> None:
 COACH_HINTS = 3
 #: Seconds added to the round after a hint (scaled like every round's time: ``timing.timeout``).
 COACH_EXTRA = 4.0
-MSG_NO_SPACES = ("**{name}**, słowa wpisuj **bez spacji** - wszystkie litery razem, np. **{word}**, "
+MSG_NO_SPACES = ("**{name}**, słowa wpisuj **bez spacji** - wszystkie litery razem, czyli **{word}**, "
                  "a nie **{spread}**. Spróbuj jeszcze raz, masz chwilę więcej!")
 #: channel id -> {newcomer's id: hints left in this fight}.
 _coached: dict[int, dict[int, int]] = {}
@@ -185,8 +185,8 @@ def _take_hint(channel_id: int, message: Any, word: str | None, asked: Any) -> b
     author_id = getattr(getattr(message, "author", None), "id", None)
     if author_id is None or hints.get(int(author_id), 0) <= 0:
         return False
-    if asked is not None and int(getattr(asked, "id", asked)) != int(author_id):
-        return False
+    if asked is None or int(getattr(asked, "id", asked)) != int(author_id):
+        return False  # (a round open to everybody - a race - is never coached)
     if not spread_out(getattr(message, "content", ""), word):
         return False
     hints[int(author_id)] -= 1
@@ -195,7 +195,7 @@ def _take_hint(channel_id: int, message: Any, word: str | None, asked: Any) -> b
 
 async def _hint(channel: Any, message: Any, word: str) -> None:
     """Tell the newcomer to type ``word`` without spaces.  Never raises."""
-    name = getattr(message.author, "display_name", None) or str(message.author)
+    name = str(message.author)  # (as the fight's prompts name him)
     text = MSG_NO_SPACES.format(name=name, word=word.upper(), spread=" ".join(word.upper()))
     try:
         await io.send(channel, text)

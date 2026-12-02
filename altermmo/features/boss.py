@@ -1670,6 +1670,7 @@ async def duel_fight(scene: "Scene", participants: Sequence[Any], ban: bool = Tr
     await challenge.countdown(channel)
     log.info("Duel: %s vs %s, %s starts.", first, second, duelers[starter])
 
+    challenge.coach(channel, ())  # (no coaching between players: forget newcomers a broken fight may have left)
     fightlog.begin(channel, fightlog.KIND_DUEL, duelers)
     turn = 0
     while True:

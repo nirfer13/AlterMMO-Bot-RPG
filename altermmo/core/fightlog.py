@@ -299,6 +299,9 @@ class Round:
     send_time: float = 0.0
     #: Seconds added to :attr:`limit` because the prompt was sent slowly (``challenge.slow_send_bonus``).
     stretch: float = 0.0
+    #: Seconds added to :attr:`limit` because a newcomer typed the word with spaces and was told how to type it
+    #: (``challenge.coach``) - not a slow prompt (:attr:`stretch`), nothing the bot did wrong.
+    coach_extra: float = 0.0
     #: The gateway connection dropped during the round.
     disturbed: bool = False
     #: The event loop was late by this much when the listening ended (seconds).
@@ -704,7 +707,7 @@ class RoundEntry(_NoRound):
     @_never_raises()
     def coached(self, message: Any, extra: float) -> None:
         """A newcomer typed the word with spaces and was told so (``challenge.coach``): the limit grew by ``extra``."""
-        self.entry.stretch += float(extra)
+        self.entry.coach_extra += float(extra)
         self.entry.limit += float(extra)
 
     @_never_raises()
@@ -1373,6 +1376,7 @@ def round_record(entry: Round) -> dict[str, Any]:
         "prompt_id": entry.prompt_id or None, "prompt_at": _iso(entry.prompt_at),
         "prompt_lag": _seconds(entry.prompt_lag), "send_time": _seconds(entry.send_time),
         "stretch": _seconds(entry.stretch),
+        **({"coach_extra": _seconds(entry.coach_extra)} if entry.coach_extra else {}),
         "latency": _seconds(entry.latency), "grace": _seconds(entry.grace),
         "disturbed": entry.disturbed, "stall": _seconds(entry.stall),
         "arrival": arrival_record(entry.arrival),

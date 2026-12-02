@@ -9,6 +9,8 @@ every player of a test is a newcomer unless the ``known`` table says otherwise.)
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from altermmo.core import challenge, fightlog
@@ -65,11 +67,13 @@ async def test_the_hint_gives_more_time(game):
     """The limit grows: an answer after the first limit, within the extra time, still counts."""
     ala = game.add_member("Ala")
     challenge.coach(game.channel, [ala])
-    game.say_later(ala, "a t a k", 0.05)
-    game.say_later(ala, "atak", 0.35)                                        # after 0.2 s, within 0.2 + 0.4
-    result = await challenge.ask(game.bot, game.channel, "Wpisz **A T A K**", players=[ala], timeout=0.2,
+    game.say_later(ala, "a t a k", 0.03)
+    game.say_later(ala, "atak", 0.5)                      # after 0.1 + TOLERANCE, within 0.1 + 0.4 + TOLERANCE
+    assert 0.1 + challenge.TOLERANCE < 0.5 < 0.1 + 0.4 + challenge.TOLERANCE
+    result = await challenge.ask(game.bot, game.channel, "Wpisz **A T A K**", players=[ala], timeout=0.1,
                                  word="atak", asked=ala)
     assert result.outcome is Outcome.ANSWERED and result.is_correct("atak")
+    assert result.message.content == "atak"
 
 
 async def test_after_the_hint_the_time_still_runs_out(game):
@@ -280,8 +284,57 @@ async def test_the_journal_notes_the_extra_time(game):
                         word="unik", asked=ala, turn=1)
     entry = fightlog.open_fight(game.channel).rounds[-1]
     assert entry.outcome is fightlog.Outcome.CORRECT
-    assert entry.limit == pytest.approx(1.0 + entry.stretch) and entry.stretch >= 0.4
+    assert entry.coach_extra >= 0.4 and entry.stretch == 0.0                 # no slow prompt
+    assert entry.limit == pytest.approx(1.0 + entry.coach_extra)
+    assert fightlog.round_record(entry)["coach_extra"] == pytest.approx(entry.coach_extra, abs=0.01)
     fightlog.won(game.channel)
+
+
+async def test_a_coached_round_is_no_slow_prompt_in_the_lag_report(game):
+    """The extra time of a hint is no bot trouble: "lag" after a lost coached round says nothing of a slow prompt."""
+    from altermmo.features import fightreport
+
+    ala = game.add_member("Ala")
+    fightlog.begin(game.channel, fightlog.KIND_HUNT, [ala], detail=0)
+    challenge.coach(game.channel, [ala])
+    game.say_later(ala, "u n i k", 0.02)
+    game.say_later(ala, "zle", 0.1)
+    result = await challenge.ask(game.bot, game.channel, "1. Wpisz **U N I K**", players=[ala], timeout=1.0,
+                                 word="unik", asked=ala, turn=1)
+    assert result.answered and not result.is_correct("unik")
+    fight = fightlog.lost(game.channel)
+    text = " ".join(fightreport.troubles(fight))
+    assert "wydłużyłem" not in text and "opóźnieniem" not in text
+
+
+async def test_a_round_open_to_everybody_is_never_coached(game):
+    ala = game.add_member("Ala")
+    challenge.coach(game.channel, [ala])
+    game.say_later(ala, "u n i k", 0.02)
+    result = await challenge.ask(game.bot, game.channel, "Wpisz **U N I K**", players=[ala], timeout=1.0,
+                                 word="unik")
+    assert result.answered and not result.is_correct("unik")
+    assert game.channel.count(HINT) == 0
+
+
+async def test_a_duel_forgets_the_newcomers_of_a_broken_fight(game_db, monkeypatch):
+    ala, ola = game_db.add_member("Ala"), game_db.add_member("Ola")
+    challenge.coach(game_db.channel, [ala, ola])                           # (a hunt that broke off)
+    seen = []
+    real = fightlog.begin
+
+    def begin(channel, kind, fighters, **kwargs):
+        seen.append(dict(challenge._coached))
+        return real(channel, kind, fighters, **kwargs)
+
+    monkeypatch.setattr(fightlog, "begin", begin)
+    game_db.auto_answer(ala)
+    game_db.auto_answer(ola)
+    try:
+        await asyncio.wait_for(boss.duel_fight(game_db.scene(ala), [ala, ola], ban=False), 30)
+    except Exception:  # noqa: BLE001 - only the start matters here
+        pass
+    assert seen and seen[0] == {}
 
 
 def test_the_patch_note():
