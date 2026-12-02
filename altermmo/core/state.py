@@ -89,6 +89,15 @@ class BossInfo:
     deity: str = ""
 
 
+
+#: Interactive events whose sign-up leaves the channel FREE: hunts, the tower and the pet commands work
+#: meanwhile (``GameState.running_event(exclusive=False)``); the event takes the busy flag itself only
+#: for what it posts (the duel's fight, the ritual's summoned boss, the invasion's opening and result).
+#: The invasion since 2026-12-02 (owner: "Przy inwazji na wioskę pozwalaj na użycie komend jak
+#: towarzysz albo polowanie").  Everything that would barge into such a sign-up (a summoned boss,
+#: a branch, a deity...) asks this tuple.
+OPEN_SIGN_UP_EVENTS: tuple[EventType, ...] = (EventType.DUEL, EventType.RITUAL, EventType.INVASION)
+
 class GameState:
     """Single source of truth for "what is happening on the boss channel"."""
 

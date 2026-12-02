@@ -263,13 +263,5 @@
             "📋 Zasady przed walkami i wydarzeniami są krótsze i czytelniejsze.",
             "⚡ Doświadczeni łowcy nie muszą już czytać zasad przed każdą walką - odliczanie zaczyna się od razu."
         ]
-    },
-    {
-        "id": 25,
-        "date": "2026-12-02",
-        "title": "Przewodnik",
-        "changes": [
-            "📜 **Panel gry** jest krótszy - mówi tylko, jak zacząć przygodę. Opis wszystkich przycisków, bossa i benefitów dla wspierających znajdziecie pod nowym przyciskiem **Przewodnik**."
-        ]
     }
 ]

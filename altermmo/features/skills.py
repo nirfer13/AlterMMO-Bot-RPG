@@ -69,7 +69,7 @@ from typing import TYPE_CHECKING, Any, Awaitable, Callable, Sequence
 import discord
 
 from ..core import challenge, clock, io, timing, ui
-from ..core.state import EventType
+from ..core.state import EventType, OPEN_SIGN_UP_EVENTS
 from ..settings import ASSETS_DIR
 from . import modifiers, pets
 
@@ -1028,8 +1028,8 @@ async def skill_spawn_boss(scene: "Scene") -> bool:
         await scene.send(MSG_BOSS_IN_THE_WAY.format(player_id=scene.author.id))
         return False
     state = bot.state
-    if state.event_alive and state.event_type in (EventType.DUEL, EventType.RITUAL):
-        # Their sign-up leaves the channel free; a boss now would wipe it.
+    if state.event_alive and state.event_type in OPEN_SIGN_UP_EVENTS:
+        # Their sign-up leaves the channel free (the duel, the ritual, the invasion); a boss now would wipe it.
         await scene.send(MSG_EVENT_IN_THE_WAY.format(player_id=scene.author.id))
         return False
     open_event = _open_event_text(bot)

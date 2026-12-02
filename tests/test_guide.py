@@ -23,8 +23,8 @@ def _no_cooldowns(monkeypatch):
 
 def test_the_panel_only_says_how_to_start():
     text = hub.PANEL_TEXT
-    for words in ("**Polowanie**", "**Wieża**", "**jajo towarzysza**", "**Zlecenia**", "**Boss**", "**Walki**",
-                  "**Zaatakuj**", "**Przewodniku**"):
+    for words in ("**Polowanie**", "**Wieża**", "**jajo towarzysza**", "**Zlecenia**", "**Boss**",
+                  "na klawiaturze", "**Zaatakuj**", "**Przewodnik**"):
         assert words in text, words
     # The hunt and the tower come first, then the egg of a companion, then the missions.
     order = [text.index(words) for words in ("**Polowanie**", "**Wieża**", "**jajo towarzysza**", "**Zlecenia**")]
@@ -33,7 +33,10 @@ def test_the_panel_only_says_how_to_start():
     for gone in ("wspierających**", "http", "<@&", "**Rankingi**", "**Album**", "**Osiągnięcia**",
                  "**Klucz do wieży**", "modlitwa", "Powiadomienia"):
         assert gone not in text, gone
-    assert len(text) <= 1000 and hub.panel_embed().description == text
+    # A few lines, no footer: "jak wracamy do panelu gry, to żeby ludzie od razu też widzieli przyciski".
+    assert len(text) <= 500 and len(text.splitlines()) <= 7
+    embed = hub.panel_embed()
+    assert embed.description == text and not embed.footer.text and not embed.fields
 
 
 def test_the_guide_keeps_the_panels_old_words_and_nothing_more():

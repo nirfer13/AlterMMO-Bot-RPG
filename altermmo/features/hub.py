@@ -115,19 +115,18 @@ NOTIFY_ID = BUTTON_PREFIX + "notify"
 PANEL_TITLE = "⚔️ Wordian - Panel gry"
 #: How a newcomer starts (owner, 2026-12-02: "żeby nowy gracz wiedział, jak zacząć, czyli po prostu
 #: opisać polowanie, wieżę, no i że może zgarnąć dzięki temu towarzysza, a później wysłać go na zlecenie").
+#: A few lines only: "jak wracamy do panelu gry, to żeby ludzie od razu też widzieli przyciski" - the
+#: "Wróć do Panelu gry" link must land on a message whose buttons are in sight, not on a wall of text.
 #: Every other button, the boss's details and the supporters' benefits are in the "Przewodnik"
 #: (features/guide.py) - in the words the panel had before, nothing more.
 PANEL_GAME_TEXT = (
-    "Witaj, łowco! Tak zaczniesz przygodę:\n\n"
-    "⚔️ **Polowanie** - zapoluj na zwykłe stwory (raz dziennie). Inni łowcy dołączą przyciskiem pod potworem.\n"
-    "🏰 **Wieża** - wyrusz na eksplorację Wieży Śmierci (raz w tygodniu). Im wyżej, tym trudniej!\n"
-    "🥚 W łupach z polowania i Wieży możesz znaleźć **jajo towarzysza** - Twojego pupila, który pomaga "
-    "w walkach (🐾 **Towarzysz**).\n"
-    "🧭 **Zlecenia** - raz dziennie wyślij towarzysza na zlecenie z tablicy. Im trudniejsze, tym lepszy łup.\n\n"
-    "👹 **Boss** pojawia się na tym kanale co jakiś czas - kliknij **Zaatakuj** pod jego obrazkiem.\n"
-    "⌨️ **Walki** toczą się na klawiaturze: wpisz podane słowo, zanim minie czas! "
-    "<:PepoG:790963160528977980>\n\n"
-    "📜 Pozostałe przyciski, benefity dla wspierających i więcej o grze znajdziesz w **Przewodniku**."
+    "Witaj, łowco! Jak zacząć:\n"
+    "⚔️ **Polowanie** (raz dziennie) i 🏰 **Wieża** (raz w tygodniu) - walcz i zbieraj łupy, a wśród nich "
+    "🥚 **jajo towarzysza**.\n"
+    "🧭 **Zlecenia** - raz dziennie wyślij towarzysza po łup.\n"
+    "👹 **Boss** pojawia się tu co jakiś czas - kliknij **Zaatakuj** pod jego obrazkiem.\n"
+    "⌨️ Walczysz na klawiaturze: wpisz podane słowo, zanim minie czas! <:PepoG:790963160528977980>\n"
+    "📜 Resztę opisuje **Przewodnik**."
 )
 #: What supporters get, in player language: one line per benefit, each one checked against the
 #: code that grants it (every place that asks ``patrons.check_if_patron`` / ``patrons.get_patron``):
@@ -223,9 +222,9 @@ def panel_key(bot: "AlterBot", channel_id: int) -> str:
 
 
 def panel_embed() -> discord.Embed:
-    embed = discord.Embed(title=PANEL_TITLE, description=PANEL_TEXT, color=PANEL_COLOUR)
-    embed.set_footer(text=PANEL_FOOTER)
-    return embed
+    """The panel: title and the short start - no footer (since 2026-12-02 :data:`PANEL_FOOTER` is in the
+    guide's "Boss i walki": every line less keeps the buttons in sight)."""
+    return discord.Embed(title=PANEL_TITLE, description=PANEL_TEXT, color=PANEL_COLOUR)
 
 
 # -- the buttons ----------------------------------------------------------------------

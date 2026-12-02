@@ -516,19 +516,58 @@ def invasion_status(defenders: int) -> str:
     return MSG_INVASION_CHANCE.format(percent=percent) + (MSG_INVASION_NEXT if percent < 100 else "")
 
 
-async def spawn_invasion(scene: "Scene") -> None:
-    """Village invasion: the more players sign up, the better the odds and the loot."""
+#: The busy flag's owner while the invasion posts (its opening and its result).
+INVASION_BUSY = "event:INVASION"
+
+
+@contextlib.asynccontextmanager
+async def _channel_held(scene: "Scene", owner: str):
+    """Wait until the channel is free, then hold it (the busy flag) for the block.
+
+    Free = nobody holds the busy flag (a hunt, a tower run...), no typed fight
+    runs on the channel and no hunt gathers hunters there.  No await between
+    the last look and taking the flag: nothing can start in between.  For an
+    event whose sign-up leaves the channel free (``OPEN_SIGN_UP_EVENTS``): its
+    own posts never land in the middle of somebody else's fight.
+    """
+    state = scene.bot.state
+    while state.busy or challenge.fight_on(scene.channel) or daily.is_gathering(scene.channel):
+        await asyncio.sleep(1)
+    with state.hold_busy(owner):
+        yield
+
+
+async def spawn_invasion(scene: "Scene", *, clear: bool = False) -> None:
+    """Village invasion: the more players sign up, the better the odds and the loot.
+
+    Since 2026-12-02 (owner: "Przy inwazji na wioskę pozwalaj na użycie komend
+    jak towarzysz albo polowanie. One nie są wymagające pod kątem czasowym")
+    the sign-up leaves the channel free, as the duel's does: the pet commands,
+    a hunt, the tower work meanwhile.  The channel is held only while the
+    invasion posts - its opening (``clear``: the channel is cleared first, as
+    the events cog does for every event) and its result, which waits for a hunt
+    or a fight that runs when the sign-up ends (:func:`_channel_held`).
+    """
     bot = scene.bot
     log.info("Invasion spawn.")
-    await _send_image(scene, "invasion", f"{random.randint(0, 4)}.png")
     async with _SignUp(scene, _embed(INVASION_TITLE, INVASION_DESCR, 0xFC0303, INVASION_THUMB),
                        emoji=SWORDS, status=invasion_status) as sign_up:
-        await sign_up.open(_wait(bot, INVASION_WAIT))
+        async with _channel_held(scene, INVASION_BUSY):
+            if clear:
+                await io.clear_channel(scene.channel)
+            await _send_image(scene, "invasion", f"{random.randint(0, 4)}.png")
+            await sign_up.open(_wait(bot, INVASION_WAIT))
         users = await sign_up.collect()
         if await sign_up.deleted():
             log.info("Invasion interrupted: its message was deleted.")
             return
 
+    async with _channel_held(scene, INVASION_BUSY):
+        await _invasion_result(scene, users)
+
+
+async def _invasion_result(scene: "Scene", users: list[Any]) -> None:
+    """The roll and what it brings: loot for every defender, or the burnt village."""
     chance = random.randint(0, 100)
     if users and chance <= invasion_threshold(len(users)):
         boost_percent = len(users) * 10

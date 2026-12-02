@@ -245,10 +245,11 @@ def test_panel_and_help_promise_no_private_answers(text):
 
 def test_panel_fits_discord_limits_and_stays_compact():
     embed = hub.panel_embed()
-    assert embed.title == hub.PANEL_TITLE and embed.footer.text == hub.PANEL_FOOTER
+    # (No footer since 2026-12-02: its line is in the guide's "Boss i walki" - the buttons stay in sight.)
+    assert embed.title == hub.PANEL_TITLE and not embed.footer.text
     assert embed.description == hub.PANEL_TEXT == hub.PANEL_GAME_TEXT
     assert len(embed.description) <= 4096 and len(embed) <= 6000         # Discord's limits
-    assert len(embed.title) <= 256 and len(embed.footer.text) <= 2048 and not embed.fields
+    assert len(embed.title) <= 256 and not embed.fields
     # A pinned message everybody sees: the supporters' part is no longer than the game's part
     # plus the role mentions (8 x 23 characters, which Discord shows as short role names).
     # (1400 since 2026-11-22: the premium eggs' and the ornaments' lines say in bold that they
@@ -449,7 +450,7 @@ async def test_panel_is_posted_pinned_remembered_and_survives_the_purge(game, co
     bot = game.bot
     message = await panel_on(game)
     assert message.embeds[0].title == hub.PANEL_TITLE
-    assert "toczą się na klawiaturze" in message.embeds[0].description
+    assert "Walczysz na klawiaturze" in message.embeds[0].description
     assert message.view.is_finished()                                    # served by the registered view
     labels = [item.label for item in message.view.children]
     assert labels == LABELS
@@ -993,7 +994,7 @@ async def test_pinned_panel_gets_the_current_text_after_a_start(game, cog):
     assert panel.embeds[0].title == hub.PANEL_TITLE == "⚔️ Wordian - Panel gry"
     assert "tylko Ty" not in panel.embeds[0].description and panel.pinned
     # ... so the short start (2026-12-02) reaches a panel pinned earlier without a new !panel.
-    assert panel.embeds[0].description == hub.PANEL_TEXT and "**Przewodniku**" in hub.PANEL_TEXT
+    assert panel.embeds[0].description == hub.PANEL_TEXT and "**Przewodnik**" in hub.PANEL_TEXT
     assert "Przewodnik" in [item.label for item in panel.view.children]
     assert (await game.click(panel, game.add_member("Ala"), "Pomoc")).response.deferred   # the buttons work
 

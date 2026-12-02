@@ -64,7 +64,7 @@ import discord
 from ..core import challenge, clock, fightlog, timing, ui
 from ..core.challenge import Outcome
 from ..core.scene import Scene
-from ..core.state import BossInfo, EventType
+from ..core.state import BossInfo, EventType, OPEN_SIGN_UP_EVENTS
 from ..settings import ASSETS_DIR, CONFIG_DIR
 from . import (bond, boss, daily, database, feedback, fight_types, items, modifiers, petpowers, pets, shortcuts,
                shrineperks, wine)
@@ -584,7 +584,7 @@ def _refusal(bot: "AlterBot", channel: Any) -> str | None:
     if (state.boss_blocks_activities and not bot.debug) or not cycle.can_summon():
         return MSG_BOSS_THERE
     if (state.busy or daily.is_gathering(channel) or cycle.activity_in_the_way()
-            or (state.event_alive and state.event_type in (EventType.DUEL, EventType.RITUAL))
+            or (state.event_alive and state.event_type in OPEN_SIGN_UP_EVENTS)
             or cycle.open_event_in_the_way() is not None):
         return MSG_BUSY
     if not cycle.enabled:

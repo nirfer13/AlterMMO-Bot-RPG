@@ -113,7 +113,7 @@ import discord
 
 from ..core import challenge, clock, io, ui
 from ..core.db import DatabaseUnavailable
-from ..core.state import BossPhase, EventType
+from ..core.state import BossPhase, EventType, OPEN_SIGN_UP_EVENTS
 from ..settings import ASSETS_DIR, CONFIG_DIR
 from . import auras, daily, items, missionspecials as specials, pets, shortcuts, shrineperks
 
@@ -1337,7 +1337,7 @@ def _summon_refusal(bot: "AlterBot") -> str | None:
         return MSG_SUMMON_BOSS_THERE
     state = bot.state
     if cycle.activity_in_the_way() or (
-            state.event_alive and state.event_type in (EventType.DUEL, EventType.RITUAL)):
+            state.event_alive and state.event_type in OPEN_SIGN_UP_EVENTS):
         return MSG_SUMMON_BUSY
     open_event = cycle.open_event_in_the_way()
     if open_event == boss_cycle.OPEN_MERCHANT:

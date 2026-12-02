@@ -40,7 +40,7 @@ from typing import TYPE_CHECKING, Any
 import discord
 
 from ..core import challenge
-from ..core.state import EventType
+from ..core.state import EventType, OPEN_SIGN_UP_EVENTS
 from . import daily, items, pets
 
 if TYPE_CHECKING:
@@ -93,7 +93,7 @@ def _refusal(bot: "AlterBot", channel: Any) -> str | None:
     if (state.boss_blocks_activities and not bot.debug) or not cycle.can_summon():
         return MSG_BOSS_THERE
     if (state.busy or daily.is_gathering(channel) or cycle.activity_in_the_way()
-            or (state.event_alive and state.event_type in (EventType.DUEL, EventType.RITUAL))
+            or (state.event_alive and state.event_type in OPEN_SIGN_UP_EVENTS)
             or cycle.open_event_in_the_way() is not None or not cycle.enabled):
         return MSG_BUSY
     return None

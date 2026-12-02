@@ -48,7 +48,7 @@ from discord.ext import commands
 
 from ..core import clock, guards, io, scheduler, ui
 from ..core.scene import Scene
-from ..core.state import EventType
+from ..core.state import OPEN_SIGN_UP_EVENTS, EventType
 
 log = logging.getLogger(__name__)
 
@@ -448,14 +448,18 @@ class EventsCog(commands.Cog, name="Events"):
             EventType.TRAINING: training.spawn_training,
             EventType.STORY: lambda scene: story.spawn_story(scene, self._story_wanted),
         }
-        # The duel and the ritual keep the channel free while they wait for
-        # volunteers (as the old bot did: hunts, the tower and pet commands work
-        # meanwhile); they take the busy flag themselves for the fight / for
-        # putting the summoned boss on the channel.  (The companion training holds
-        # the channel from its first second; during its sign-up only the stable
-        # works - see ``GameState.stable_open``.)
-        open_sign_up = event_type in (EventType.DUEL, EventType.RITUAL)
+        # The duel, the ritual and (since 2026-12-02) the invasion keep the channel free
+        # while they wait for volunteers (as the old bot did: hunts, the tower and pet
+        # commands work meanwhile); they take the busy flag themselves for the fight / for
+        # putting the summoned boss on the channel / for the invasion's opening and result.
+        # (The companion training holds the channel from its first second; during its
+        # sign-up only the stable works - see ``GameState.stable_open``.)
+        open_sign_up = event_type in OPEN_SIGN_UP_EVENTS
         with state.running_event(event_type, exclusive=not open_sign_up):
+            if event_type is EventType.INVASION:
+                # It clears the channel itself, holding it meanwhile (nothing else may post then).
+                await events.spawn_invasion(scene, clear=True)
+                return
             await io.clear_channel(scene.channel)
             if event_type is EventType.RITUAL:
                 # (The fifth value, the special variant the boss was shown as, is read
