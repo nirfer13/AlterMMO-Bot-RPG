@@ -63,7 +63,7 @@ HELP_FIELDS: tuple[tuple[str, str], ...] = (
 - !wybierzklejnot numer - Zmienia aktywny klejnot na wybrany z listy !klejnoty. Skrót !ws.
 - !pokazskill - Prezentuje aktywny klejnot umiejętności. Skrót !pu.
 - !skill - Używa aktywnego klejnotu umiejętności. Skrót !uu."""),
-    ("🎒 Przedmioty", """- !przedmioty - Wszystko, co nosisz w sakwie. Skrót !eq.
+    ("🎒 Przedmioty", """- !przedmioty - Wszystko, co nosisz w sakwie. Skrót !eq. Też !mikstury, !odpoczynek.
 - !przywolaj - Zwój przywołania: przybywa mityczny boss (czeka pół godziny).
 - !przyneta - Polowanie z Przynętą: groźniejszy potwór.
 - !wskrzes @gracz - Wskrzesza poległego łowcę.

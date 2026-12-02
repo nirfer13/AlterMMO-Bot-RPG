@@ -13,6 +13,10 @@ szanse na uderzenie krytyczne o 10%. Mikstura bloku. Czy mikstura zastąpienia a
 * ``!mikstura <rodzaj>`` (or the potion's button under ``!przedmioty``) takes one (atomically) and notes in
   ``runtime.json`` that the player drank it (:data:`_KEY`).  Different kinds add up; the same kind twice before
   the next fight is refused and nothing is taken.
+* ``!mikstury`` (and ``!mikstura`` without a kind; no button of the Panel gry - owner, 2026-12-02: "Pod mikstury
+  możesz zrobić też osobny panel [...] jak ktoś wpisze wykrzyknik mikstury [...] pojawiają się tylko mikstury do
+  użycia. Taki szybki dostęp do mikstur przed walką"): the player's potions only, those already drunk for his next
+  fight, and one button per potion he holds (the buttons of ``!przedmioty``, :func:`show_potions`).
 * The next fight - exactly where the 100-letnie wino works (``features/wine.py``: a hunt, a boss alone or in a
   party, a floor of the tower, a deity) - takes the notes away (:func:`pour`) and adds the bonuses; one line
   before the countdown names who fights strengthened and by what (:func:`say_felt`).  Not in a duel, the
@@ -24,6 +28,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import logging
 import time
 import unicodedata
@@ -44,6 +49,11 @@ log = logging.getLogger(__name__)
 BONUS = 10
 #: ``runtime.json``: ``{"<player id>": {"<item key>": unix time}}`` - the potions drunk for the next fight.
 _KEY = "potions_drunk"
+#: ``(player id, item key)`` of a drink being made right now: a double click must not take two (review 2026-12-02).
+_drinking: set[tuple[int, str]] = set()
+#: The potions poured in this hunt / tower run (:func:`tracking`): given back with the attempt (review 2026-12-02).
+_TRACKED: contextvars.ContextVar[dict[int, list["Kind"]] | None] = contextvars.ContextVar(
+    "altermmo_potions_poured", default=None)
 
 
 @dataclass(frozen=True)
@@ -67,6 +77,21 @@ KINDS: tuple[Kind, ...] = (
 )
 BY_ITEM = {kind.item: kind for kind in KINDS}
 
+VIEW_TITLE = "🧪 Mikstury"
+VIEW_COLOUR = 0x7B3FA0
+MSG_VIEW_HEAD = "Twoje mikstury, <@{player_id}> - każda działa w następnej walce:"
+VIEW_LINE = "{emoji} **{name}**: {count} - {what}"
+MSG_VIEW_WAITING = "⏳ Już wypite, czekają na walkę: {names}"
+MSG_VIEW_HINT = "Kliknij miksturę, żeby ją wypić przed walką."
+MSG_VIEW_EMPTY = ("Nie masz żadnych mikstur, <@{player_id}>. Wypadają czasem z bossów i potworów - a gdy coś "
+                  "wypadnie, zobaczysz to tutaj (**!mikstury**).")
+#: What each potion does, in the window (the item's hint without its command).
+WHAT = {
+    "SLOW_PERC": f"+{BONUS}% spowolnienia przeciwnika (więcej czasu na słowo)",
+    "CRIT_PERC": f"+{BONUS}% szansy na krytyczne uderzenie",
+    "DEF_PERC": f"+{BONUS}% szansy na zablokowanie ataku",
+    "REPLACE_PERC": f"+{BONUS}% szansy, że towarzysz wyręczy Cię w ataku",
+}
 MSG_WHICH = ("Którą miksturę chcesz wypić, <@{player_id}>? Wpisz np. **!mikstura krytyk** - rodzaje: "
              "**spowolnienie**, **krytyk**, **blok**, **zastąpienie**.")
 MSG_NONE = "Nie masz mikstury: **{name}**, <@{player_id}>."
@@ -148,6 +173,9 @@ def pour(bot: "AlterBot", pets: MutableMapping[Any, dict[str, Any]], *, consume:
             poured[player_id] = kinds
             if consume:
                 drunk.pop(str(player_id), None)
+                tracked = _TRACKED.get()
+                if tracked is not None:
+                    tracked.setdefault(player_id, []).extend(kinds)
         if poured and consume:
             bot.store.runtime_set(_KEY, drunk)
             log.info("Potions: %s work in this fight.", {player: [kind.item for kind in kinds]
@@ -164,6 +192,38 @@ def pour_one(bot: "AlterBot", player_id: Any, pet: dict[str, Any], *,
     one = {int(getattr(player_id, "id", player_id)): pet}
     poured = pour(bot, one, consume=consume)
     return next(iter(one.values())), poured
+
+
+@contextlib.contextmanager
+def tracking():
+    """Remember the potions poured inside the block (a hunt, a tower run): :func:`restore_tracked` gives them back."""
+    token = _TRACKED.set({})
+    try:
+        yield
+    finally:
+        _TRACKED.reset(token)
+
+
+def restore_tracked(bot: "AlterBot") -> list[int]:
+    """The attempt is given back (a technical problem before it was decided): the potions poured in it are drunk
+    again - they wait for the next fight.  Returns the players'.  Never raises."""
+    try:
+        tracked = _TRACKED.get()
+        if not tracked:
+            return []
+        drunk = _drunk(bot)
+        for player_id, kinds in tracked.items():
+            noted = drunk.setdefault(str(player_id), {})
+            for kind in kinds:
+                noted.setdefault(kind.item, time.time())
+        bot.store.runtime_set(_KEY, drunk)
+        players = list(tracked)
+        tracked.clear()
+        log.info("Potions: given back with the attempt to %s.", players)
+        return players
+    except Exception:  # noqa: BLE001 - the attempt is given back all the same
+        log.exception("Potions: could not give the poured potions back.")
+        return []
 
 
 async def say_felt(scene: "Scene", players: Iterable[Any], poured: dict[int, list[Kind]]) -> bool:
@@ -208,9 +268,19 @@ async def drink(scene: "Scene", which: Any = "") -> bool:
         await say(MSG_WHICH)
         return False
     name = items.BY_KEY[kind.item].name
-    if kind in waiting(bot, player_id):
+    marker = (player_id, kind.item)
+    if kind in waiting(bot, player_id) or marker in _drinking:
         await say(MSG_AGAIN)
         return False
+    _drinking.add(marker)  # (no await since the look above: a second click waits for nothing - it is refused)
+    try:
+        return await _drink(scene, kind, name, say)
+    finally:
+        _drinking.discard(marker)
+
+
+async def _drink(scene: "Scene", kind: Kind, name: str, say: Any) -> bool:
+    bot, player_id = scene.bot, int(scene.author.id)
     try:
         if not await items.table_ready(bot):
             await say(MSG_OFF)
@@ -246,4 +316,34 @@ async def drink(scene: "Scene", which: Any = "") -> bool:
         return False
     log.info("Potions: %s drank a %s (%s left).", player_id, kind.item, left)
     await say(MSG_DRUNK, name=name, bonus=BONUS)
+    return True
+
+
+async def show_potions(scene: "Scene", player: Any = None) -> bool:
+    """``!mikstury``: the player's potions and their buttons, publicly; False when he has none and drank none."""
+    from . import itembuttons
+
+    bot = scene.bot
+    player_id = int(getattr(scene.author if player is None else player, "id", 0))
+    mentions = discord.AllowedMentions(everyone=False, roles=False, users=[discord.Object(id=player_id)])
+    held = await items.counts(bot, player_id)
+    drunk = waiting(bot, player_id)
+    lines = []
+    for kind in KINDS:
+        count = int(held.get(kind.item) or 0)
+        if count > 0:
+            item = items.BY_KEY[kind.item]
+            lines.append(VIEW_LINE.format(emoji=item.emoji, name=item.name, count=count, what=WHAT[kind.stat]))
+    if not lines and not drunk:
+        await scene.send(MSG_VIEW_EMPTY.format(player_id=player_id), allowed_mentions=mentions)
+        return False
+    if drunk:
+        lines += ["", MSG_VIEW_WAITING.format(names=", ".join(f"**{kind.short}**" for kind in drunk))]
+    embed = discord.Embed(title=VIEW_TITLE, description=MSG_VIEW_HEAD.format(player_id=player_id) + "\n\n"
+                          + "\n".join(lines), color=VIEW_COLOUR)
+    actions = [action for action in itembuttons.held_actions(held) if action.held[0] in BY_ITEM]
+    view = itembuttons.items_view(player_id, actions)
+    if view is not None:
+        embed.set_footer(text=MSG_VIEW_HINT)
+    await scene.send(embed=embed, allowed_mentions=mentions, view=view)
     return True

@@ -57,8 +57,12 @@ run (``!patchnotes od`` twice in a row) counts as the same message (one copy sta
 back file that gets its new entries BEFORE the next start (the number is then not higher than
 the file) cannot be told from an ordinary one, and those entries are not posted.
 
-**The ping** (owner, 2026-11-22: "W patch notesach oznaczaj rolę łowca potworów."): the FIRST
-message of a run that announces at least one entry for the first time carries the mention of
+**The ping** - only for an entry the owner asked it for (owner, 2026-12-02: "W patch notesach dzisiejszych nie
+oznaczaj wszystkich łowca potworów i w następnych też nie oznaczaj. Oznaczaj łowcę potworów w patch notesach tylko
+gdy to wyraźnie powiem"): such an entry has ``"ping": true`` in the file (:attr:`Note.ping`; without the key, or
+false, nobody is pinged).  Before that (2026-11-22: "W patch notesach oznaczaj rolę łowca potworów.") every
+update pinged.  When an entry announced for the first time asks for it, the FIRST
+message of the run carries the mention of
 the hunters' role (``bot.ids.hunters_role``) as its whole text content and is sent with allowed
 mentions for exactly that role (:func:`only_role`) - one ping per update, nobody else, whatever
 a note says.  The later messages of the run, a ``!patchnotes od`` over entries announced before
@@ -255,9 +259,11 @@ class Note:
     date: str
     title: str
     changes: tuple[str, ...]
+    #: The hunters' role is pinged for this entry (``"ping": true``) - only when the owner says so (2026-12-02).
+    ping: bool = False
 
 
-_KEYS = {"id", "date", "title", "changes"}
+_KEYS = {"id", "date", "title", "changes", "ping"}
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
@@ -306,7 +312,8 @@ def parse_notes(raw: Any) -> list[Note]:
             raise NotesError(f"{where} nie jest obiektem {{...}}")
         unknown = sorted(set(entry) - _KEYS)
         if unknown:
-            raise NotesError(f"{where}: nieznane pole {', '.join(unknown)} (dozwolone: id, date, title, changes)")
+            raise NotesError(f"{where}: nieznane pole {', '.join(unknown)} (dozwolone: id, date, title, changes, "
+                             "ping)")
         missing = [key for key in ("id", "date", "changes") if key not in entry]
         if missing:
             raise NotesError(f"{where}: brak pola {', '.join(missing)}")
@@ -330,7 +337,10 @@ def parse_notes(raw: Any) -> list[Note]:
             raise NotesError(f"{where}: changes musi być niepustą listą tekstów")
         lines = tuple(_text(change, where, f"zmiana {number}.", LINE_LIMIT, empty=False)
                       for number, change in enumerate(changes, 1))
-        notes.append(Note(note_id, day, title, lines))
+        ping = entry.get("ping", False)
+        if type(ping) is not bool:
+            raise NotesError(f"{where}: ping musi być true albo false, jest {json.dumps(ping, ensure_ascii=False)}")
+        notes.append(Note(note_id, day, title, lines, ping))
     return notes
 
 
@@ -1215,7 +1225,7 @@ async def _announce(bot: Any, outcome: Outcome) -> None:
             break
         postable.append(note)
     posts = plan_posts(postable)
-    if posts and any(note.id > floor for note in postable):
+    if posts and any(note.id > floor and note.ping for note in postable):
         role_id = ping_role(bot)
         if role_id is not None:  # (the first message only; never in debug mode; at most once a day)
             if await pinged_today(bot, channel):

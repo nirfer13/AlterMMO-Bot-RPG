@@ -121,12 +121,18 @@ def channel(game):
     return notes
 
 
-def entry(note_id: int, *, lines: int = 1, size: int = 0, title: str = "", text: str | None = None) -> dict:
+def entry(note_id: int, *, lines: int = 1, size: int = 0, title: str = "", text: str | None = None,
+          ping: bool | None = True) -> dict:
+    """An entry of the file; ``ping`` - its ``"ping"`` key (None: no key).  The flows below test the ping's
+    mechanics, so their entries ask for it; since 2026-12-02 an entry without it pings nobody."""
     changes = []
     for number in range(1, lines + 1):
         line = text if text is not None else f"Zmiana {note_id}.{number}."
         changes.append(line + (" " + "x" * (size - len(line) - 1) if size else ""))
-    return {"id": note_id, "date": "2026-11-21", "title": title, "changes": changes}
+    made = {"id": note_id, "date": "2026-11-21", "title": title, "changes": changes}
+    if ping is not None:
+        made["ping"] = ping
+    return made
 
 
 def entries(*ids: int, **kwargs) -> list[dict]:
@@ -1344,3 +1350,21 @@ def test_the_command_names_do_not_clash_with_the_other_extensions():
                     for name in (command.name, *command.aliases):
                         names.setdefault(name.lower(), []).append(f"{extension}:{command.qualified_name}")
     assert names["patchnotes"] == ["altermmo.cogs.patchnotes:patchnotes"]
+
+
+
+# -- the ping only when the owner says so (2026-12-02) -----------------------------------------------
+
+@pytest.mark.parametrize("ping", [None, False])
+async def test_an_entry_that_does_not_ask_for_the_ping_pings_nobody(live, channel, notes_file, ping):
+    """Owner, 2026-12-02: "Oznaczaj łowcę potworów w patch notesach tylko gdy to wyraźnie powiem"."""
+    notes_file(entries(1, 2, ping=ping))
+    outcome = await patchnotes.announce(live.bot)
+    assert outcome.sent == [1, 2] and not outcome.ping_held
+    assert set(contents(channel)) == {""} and set(map(str, mentions(channel))) == {str(NOBODY)}
+
+
+async def test_one_entry_asking_for_the_ping_is_enough(live, channel, notes_file):
+    notes_file([entry(1, ping=None), entry(2, ping=True)])
+    await patchnotes.announce(live.bot)
+    assert contents(channel)[0] == MENTION and mentions(channel)[0] == ONLY_HUNTERS

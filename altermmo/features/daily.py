@@ -1009,6 +1009,9 @@ async def _give_back_attempt(scene: "Scene", player: Any, *, bait: bool = False)
     message says so only when it really came back).
     """
     release_cooldown(scene.bot.store.daily_cd, player.id)
+    from . import potions
+
+    potions.restore_tracked(scene.bot)  # (the potions drunk for it wait for the next fight - review 2026-12-02)
     log.info("Daily hunt of %s (%s) given back after a technical problem.", player, player.id)
     returned = bait and await _return_bait(scene.bot, player)
     text = MSG_ATTEMPT_RETURNED.format(user_id=player.id) + (MSG_BAIT_RETURNED if returned else "")
@@ -1115,6 +1118,14 @@ async def _return_bait_on_cancel(bot: "AlterBot", player: Any) -> None:
 
 
 async def daily_hunt(scene: "Scene", *, bait: bool = False) -> bool | None:
+    """The hunt (:func:`_daily_hunt`); the potions poured in it come back with a given-back attempt."""
+    from . import potions
+
+    with potions.tracking():
+        return await _daily_hunt(scene, bait=bait)
+
+
+async def _daily_hunt(scene: "Scene", *, bait: bool = False) -> bool | None:
     """The whole ``!polowanie`` of ``scene.author``: cooldown, monster, fight.
 
     The caller has already checked the cooldown and holds the busy flag.  The
@@ -1161,6 +1172,9 @@ async def daily_hunt(scene: "Scene", *, bait: bool = False) -> bool | None:
                         player, player.id)
         else:
             release_cooldown(bot.store.daily_cd, player.id)  # e.g. the bot is shutting down mid-hunt
+            from . import potions
+
+            potions.restore_tracked(bot)
             if baited:
                 await _return_bait_on_cancel(bot, player)
         raise

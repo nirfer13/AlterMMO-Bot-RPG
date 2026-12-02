@@ -394,6 +394,9 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
 async def _give_back_attempt(scene: "Scene", player: Any) -> None:
     """Take the player off the weekly cooldown list and tell him (never raises)."""
     daily.release_cooldown(scene.bot.store.weekly_tower_cd, player.id)
+    from . import potions
+
+    potions.restore_tracked(scene.bot)  # (the potions drunk for it wait for the next fight - review 2026-12-02)
     log.info("Tower run of %s (%s) given back after a technical problem.", player, player.id)
     await io.send_patient(scene.channel, MSG_ATTEMPT_RETURNED.format(user_id=player.id), give_up_after=60)
 
@@ -441,6 +444,14 @@ async def _end_broken_run(scene: "Scene", player: Any, cleared: int, rewarded: b
 
 
 async def explore_tower(scene: "Scene") -> int:
+    """The run (:func:`_explore_tower`); the potions poured in it come back with a given-back attempt."""
+    from . import potions
+
+    with potions.tracking():
+        return await _explore_tower(scene)
+
+
+async def _explore_tower(scene: "Scene") -> int:
     """The whole ``!wieża`` run of ``scene.author``; returns the number of floors cleared.
 
     The caller has already checked the cooldown and holds the busy flag.  The
@@ -477,6 +488,9 @@ async def explore_tower(scene: "Scene") -> int:
                         "is kept.", player, player.id, cleared)
         else:
             daily.release_cooldown(bot.store.weekly_tower_cd, player.id)  # e.g. the bot is shutting down
+            from . import potions
+
+            potions.restore_tracked(bot)
         raise
     except Exception:
         log.exception("Tower run of %s (%s) failed on floor %s.", player, player.id, cleared + 1)

@@ -26,6 +26,11 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+#: Players whose kit is being used right now: a double click must not take two (review 2026-12-02).
+_resting: set[int] = set()
+
+MSG_BOSS = ("Na kanale jest boss, <@{player_id}> - póki go nie pokonacie, nikt nie poluje. **Zestaw do odpoczynku** "
+            "zostaje w sakwie.")
 MSG_RESTED = ("Jesteś wypoczęty, <@{player_id}> - dziś jeszcze nie polowałeś, więc **Zestaw do odpoczynku** "
               "zostaje w sakwie. Ruszaj na **Polowanie**!")
 MSG_NONE = "Nie masz **Zestawu do odpoczynku**, <@{player_id}>."
@@ -50,9 +55,21 @@ async def use_rest_kit(scene: "Scene") -> bool:
     async def say(text: str) -> None:
         await scene.send(text.format(player_id=player_id), allowed_mentions=mentions)
 
-    if not daily.load_daily_from_file(bot, player_id):
+    if bot.state.boss_blocks_activities and not bot.debug:
+        await say(MSG_BOSS)  # (no hunt while a boss is on the channel: the kit would be spent for nothing)
+        return False
+    if not daily.load_daily_from_file(bot, player_id) or player_id in _resting:
         await say(MSG_RESTED)
         return False
+    _resting.add(player_id)  # (no await since the look above)
+    try:
+        return await _rest(scene, say)
+    finally:
+        _resting.discard(player_id)
+
+
+async def _rest(scene: "Scene", say: Any) -> bool:
+    bot, player_id = scene.bot, int(scene.author.id)
     try:
         if not await items.table_ready(bot):
             await say(MSG_OFF)
@@ -70,7 +87,11 @@ async def use_rest_kit(scene: "Scene") -> bool:
         await say(MSG_NONE)
         return False
     try:
-        await daily.remove_player_daily_file(bot, [player_id])
+        removed = await daily.remove_player_daily_file(bot, [player_id])
+        if not removed:  # (the list was cleared meanwhile - the night's reset, a prayer: he may hunt anyway)
+            await items.grant(bot, player_id, items.REST_KIT)
+            await say(MSG_RESTED)
+            return False
     except Exception as exc:  # noqa: BLE001 - not rested: the kit goes back
         log.exception("Rest kit: could not take %s off today's hunting list.", player_id)
         try:

@@ -186,11 +186,16 @@ class ItemsCog(commands.Cog, name="Przedmioty"):
         """
         await wine.drink(Scene.from_ctx(ctx))
 
-    @commands.command(name="mikstura", aliases=["wypijmiksture"], brief="Drink a potion for the next fight.")
+    @commands.command(name="mikstury", aliases=["mikstura", "eliksiry", "wypijmiksture"],
+                      brief="Show the player's potions, or drink one: !mikstura krytyk.")
     @guards.in_order(guards.boss_channel_only(), guards.not_during_fight())
-    async def mikstura(self, ctx: commands.Context, *, which: str = "") -> None:
-        """``!mikstura <spowolnienie|krytyk|blok|zastąpienie>``: a potion for the drinker's next fight
-        (``features/potions.py``).  Like ``!wino`` it works while the channel is busy: it waits for the next fight."""
+    async def mikstury(self, ctx: commands.Context, *, which: str = "") -> None:
+        """``!mikstury``: only the potions, with their buttons - quick access before a fight (owner, 2026-12-02).
+        ``!mikstura <spowolnienie|krytyk|blok|zastąpienie>``: drinks one for the next fight (``features/potions.py``);
+        like ``!wino`` it works while the channel is busy - it waits for the next fight."""
+        if not which.strip():
+            await potions.show_potions(Scene.from_ctx(ctx))
+            return
         await potions.drink(Scene.from_ctx(ctx), which)
 
     @commands.command(name="odpoczynek", aliases=["odpocznij", "zestaw"], brief="Use a rest kit: hunt once more today.")

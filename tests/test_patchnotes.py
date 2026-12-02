@@ -612,3 +612,18 @@ def test_ranges_and_polish_counts():
 def test_the_messages_posted_before_the_name_wordian_still_count():
     """The game got its name "Wordian" on 2026-12-01: the old title keeps marking the posted notes."""
     assert patchnotes.MSG_TITLE in patchnotes.MARKER_TITLES and "📜 Patch notes" in patchnotes.MARKER_TITLES
+
+
+
+def test_the_ping_key_is_optional_and_must_be_true_or_false():
+    """Owner, 2026-12-02: the hunters' role is pinged only for an entry with ``"ping": true``."""
+    [plain, asked] = patchnotes.parse_notes([entry(1), {**entry(2), "ping": True}])
+    assert (plain.ping, asked.ping) == (False, True)
+    with pytest.raises(patchnotes.NotesError, match="ping musi być true albo false"):
+        patchnotes.parse_notes([{**entry(1), "ping": "tak"}])
+
+
+def test_the_real_file_pings_nobody_unless_the_owner_said_so():
+    """Entry 25 (2026-12-02) and later: no ping unless the owner asked for it."""
+    notes = patchnotes.load_notes()
+    assert not [note.id for note in notes if note.id >= 25 and note.ping]

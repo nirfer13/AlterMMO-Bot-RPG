@@ -183,3 +183,116 @@ async def test_the_kit_goes_back_when_the_list_cannot_be_changed(game_db, monkey
     assert await restkit.use_rest_kit(game.scene(ala)) is False
     assert await items.count(game.bot, ala.id, items.REST_KIT) == 1
     assert game.channel.contains(restkit.MSG_FAILED.format(player_id=ala.id))
+
+
+# -- the potions window (!mikstury) ------------------------------------------------------------------------
+
+async def test_the_window_shows_only_the_potions_and_their_buttons(game_db):
+    """Owner, 2026-12-02: "jak ktoś wpisze wykrzyknik mikstury [...] pojawiają się tylko mikstury do użycia"."""
+    game = game_db
+    ala = await holder(game, potion_crit=2, potion_block=1, bait=3, rest_kit=1)
+    game.bot.store.runtime_set(potions._KEY, {str(ala.id): {items.POTION_SLOW: 0}})
+    assert await potions.show_potions(game.scene(ala, "!mikstury")) is True
+    message = game.channel.sent[-1]
+    text = message.embeds[0].description
+    assert "Mikstury krytyka" not in text and "**Mikstura krytyka**: 2" in text and "**Mikstura bloku**: 1" in text
+    assert "Przynęt" not in text and "Zestaw" not in text and "spowolnienia**:" not in text
+    assert potions.MSG_VIEW_WAITING.format(names="**spowolnienie**") in text
+    labels = [child.item.label for child in message.view.children]
+    assert labels == ["Mikstura krytyka", "Mikstura bloku"]
+
+
+async def test_without_potions_the_window_says_where_they_come_from(game_db):
+    game = game_db
+    ola = await holder(game, "Ola", bait=1)
+    assert await potions.show_potions(game.scene(ola)) is False
+    assert game.channel.contains(potions.MSG_VIEW_EMPTY.format(player_id=ola.id))
+
+
+async def test_the_commands_are_there(game_db):
+    game = game_db
+    await game.bot.load_extension("altermmo.cogs.items")
+    for name in ("mikstury", "mikstura", "odpoczynek"):
+        assert game.bot.get_command(name) is not None, name
+    from altermmo.cogs import help as help_cog
+    assert "!mikstury" in str(help_cog.__dict__)
+
+
+# -- review 2026-12-02 -------------------------------------------------------------------------------------
+
+async def test_a_double_click_takes_one_potion(game_db, monkeypatch):
+    import asyncio
+
+    game = game_db
+    ala = await holder(game, potion_crit=2)
+    real_take = items.take
+
+    async def slow_take(*args, **kwargs):
+        await asyncio.sleep(0.05)                                            # (the database's round trip)
+        return await real_take(*args, **kwargs)
+
+    monkeypatch.setattr(items, "take", slow_take)
+    results = await asyncio.gather(potions.drink(game.scene(ala), "krytyk"), potions.drink(game.scene(ala), "krytyk"))
+    assert sorted(results) == [False, True] and await items.count(game.bot, ala.id, items.POTION_CRIT) == 1
+
+
+async def test_the_potions_come_back_with_a_given_back_hunt(game_db, monkeypatch):
+    game = game_db
+    ala = await holder(game)
+    game.bot.store.runtime_set(potions._KEY, {str(ala.id): {items.POTION_CRIT: 0}})
+
+    async def mob_image(scene, rarity, note=None):
+        return False, None
+
+    async def broken_hunt(scene, rarity, is_player_boss, boss_player, progress=None):
+        potions.pour(game.bot, {ala.id: dict(PET)})                         # (the fight began: poured)
+        assert potions.waiting(game.bot, ala.id) == []
+        return None                                                          # (Discord's lag: the hunt does not count)
+
+    monkeypatch.setattr(daily, "send_mob_image", mob_image)
+    monkeypatch.setattr(daily, "hunt_mobs", broken_hunt)
+    assert await daily.daily_hunt(game.scene(ala)) is None
+    assert [kind.item for kind in potions.waiting(game.bot, ala.id)] == [items.POTION_CRIT]
+
+
+async def test_a_double_use_of_the_rest_kit_takes_one(game_db, monkeypatch):
+    import asyncio
+
+    game = game_db
+    ala = await holder(game, rest_kit=2)
+    daily.save_daily_to_file(game.bot, ala.id)
+    real_take = items.take
+
+    async def slow_take(*args, **kwargs):
+        await asyncio.sleep(0.05)
+        return await real_take(*args, **kwargs)
+
+    monkeypatch.setattr(items, "take", slow_take)
+    results = await asyncio.gather(restkit.use_rest_kit(game.scene(ala)), restkit.use_rest_kit(game.scene(ala)))
+    assert sorted(results) == [False, True] and await items.count(game.bot, ala.id, items.REST_KIT) == 1
+
+
+async def test_the_rest_kit_waits_while_a_boss_blocks_the_hunts(game_db, monkeypatch):
+    from altermmo.core.state import GameState
+
+    game = game_db
+    ala = await holder(game, rest_kit=1)
+    daily.save_daily_to_file(game.bot, ala.id)
+    monkeypatch.setattr(GameState, "boss_blocks_activities", property(lambda self: True))
+    monkeypatch.setattr(game.bot, "debug", False)
+    assert await restkit.use_rest_kit(game.scene(ala)) is False
+    assert await items.count(game.bot, ala.id, items.REST_KIT) == 1 and daily.load_daily_from_file(game.bot, ala.id)
+    assert game.channel.contains(restkit.MSG_BOSS.format(player_id=ala.id))
+
+
+async def test_a_list_cleared_meanwhile_gives_the_kit_back(game_db, monkeypatch):
+    game = game_db
+    ala = await holder(game, rest_kit=1)
+    daily.save_daily_to_file(game.bot, ala.id)
+
+    async def nobody(bot, ids):
+        return 0                                                             # (the night's reset came first)
+
+    monkeypatch.setattr(daily, "remove_player_daily_file", nobody)
+    assert await restkit.use_rest_kit(game.scene(ala)) is False
+    assert await items.count(game.bot, ala.id, items.REST_KIT) == 1
