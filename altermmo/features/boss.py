@@ -1459,7 +1459,7 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
     from . import veterans
 
     # An experienced player skips the rules and their pause (owner, 2026-12-01: features/veterans.py).
-    skip_rules = await veterans.experienced(bot, [hunter])
+    skip_rules = await veterans.experienced(bot, [hunter], channel=channel)
     await scene.send(veterans.opening(MSG_SINGLE_START.format(user_id=hunter.id), skip_rules))
     mods = await modifiers.load_modifiers(bot)
     pet = await _pet_skills(bot, hunter.id)
@@ -2079,7 +2079,7 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
     from . import veterans
 
     # The rules and their pause are skipped only when EVERY member is experienced (features/veterans.py).
-    skip_rules = await veterans.experienced(bot, players)
+    skip_rules = await veterans.experienced(bot, players, channel=channel)
     mods = await modifiers.load_modifiers(bot)
     pets = {player.id: await _pet_skills(bot, player.id) for player in players}
     from . import wine

@@ -50,7 +50,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterable
 
-from ..core import clock, fightlog, timing
+from ..core import challenge, clock, fightlog, timing
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -63,6 +63,10 @@ log = logging.getLogger(__name__)
 MIN_FIGHTS = 10
 #: Zwoje odrodzenia held now that make a player experienced (owner: "więcej niż 15-20 zwojów").
 MIN_SCROLLS = 15
+#: A newcomer (owner, 2026-12-02: "nie ma żadnych zwojów ani nic, jest to jego pierwsza walka"):
+#: fewer decided fights than this and no Zwój odrodzenia - his word typed with spaces is not a
+#: mistake, he is told to type it without them (``challenge.coach``; my default: his first 3 fights).
+NEWCOMER_FIGHTS = 3
 #: The pause before the countdown when the rules were skipped but the wine's line or the Wymiar
 #: Pustki's notice was posted - long enough to read it (seconds, scaled like every gameplay pause).
 NOTICE_PAUSE = 2.0
@@ -147,6 +151,11 @@ def _int(value: Any) -> int:
 
 # -- the check before a fight ------------------------------------------------------------
 
+def is_newcomer(fights: int, scrolls: int) -> bool:
+    """True for a player with fewer than :data:`NEWCOMER_FIGHTS` decided fights and no scroll."""
+    return _int(fights) < NEWCOMER_FIGHTS and _int(scrolls) <= 0
+
+
 def is_veteran(fights: int, scrolls: int) -> bool:
     """True for a player with :data:`MIN_FIGHTS` decided fights or :data:`MIN_SCROLLS` scrolls."""
     return _int(fights) >= MIN_FIGHTS or _int(scrolls) >= MIN_SCROLLS
@@ -158,14 +167,20 @@ async def _read(bot: Any, ids: list[int]) -> dict[int, tuple[int, int]]:
     return {int(row["player_id"]): (_int(row["fights"]), _int(row["scrolls"])) for row in rows}
 
 
-async def experienced(bot: Any, players: Iterable[Any]) -> bool:
+async def experienced(bot: Any, players: Iterable[Any], *, channel: Any = None) -> bool:
     """True when EVERY one of ``players`` is experienced (:func:`is_veteran`).  Never raises.
 
     One read for all of them, at most :data:`READ_TIMEOUT` seconds; whatever
     goes wrong (no database, a slow one, a broken row) is False - the rules
     are shown as before.
+
+    ``channel``: the fight about to start there - its newcomers
+    (:func:`is_newcomer`) are told to type without spaces instead of losing
+    the round (``challenge.coach``; nobody when the read fails).
     """
     ids = _ids(players)
+    if channel is not None:
+        challenge.coach(channel, ())  # (a newcomer only when the read below says so)
     if not ids:
         return False
     try:
@@ -176,6 +191,8 @@ async def experienced(bot: Any, players: Iterable[Any]) -> bool:
         log.warning("Veterans: the fights and scrolls of %s could not be read (%s: %s); the rules are shown.",
                     ids, type(exc).__name__, exc)
         return False
+    if channel is not None:
+        _coach(channel, ids, known)
     try:
         result = all(is_veteran(*known.get(player_id, (0, 0))) for player_id in ids)
     except Exception:  # noqa: BLE001 - a row of a strange shape: not experienced
@@ -184,6 +201,17 @@ async def experienced(bot: Any, players: Iterable[Any]) -> bool:
     if result:
         log.info("Veterans: %s skip the rules (fights, scrolls: %s).", ids, [known.get(i) for i in ids])
     return result
+
+
+def _coach(channel: Any, ids: list[int], known: dict[int, tuple[int, int]]) -> None:
+    """Name the newcomers among ``ids`` to ``challenge.coach``.  Never raises."""
+    try:
+        newcomers = [player_id for player_id in ids if is_newcomer(*known.get(player_id, (0, 0)))]
+        challenge.coach(channel, newcomers)
+        if newcomers:
+            log.info("Veterans: newcomers %s are told to type without spaces.", newcomers)
+    except Exception:  # noqa: BLE001 - a row of a strange shape: nobody is coached
+        log.exception("Veterans: the newcomers of %s could not be named.", ids)
 
 
 def opening(text: str, skip_rules: bool) -> str:

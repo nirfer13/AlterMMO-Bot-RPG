@@ -39,6 +39,7 @@ import discord
 
 from . import fightlog, io
 from .timing import pause as _pause
+from .timing import timeout as _scaled
 
 log = logging.getLogger(__name__)
 
@@ -119,8 +120,89 @@ def fight_over(channel: Any) -> None:
     if channel_id is None:
         return
     channel_id = int(channel_id)
+    _coached.pop(channel_id, None)  # (the fight's newcomers: the next fight names its own - :func:`coach`)
     if _rounds_running.get(channel_id, 0) <= 0 and _series_running.get(channel_id, 0) <= 0:
         _fight_seen.pop(channel_id, None)
+
+
+# -- newcomers who type the word with spaces (owner, 2026-12-02) ---------------------------------
+#
+# Owner: "jak jest nowy gracz [...] jest to jego pierwsza walka [...] a on wpisze jednak ze spacją
+# w trakcie walki, to niech bot go upomni, że powinien to wpisywać bez spacji, a nie, że od razu
+# przegrywa tą walkę.  Chodzi o wprowadzenie po prostu nowych do gry i instruowanie."
+#
+# The words are shown spread out ("U N I K"); a newcomer who types them so ("u n i k") is told to
+# type them without spaces and the round goes on - the time grows by :data:`COACH_EXTRA` seconds
+# (and by what sending the hint took).  Who is a newcomer the fight says at its start
+# (:func:`coach`, called by ``features/veterans.py``); each one gets at most :data:`COACH_HINTS`
+# hints in a fight, the next spread-out word is a mistake as before.  Only the asked player's
+# answer, only the very word with spaces (anything else is judged as always).
+
+#: How many hints one newcomer gets in one fight.
+COACH_HINTS = 3
+#: Seconds added to the round after a hint (scaled like every round's time: ``timing.timeout``).
+COACH_EXTRA = 4.0
+MSG_NO_SPACES = ("**{name}**, słowa wpisuj **bez spacji** - wszystkie litery razem, np. **{word}**, "
+                 "a nie **{spread}**. Spróbuj jeszcze raz, masz chwilę więcej!")
+#: channel id -> {newcomer's id: hints left in this fight}.
+_coached: dict[int, dict[int, int]] = {}
+
+
+def coach(channel: Any, player_ids: Iterable[Any]) -> None:
+    """The fight starting on ``channel`` has these newcomers (none: forget the channel's).  Never raises."""
+    channel_id = getattr(channel, "id", None)
+    if channel_id is None:
+        return
+    ids: dict[int, int] = {}
+    for player in player_ids:
+        try:
+            ids[int(getattr(player, "id", player))] = COACH_HINTS
+        except (TypeError, ValueError):
+            continue
+    if ids:
+        _coached[int(channel_id)] = ids
+    else:
+        _coached.pop(int(channel_id), None)
+
+
+def coach_extra() -> float:
+    """The seconds a hint adds to the round (:data:`COACH_EXTRA`, scaled like the rounds' times)."""
+    return _scaled(COACH_EXTRA)
+
+
+def spread_out(answer: Any, word: Any) -> bool:
+    """True when ``answer`` is ``word`` typed with spaces between its letters ("u n i k", "un ik")."""
+    typed = str(answer or "").strip().lower()
+    expected = str(word or "").strip().lower()
+    return bool(expected) and any(char.isspace() for char in typed) and "".join(typed.split()) == expected
+
+
+def _take_hint(channel_id: int, message: Any, word: str | None, asked: Any) -> bool:
+    """True (and one hint used up) when ``message`` is a newcomer's spread-out ``word`` to be forgiven."""
+    hints = _coached.get(channel_id)
+    if not hints or not word:
+        return False
+    author_id = getattr(getattr(message, "author", None), "id", None)
+    if author_id is None or hints.get(int(author_id), 0) <= 0:
+        return False
+    if asked is not None and int(getattr(asked, "id", asked)) != int(author_id):
+        return False
+    if not spread_out(getattr(message, "content", ""), word):
+        return False
+    hints[int(author_id)] -= 1
+    return True
+
+
+async def _hint(channel: Any, message: Any, word: str) -> None:
+    """Tell the newcomer to type ``word`` without spaces.  Never raises."""
+    name = getattr(message.author, "display_name", None) or str(message.author)
+    text = MSG_NO_SPACES.format(name=name, word=word.upper(), spread=" ".join(word.upper()))
+    try:
+        await io.send(channel, text)
+    except asyncio.CancelledError:
+        raise
+    except Exception:  # noqa: BLE001 - the round goes on all the same
+        log.warning("Could not post the no-spaces hint.", exc_info=True)
 
 
 #: channel id -> series of fights running there now (see :func:`series`).
@@ -349,17 +431,22 @@ async def ask(
                                 limit=timeout, players=author_ids, **({"loose": True} if loose else {}))
 
     with round_running(channel):
-        return await _ask(bot, channel, prompt_text, author_ids, net, channel_id, timeout, send_kwargs, entry)
+        return await _ask(bot, channel, prompt_text, author_ids, net, channel_id, timeout, send_kwargs, entry,
+                          word=None if loose else word, asked=asked)
 
 
 async def _ask(bot: discord.Client, channel: discord.abc.Messageable, prompt_text: str,
                author_ids: set[int] | None, net: Any, channel_id: int, timeout: float,
-               send_kwargs: dict[str, Any], entry: Any = fightlog.NO_ROUND) -> RoundResult:
+               send_kwargs: dict[str, Any], entry: Any = fightlog.NO_ROUND, *,
+               word: str | None = None, asked: Any = None) -> RoundResult:
     """The round itself (see :func:`ask`, which also marks the fight as running).
 
     ``entry`` is the round's record in the fight journal; telling it what
     happens never raises and never waits (``fightlog.NO_ROUND`` does nothing).
+    ``word`` / ``asked``: a newcomer's spread-out word is forgiven with a hint
+    (:func:`coach`); the round then listens on, longer.
     """
+    forgiven: set[int] = set()  # (the hinted messages: not an answer, also not from the history)
     with _collect_messages(bot, channel_id, author_ids) as queue:
         started = time.monotonic()
         prompt = await io.send(channel, prompt_text, **send_kwargs)
@@ -389,6 +476,17 @@ async def _ask(bot: discord.Client, channel: discord.abc.Messageable, prompt_tex
             if message.id <= prompt.id:
                 continue  # written before the prompt existed - not an answer to it
             elapsed = _reaction_time(prompt, message)
+            if elapsed <= timeout + TOLERANCE and _take_hint(channel_id, message, word, asked):
+                hinted = time.monotonic()
+                await _hint(channel, message, str(word))
+                extra = coach_extra() + (time.monotonic() - hinted)
+                log.info("Newcomer %s typed %r with spaces: told so, the round grows by %.2f s.",
+                         getattr(message.author, "id", "?"), message.content, extra)
+                entry.coached(message, extra)
+                forgiven.add(message.id)
+                timeout += extra
+                deadline += extra
+                continue
             if elapsed <= timeout + TOLERANCE:
                 entry.answered(message, max(elapsed, 0.0), net=net, since=started)
                 return RoundResult(Outcome.ANSWERED, prompt, message, max(elapsed, 0.0))
@@ -414,7 +512,7 @@ async def _ask(bot: discord.Client, channel: discord.abc.Messageable, prompt_tex
     # Safety net: an answer the gateway never delivered may still be in history.  The last
     # few messages are looked at, not only the newest one: a message of the bot (or of
     # somebody who is not fighting) written after the answer must not hide it.
-    late = await _undelivered_answer(channel, prompt, author_ids, timeout)
+    late = await _undelivered_answer(channel, prompt, author_ids, timeout, skip=forgiven)
     if late is not None:
         log.info("Recovered an undelivered answer from channel history.")
         entry.answered(late, max(_reaction_time(prompt, late), 0.0))
@@ -429,11 +527,13 @@ HISTORY_DEPTH = 8
 
 
 async def _undelivered_answer(channel: Any, prompt: Any, author_ids: set[int] | None,
-                              timeout: float) -> Any:
+                              timeout: float, *, skip: set[int] | frozenset[int] = frozenset()) -> Any:
     """The FIRST message a fighter wrote after ``prompt`` in time, as found in the history.
 
     None when there is none (or the history cannot be read).  The first one,
     because that is the message the round would have taken had it been delivered.
+    ``skip``: ids of messages the round already heard and forgave (a newcomer's
+    spread-out word, :func:`coach`) - they were delivered, they are no answer.
     """
     try:
         recent = [message async for message in channel.history(limit=HISTORY_DEPTH)]
@@ -444,7 +544,7 @@ async def _undelivered_answer(channel: Any, prompt: Any, author_ids: set[int] | 
         return None
     answers = [
         message for message in recent
-        if message.id > prompt.id
+        if message.id > prompt.id and message.id not in skip
         and not getattr(message.author, "bot", False)
         and (author_ids is None or message.author.id in author_ids)
     ]

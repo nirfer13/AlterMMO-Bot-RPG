@@ -284,5 +284,13 @@
             "⚔️ Zaraz po końcu walki czy wydarzenia kanał jest od razu wolny na kolejne komendy.",
             "⚡ Skrzynia, kapliczka i atak na bossa łapią nawet bardzo szybkie kliknięcie - zaraz po pojawieniu się."
         ]
+    },
+    {
+        "id": 27,
+        "date": "2026-12-02",
+        "title": "Pierwsze kroki",
+        "changes": [
+            "🎓 Nowi łowcy, którzy w pierwszych walkach wpiszą słowo ze spacjami, dostaną podpowiedź i chwilę więcej - zamiast od razu przegrać."
+        ]
     }
 ]

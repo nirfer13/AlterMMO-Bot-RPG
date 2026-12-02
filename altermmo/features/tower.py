@@ -283,7 +283,7 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
     from . import veterans
 
     # An experienced player skips the rules and their pause, floor by floor (owner, 2026-12-01: veterans.py).
-    skip_rules = await veterans.experienced(bot, [hunter])
+    skip_rules = await veterans.experienced(bot, [hunter], channel=channel)
     await scene.send(veterans.opening(MSG_FIGHT_START.format(user_id=hunter.id), skip_rules))
     pet = await daily.pet_skills(bot, hunter.id)
     from . import wine

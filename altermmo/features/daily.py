@@ -942,7 +942,7 @@ async def hunt_mobs(scene: "Scene", rarity: int, is_player_boss: bool, player_bo
     from . import veterans
 
     # Experienced hunters (all of them) skip the rules and their pause (owner, 2026-12-01: features/veterans.py).
-    skip_rules = await veterans.experienced(bot, hunters)
+    skip_rules = await veterans.experienced(bot, hunters, channel=channel)
     await scene.send(veterans.opening((MSG_GROUP_START if len(hunters) > 1 else MSG_SOLO_START).format(
         mentions=mentions), skip_rules))
 

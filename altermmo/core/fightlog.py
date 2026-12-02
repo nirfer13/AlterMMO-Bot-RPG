@@ -664,6 +664,9 @@ class _NoRound:
     def timed_out(self, *, stall: float = 0.0) -> None:
         pass
 
+    def coached(self, message: Any, extra: float) -> None:
+        pass
+
 
 NO_ROUND = _NoRound()
 
@@ -696,6 +699,12 @@ class RoundEntry(_NoRound):
     def stretched(self, extra: float) -> None:
         """The round's limit grew by ``extra`` s because the prompt was sent slowly (the limit then holds both)."""
         self.entry.stretch = float(extra)
+        self.entry.limit += float(extra)
+
+    @_never_raises()
+    def coached(self, message: Any, extra: float) -> None:
+        """A newcomer typed the word with spaces and was told so (``challenge.coach``): the limit grew by ``extra``."""
+        self.entry.stretch += float(extra)
         self.entry.limit += float(extra)
 
     @_never_raises()
