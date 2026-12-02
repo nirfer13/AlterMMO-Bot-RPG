@@ -72,6 +72,8 @@ BOOST_PER_DEFENDER = 10
 BUSY = "event:CHAOS"
 #: A message longer than this is split (Discord's limit is 2000).
 MESSAGE_MAX = 1900
+#: The tag of a status line in :meth:`_Fight.post` (a word line carries its defender, a villager's None).
+NOTE = "note"
 
 #: The words to type (all different on the channel at a time).
 WORDS: tuple[str, ...] = (
@@ -125,6 +127,8 @@ MSG_WON = ("Zbóje uciekają w las, gubiąc po drodze łupy! Wioska ocalona dzi�
            "<:POGGERS:936907543849078844>")
 MSG_LOST = ("Obrońcy padli jeden po drugim... Zbóje odjeżdżają z wozem pełnym zapasów, "
             "a wioska liczy straty. <:RIP:912797982917816341>")
+MSG_CAP = "⌛ Zbóje rozpierzchają się - walka dobiegła końca."
+MSG_FIGHT_BROKEN = "Walka została przerwana przez kłopoty z Discordem - kto stoi na nogach, ten obronił wioskę."
 HEART, LOST_HEART = "❤️", "🤍"  # (a black heart is invisible on Discord's dark theme)
 
 
@@ -239,21 +243,33 @@ class _Fight:
         random.shuffle(lines)
         return lines
 
-    async def post(self, header: str | None = None) -> None:
-        """Post the waiting notes and the new words (split when too long); a word's time starts with its message."""
+    async def post(self, header: str | None = None, *, words: bool = True) -> None:
+        """Post the waiting notes and (``words``) the new words, split when too long; a word's time starts with
+        its message.  A message that cannot be sent ends nothing (review 2026-12-02): its notes wait for the next
+        message and its defenders get new words then - nobody is punished for it."""
         notes, self.notes = self.notes, []
-        body: list[tuple[str, Defender | None]] = ([(header, None)] if header else []) + [(note, None)
-                                                                                         for note in notes]
-        body += self._lines()
+        body: list[tuple[str, Any]] = ([(header, None)] if header else []) + [(note, NOTE) for note in notes]
+        if words:
+            body += self._lines()
         for group in chunks(body):
             started = time.monotonic()
-            message = await io.send(self.scene.channel, "\n".join(text for text, _ in group))
+            try:
+                message = await io.send(self.scene.channel, "\n".join(text for text, _ in group))
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 - the fight goes on; the lines come with the next message
+                log.warning("Chaos: a message of the fight could not be sent; its lines come again.", exc_info=True)
+                self.notes[:0] = [text for text, tag in group if tag == NOTE]
+                for _text, tag in group:
+                    if isinstance(tag, Defender):
+                        tag.word = None  # (not "previous": he never saw it)
+                continue
             send_time = time.monotonic() - started
             latency = getattr(self.bot, "latency", 0.0) or 0.0
             latency = latency if latency == latency else 0.0  # (NaN before the first heartbeat)
             grace = min(challenge.MAX_GRACE, max(challenge.MIN_GRACE, 3 * latency))
             for _text, defender in group:
-                if defender is not None:
+                if isinstance(defender, Defender):
                     defender.shown_in, defender.sent_at = message, started
                     defender.limit = self.word_time + challenge.slow_send_bonus(send_time)
                     defender.deadline = time.monotonic() + defender.limit + grace
@@ -269,6 +285,11 @@ class _Fight:
             return False  # written before his line existed
         elapsed = (message.created_at - defender.shown_in.created_at).total_seconds()
         right = message.content.strip().lower() == defender.word and elapsed <= defender.limit + challenge.TOLERANCE
+        if not right and self.net is not None and self.net.disrupted_since(defender.sent_at):
+            # The gateway dropped since his line: his real first answer may be lost - this one may be his second.
+            log.info("Chaos: a wrong answer of %s after a gateway drop - replaced, not punished.", defender.member.id)
+            defender.previous, defender.word, defender.shown_in = defender.word, None, None
+            return True
         self._settle(defender, right)
         return True
 
@@ -337,19 +358,27 @@ class _Fight:
                 deadlines = [defender.deadline for defender in self.defenders
                              if defender.fighting and defender.shown_in is not None]
                 wake = min([*deadlines, ends_at] + ([next_post] if self._has_news() else []))
-                wait = max(0.0, wake - time.monotonic())
+                before = time.monotonic()
+                wait = max(0.0, wake - before)
                 stalled = False
-                try:
-                    message = await asyncio.wait_for(inbox.get(), wait)
-                    self.answer(message)
-                except asyncio.TimeoutError:
-                    stalled = time.monotonic() - wake > challenge.STALL_LIMIT
+                if wait > 0 and inbox.empty():
+                    try:
+                        self.answer(await asyncio.wait_for(inbox.get(), wait))
+                    except asyncio.TimeoutError:
+                        # (Over the wait alone: the bot's own sends and reads are no stall - review 2026-12-02.)
+                        stalled = time.monotonic() - max(wake, before) > challenge.STALL_LIMIT
+                # Every answer already here is judged BEFORE any time runs out (review 2026-12-02).
+                while not inbox.empty():
+                    self.answer(inbox.get_nowait())
                 await self.timeouts(stalled=stalled)
                 if self._has_news() and time.monotonic() >= next_post:
                     await self.post()
                     next_post = time.monotonic() + TICK
+            if any(defender.fighting for defender in self.defenders):
+                log.warning("Chaos: the fight reached its cap with defenders still fighting.")
+                self.notes.append(MSG_CAP)
             if self.notes:
-                await self.post()  # (the last falls / the last finished)
+                await self.post(words=False)  # (the last falls / the last finished - no new bandit now)
 
     def _has_news(self) -> bool:
         return bool(self.notes) or any(defender.fighting and defender.word is None for defender in self.defenders)
@@ -389,7 +418,14 @@ async def play(scene: "Scene", users: list[Any]) -> None:
     await scene.send(MSG_START.format(names=", ".join(f"**{defender.name}**" for defender in defenders)))
     await timing.pause(5)
     await challenge.countdown(scene.channel)
-    await _Fight(scene, defenders).run()
+    try:
+        await _Fight(scene, defenders).run()
+    except asyncio.CancelledError:
+        raise
+    except Exception:  # noqa: BLE001 - the loot of who stands and the closing still come (review 2026-12-02)
+        log.exception("Chaos: the fight broke off.")
+        await scene.bot.log_to_owner("Napad na wioskę: walka przerwana przez błąd - sprawdź log.")
+        await io.send_patient(scene.channel, MSG_FIGHT_BROKEN, give_up_after=120)
     await _finish(scene, defenders, signed_up=len(users))
 
 

@@ -93,6 +93,7 @@ OUTCOMES = {
     "none": "⏱️ Czas minął - poprawnie: **{answer}**",
 }
 MSG_DISRUPTED = "⚠️ Discord zalagował - to słowo się nie liczy, skryba pokaże inne."
+MSG_DISRUPTED_LAST = "⚠️ Discord zalagował - to słowo się nie liczy."
 MSG_INTERRUPTED = "Discord laguje tak, że skryba nie da rady - może następnym razem."
 MSG_NO_LOOT = "*Skryba wzdycha, ale i tak dziękuje za pomoc.* Może następnym razem!"
 MSG_LOOT = "*Skryba odetchnął z ulgą* - dziękuje za pomoc i wręcza nagrodę!"
@@ -289,17 +290,24 @@ async def play(scene: "Scene", kind: Kind, player: Any) -> None:
     await scene.send(MSG_START.format(mention=player.mention), allowed_mentions=discord.AllowedMentions.none())
     await timing.pause(3)
     await challenge.countdown(scene.channel)
-    # (A word spoiled by Discord's lag does not count: another one, at most this many in a row.)
-    for question in draw(kind, challenge.MAX_CONSECUTIVE_DISRUPTIONS):
-        answer = await ask(scene, kind, question, player)
+    # A word spoiled by Discord's lag does not count: another one, at most this many in a row.  Drawn one by one:
+    # only a word really shown counts as recently asked (review 2026-12-02).
+    used: set[str] = set()
+    for attempt in range(1, challenge.MAX_CONSECUTIVE_DISRUPTIONS + 1):
+        drawn = draw(kind, 1, exclude=frozenset(used))
+        if not drawn:
+            break
+        used.add(drawn[0].key)
+        answer = await ask(scene, kind, drawn[0], player, last=attempt == challenge.MAX_CONSECUTIVE_DISRUPTIONS)
         if answer is not None:
             await _finish(scene, player, answer)
             return
     await scene.send(MSG_INTERRUPTED, **events._closing(scene))
 
 
-async def ask(scene: "Scene", kind: Kind, question: Question, player: Any) -> Answer | None:
-    """Ask one question; how ``player`` answered, or None when Discord's lag spoiled it."""
+async def ask(scene: "Scene", kind: Kind, question: Question, player: Any, *, last: bool = False) -> Answer | None:
+    """Ask one question; how ``player`` answered, or None when Discord's lag spoiled it (``last``: no other word
+    comes after a spoiled one - the line does not promise it)."""
     bot = scene.bot
     options = [question.correct, *question.wrong]
     random.shuffle(options)
@@ -334,7 +342,7 @@ async def ask(scene: "Scene", kind: Kind, question: Question, player: Any) -> An
         if click is None and (gateway or overshoot > challenge.STALL_LIMIT):
             log.warning("Word quiz question disrupted (%s).",
                         "the gateway connection dropped" if gateway else f"the event loop stalled {overshoot:.2f}s")
-            await view.close(keep_buttons=True, content=f"{text}\n{MSG_DISRUPTED}")
+            await view.close(keep_buttons=True, content=f"{text}\n{MSG_DISRUPTED_LAST if last else MSG_DISRUPTED}")
             if gateway:
                 await net.wait_connected(timeout=120)
             return None

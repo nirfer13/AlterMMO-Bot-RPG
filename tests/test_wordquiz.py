@@ -234,11 +234,11 @@ async def test_a_word_spoiled_by_lag_is_replaced(game, loot, roomy, fixed, rare,
     real_ask = wordquiz.ask
     calls = [0]
 
-    async def flaky(scene, kind, question, player):
+    async def flaky(scene, kind, question, player, **kwargs):
         calls[0] += 1
         if calls[0] == 1:
             return None                                                       # spoiled by Discord's lag
-        return await real_ask(scene, kind, question, player)
+        return await real_ask(scene, kind, question, player, **kwargs)
 
     monkeypatch.setattr(wordquiz, "ask", flaky)
     await wordquiz.play(game.scene(), wordquiz.SPELLING, ala)
@@ -248,7 +248,7 @@ async def test_a_word_spoiled_by_lag_is_replaced(game, loot, roomy, fixed, rare,
 async def test_three_spoiled_words_in_a_row_end_it(game, loot, roomy, fixed, monkeypatch):
     ala = game.add_member("Ala")
 
-    async def spoiled(scene, kind, question, player):
+    async def spoiled(scene, kind, question, player, **kwargs):
         return None
 
     monkeypatch.setattr(wordquiz, "ask", spoiled)
@@ -323,3 +323,30 @@ async def test_nobody_helps_within_the_time(game, loot, monkeypatch):
     monkeypatch.setattr(wordquiz.events, "_wait", lambda bot, seconds: 0.2)
     await wordquiz.spawn_quiz(game.scene(), wordquiz.MEANINGS)
     assert game.channel.contains("Skryba wzdycha") and questions_posted(game) == []
+
+
+async def test_words_are_drawn_one_by_one_and_the_last_spoiled_one_promises_nothing(game, loot, roomy, monkeypatch):
+    ala = game.add_member("Ala")
+    counts = []
+
+    def draw(kind, count=wordquiz.QUESTIONS, *, exclude=frozenset()):
+        counts.append(count)
+        return [question for question in QUESTIONS if question.key not in exclude][:count]
+
+    monkeypatch.setattr(wordquiz, "draw", draw)
+    real_next = wordquiz.ui.ClickView.next
+
+    async def stalled(self, timeout):
+        click = await real_next(self, timeout)
+        if click is None:
+            time.sleep(0.7)                                                   # (a stall: the word does not count)
+        return click
+
+    monkeypatch.setattr(wordquiz.ui.ClickView, "next", stalled)
+    await wordquiz.play(game.scene(), wordquiz.SPELLING, ala)
+    posted = questions_posted(game)
+    labels = {tuple(sorted(child.label for child in m.view.children)) for m in posted}
+    assert counts == [1, 1, 1] and len(posted) == len(labels) == 3            # three different words
+    assert [m.edits[-1]["content"].endswith(wordquiz.MSG_DISRUPTED) for m in posted] == [True, True, False]
+    assert posted[-1].edits[-1]["content"].endswith(wordquiz.MSG_DISRUPTED_LAST)
+    assert game.channel.sent[-1].text == wordquiz.MSG_INTERRUPTED and loot == []

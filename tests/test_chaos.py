@@ -278,3 +278,64 @@ async def test_the_sign_up_is_full_at_the_limit(game, loot, fast, monkeypatch):
     await asyncio.wait_for(task, 5)
     assert held == [chaos.MAX_PLAYERS]
     assert game.channel.contains(chaos.events.MSG_SIGN_UP_FULL)
+
+
+# -- review 2026-12-02 (the asynchronous fight) ------------------------------------------------------
+
+async def test_the_bots_own_slow_sends_are_no_stall(game, loot, fast, monkeypatch):
+    """Silent defenders lose their hearts even when every message of the bot takes long to send."""
+    monkeypatch.setattr(challenge, "STALL_LIMIT", 0.5)
+    real_send = chaos.io.send
+
+    async def slow_send(channel, content=None, **kwargs):
+        await asyncio.sleep(1.2)
+        return await real_send(channel, content, **kwargs)
+
+    monkeypatch.setattr(chaos.io, "send", slow_send)
+    ala, bob = game.add_member("Ala"), game.add_member("Bob")
+    answers(game, ala)                                                      # her answers keep the bot sending
+    await chaos.play(game.scene(), [ala, bob])
+    assert game.channel.contains("☠️ **Bob** pada!") and [m for _, m, _ in loot] == [ala]
+    assert len(lines_of(game, "Bob")) == chaos.HEARTS                       # no word of his was "forgiven"
+
+
+async def test_a_message_that_cannot_be_sent_ends_nothing(game, loot, fast, monkeypatch):
+    ala, bob = game.add_member("Ala"), game.add_member("Bob")
+    answers(game, ala)
+    answers(game, bob)
+    real_send = chaos.io.send
+    calls = [0]
+
+    async def flaky_send(channel, content=None, **kwargs):
+        calls[0] += 1
+        if calls[0] == 3:
+            raise RuntimeError("Discord said 503")
+        return await real_send(channel, content, **kwargs)
+
+    monkeypatch.setattr(chaos.io, "send", flaky_send)
+    await chaos.play(game.scene(), [ala, bob])
+    assert loot == [(2, ala, 20), (2, bob, 20)] and not game.channel.contains("obrywa")
+
+
+async def test_a_broken_fight_still_gives_the_loot_and_the_closing(game, loot, fast, monkeypatch):
+    ala, bob = game.add_member("Ala"), game.add_member("Bob")
+
+    async def broken(self):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(chaos._Fight, "run", broken)
+    await chaos.play(game.scene(), [ala, bob])
+    assert game.channel.contains(chaos.MSG_FIGHT_BROKEN) and [m for _, m, _ in loot] == [ala, bob]
+
+
+async def test_at_the_cap_no_new_bandit_is_shown_and_a_wrong_answer_after_a_gateway_drop_is_forgiven(
+        game, loot, fast, monkeypatch):
+    ala, bob = game.add_member("Ala"), game.add_member("Bob")
+    monkeypatch.setattr(game.bot.net, "disrupted_since", lambda since: True)
+    monkeypatch.setattr(chaos, "FIGHT_CAP", 40.0)                          # (2 s)
+    answers(game, ala, how=lambda number, mine, text: "ojej")               # always wrong - but after a drop
+    await chaos.play(game.scene(), [ala, bob])
+    assert not game.channel.contains("obrywa")
+    cap = next(i for i, m in enumerate(game.channel.sent) if chaos.MSG_CAP in m.text)
+    assert "Wpisz" not in game.channel.sent[cap].text
+    assert not any("Wpisz" in m.text for m in game.channel.sent[cap + 1:])
