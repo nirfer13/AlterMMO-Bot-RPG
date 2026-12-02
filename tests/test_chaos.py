@@ -32,7 +32,7 @@ def rounds(game) -> list:
 def word_of(text: str, name: str) -> str | None:
     """The word the round asks of ``name`` (from his line)."""
     for line in text.splitlines():
-        if f"**{name}** - " in line:
+        if f"**{name}**, " in line:
             return requested_word(line)
     return None
 
@@ -102,7 +102,7 @@ async def test_defenders_who_keep_their_hearts_get_the_better_loot(game, loot, r
     played = rounds(game)
     assert len(played) == chaos.ROUNDS
     for message in played:
-        assert "**Ala** - " in message.text and "**Bob** - " in message.text
+        assert "**Ala**, " in message.text and "**Bob**, " in message.text
         assert word_of(message.text, "Ala") != word_of(message.text, "Bob")
     assert loot == [(2, ala, 20), (2, bob, 20)]
     assert game.channel.contains("Wioska ocalona")
@@ -117,7 +117,7 @@ async def test_a_wrong_word_costs_a_heart_and_three_knock_a_defender_out(game, l
     await chaos.play(game.scene(), [ala, bob])
     played = rounds(game)
     assert len(played) == chaos.ROUNDS
-    assert all("**Bob** - " not in message.text for message in played[4:])   # knocked out after round 4
+    assert all("**Bob**, " not in message.text for message in played[4:])   # knocked out after round 4
     assert game.channel.contains("☠️ Padają: **Bob**")
     assert loot == [(2, ala, 20)]
 

@@ -67,20 +67,21 @@ WORDS: tuple[str, ...] = (
     "pchnięcie", "kopniak", "przewrót", "garda", "riposta", "szarża", "rzut", "pięść", "łokieć", "tarcza",
     "zamach", "fint", "przysiad", "podcięcie", "rozbrojenie", "chwyt", "taran", "okrzyk", "uderzenie", "obrót",
 )
-#: What attacks a defender (the line says "... - wpisz **W O R D**").
-THREATS: tuple[str, ...] = (
-    "🗡️ zbój z nożem zachodzi Cię od tyłu",
-    "🏹 łucznik z krzaków bierze Cię na cel",
-    "🪓 herszt bandy szarżuje na Ciebie z toporem",
-    "💰 rzezimieszek sięga po Twoją sakiewkę",
-    "🪨 ktoś ciska w Ciebie kamieniem",
-    "🔥 bandyta podpala wóz tuż obok Ciebie",
-    "⛓️ zbir zarzuca na Ciebie łańcuch",
-    "🐎 jeździec wpada prosto na Ciebie",
-    "🩸 ranny zbój łapie Cię za nogę",
-    "🪵 dwóch drabów wali w Ciebie pałkami",
-    "🕸️ ktoś zarzuca na Ciebie sieć",
-    "🍺 pijany bandyta toczy na Ciebie beczkę",
+#: What attacks a defender: (emoji, text) - the line says "🗡️ **Ala**, zbój z nożem ...! Wpisz **W O R D**".
+#: (The name first: a line read from its start tells at once whom it is for - the chaos is in the number of lines.)
+THREATS: tuple[tuple[str, str], ...] = (
+    ("🗡️", "zbój z nożem zachodzi Cię od tyłu"),
+    ("🏹", "łucznik z krzaków bierze Cię na cel"),
+    ("🪓", "herszt bandy szarżuje na Ciebie z toporem"),
+    ("💰", "rzezimieszek sięga po Twoją sakiewkę"),
+    ("🪨", "ktoś ciska w Ciebie kamieniem"),
+    ("🔥", "bandyta podpala wóz tuż obok Ciebie"),
+    ("⛓️", "zbir zarzuca na Ciebie łańcuch"),
+    ("🐎", "jeździec wpada prosto na Ciebie"),
+    ("🩸", "ranny zbój łapie Cię za nogę"),
+    ("🪵", "dwóch drabów wali w Ciebie pałkami"),
+    ("🕸️", "ktoś zarzuca na Ciebie sieć"),
+    ("🍺", "pijany bandyta toczy na Ciebie beczkę"),
 )
 #: Lines for somebody who is NOT fighting: whoever types their word loses a heart.
 DECOY_NAMES: tuple[str, ...] = ("Woźnica", "Kupiec", "Sołtys", "Młynarz", "Kowal", "Stara Zielarka")
@@ -103,8 +104,7 @@ MSG_TOO_FEW_SOME = ("Obrońców jest za mało ({count}/{min}) - w pojedynkę nie
 MSG_START = ("Do obrony wioski stają: {names}!\nZa chwilę zacznie się zamieszanie - szukajcie swoich imion! "
              "<:PepoG:790963160528977980>")
 MSG_ROUND = "**Tura {round}/{rounds}** - masz **{seconds} s**!"
-LINE = "{threat} **{name}** - wpisz **{word}**"
-DECOY_LINE = "{threat} **{name}** - wpisz **{word}**"
+LINE = "{emoji} **{name}**, {threat}! Wpisz **{word}**"
 MSG_ROUND_OK = "✅ Dają radę: {names}"
 MSG_ROUND_HIT = "💥 Obrywają: {names}"
 MSG_ROUND_OUT = "☠️ Padają: {names}"
@@ -114,7 +114,7 @@ MSG_WON = ("Zbóje uciekają w las, gubiąc po drodze łupy! Wioska ocalona dzi�
 MSG_LOST = ("Obrońcy padli jeden po drugim... Zbóje odjeżdżają z wozem pełnym zapasów, "
             "a wioska liczy straty. <:RIP:912797982917816341>")
 MSG_INTERRUPTED = "Discord laguje tak, że walki nie da się dokończyć - kto stoi na nogach, ten wygrał."
-HEART, LOST_HEART = "❤️", "🖤"
+HEART, LOST_HEART = "❤️", "🤍"  # (a black heart is invisible on Discord's dark theme)
 
 
 @dataclass
@@ -160,15 +160,17 @@ def build_round(defenders: list[Defender]) -> tuple[str, dict[int, str]]:
     """The lines of one round (shuffled) and every defender's word (member id -> word)."""
     standing = [defender for defender in defenders if defender.standing]
     words = random.sample(WORDS, len(standing) + DECOYS)
-    threats = random.choices(THREATS, k=len(words))
+    # (Different attacks within a round while there are enough of them.)
+    threats = (random.sample(THREATS, len(words)) if len(words) <= len(THREATS)
+               else random.choices(THREATS, k=len(words)))
     expected: dict[int, str] = {}
     lines: list[str] = []
     for defender, name, word, threat in zip(standing, names_of(standing), words, threats):
         expected[int(defender.member.id)] = word
-        lines.append(LINE.format(threat=threat, name=name, word=spaced(word)))
+        lines.append(LINE.format(emoji=threat[0], threat=threat[1], name=name, word=spaced(word)))
     for decoy, word, threat in zip(random.sample(DECOY_NAMES, DECOYS), words[len(standing):],
                                    threats[len(standing):]):
-        lines.append(DECOY_LINE.format(threat=threat, name=decoy, word=spaced(word)))
+        lines.append(LINE.format(emoji=threat[0], threat=threat[1], name=decoy, word=spaced(word)))
     random.shuffle(lines)
     return "\n".join(lines), expected
 
