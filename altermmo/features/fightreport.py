@@ -127,6 +127,10 @@ VERDICT_SILENT = "w czasie tury nie dotarła odpowiedź."
 VERDICT_WRONG = "pomyłka w słowie - czas nie miał tu znaczenia."
 VERDICT_WRONG_SENTENCE = "pomyłka w zdaniu - czas nie miał tu znaczenia."
 VERDICT_STALE = "spóźniona odpowiedź z poprzedniej tury została policzona jako odpowiedź na to pytanie."
+#: A newcomer's word came with spaces, he was told so (``challenge.coach``) and then the time ran out.
+VERDICT_COACHED = "słowo przyszło ze spacjami - była podpowiedź i więcej czasu, ale poprawne słowo nie dotarło w czasie."
+DETAIL_COACHED = ("po podpowiedzi, żeby wpisać słowo bez spacji, czas tury wydłużyłem o **{extra}**; poprawne słowo "
+                  "nie dotarło przed jego końcem.")
 VERDICT_WRONG_PLAYER = "odpisał ktoś inny, niż był pytany."
 
 DETAIL_LATE = ("wiadomość („{text}”) została utworzona na Discordzie **{after}** po moim pytaniu, czyli "
@@ -409,6 +413,8 @@ def _detail(entry: Round, viewer_id: int | None) -> tuple[str, str]:
                     DETAIL_LATE.format(tolerance=_s(challenge.TOLERANCE), **numbers))
         return VERDICT_SILENT, (DETAIL_LATE_OTHER_SENTENCE if entry.loose else DETAIL_LATE_OTHER).format(
             first=voice.first, **numbers)
+    if getattr(entry, "coach_extra", 0.0) > 0:  # (his spread-out word did arrive: no "nothing came")
+        return VERDICT_COACHED, DETAIL_COACHED.format(extra=_s(entry.coach_extra))
     if entry.late_state is LateState.NOTHING:
         return (VERDICT_NOTHING,
                 DETAIL_NOTHING.format(none=voice.none, sender=voice.sender, watch=f"{entry.watched:.0f} s"))

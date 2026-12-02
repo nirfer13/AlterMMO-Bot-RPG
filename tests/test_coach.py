@@ -307,6 +307,46 @@ async def test_a_coached_round_is_no_slow_prompt_in_the_lag_report(game):
     assert "wydłużyłem" not in text and "opóźnieniem" not in text
 
 
+async def test_a_coached_round_that_times_out_is_explained_honestly(game):
+    """His spread-out word did arrive: the report says so, not "no message of yours came"."""
+    from altermmo.features import fightreport
+
+    ala = game.add_member("Ala")
+    fightlog.begin(game.channel, fightlog.KIND_HUNT, [ala], detail=0)
+    challenge.coach(game.channel, [ala])
+    game.say_later(ala, "u n i k", 0.02)
+    result = await challenge.ask(game.bot, game.channel, "1. Wpisz **U N I K**", players=[ala], timeout=0.1,
+                                 word="unik", asked=ala, turn=1)
+    assert result.outcome is Outcome.TIMEOUT
+    fight = fightlog.lost(game.channel, timed_out=True)
+    verdict, detail = fightreport._detail(fight.decisive, ala.id)
+    assert verdict == fightreport.VERDICT_COACHED and "nie dotarła żadna" not in detail
+    assert "wydłużyłem" in detail
+    assert fightlog.round_record(fight.decisive)["coach_extra"] > 0
+
+
+async def test_the_lag_study_does_not_count_a_coached_round_as_silent(game):
+    from test_fight_archive import load_report
+
+    ala = game.add_member("Ala")
+    records = []
+    for coached in (True, False):
+        fightlog.begin(game.channel, fightlog.KIND_HUNT, [ala], detail=0)
+        challenge.coach(game.channel, [ala] if coached else [])
+        game.say_later(ala, "u n i k", 0.02)
+        await challenge.ask(game.bot, game.channel, "1. Wpisz **U N I K**", players=[ala], timeout=0.1,
+                            word="unik", asked=ala, turn=1)
+        fight = fightlog.lost(game.channel, timed_out=True)
+        records.append(fightlog.fight_record(fight))
+    coached_record, plain_record = records
+    assert coached_record["rounds"][0]["outcome"] == "timeout"             # (hinted, then no word in time)
+    assert plain_record["rounds"][0]["outcome"] == "wrong word"
+    report = load_report()
+    assert "rundy bez żadnej odpowiedzi" not in report.report([coached_record], None)
+    silent = dict(coached_record, rounds=[dict(coached_record["rounds"][0], coach_extra=None)])
+    assert "rundy bez żadnej odpowiedzi w 20 s: 1" in report.report([silent], None)
+
+
 async def test_a_round_open_to_everybody_is_never_coached(game):
     ala = game.add_member("Ala")
     challenge.coach(game.channel, [ala])

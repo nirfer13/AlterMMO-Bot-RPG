@@ -271,7 +271,8 @@ def report(fights: list[dict[str, Any]], player: str | None) -> str:
                    f"(+{over:.2f} s), wysyłanie ponad normę {excess} -> {verdict(over, sample.excess)}"
                    f"{saved}{decisive}")
     silent = [(f, e) for f in fights for e in f.get("rounds", [])
-              if e.get("outcome") == "timeout" and not e.get("late")]
+              if e.get("outcome") == "timeout" and not e.get("late")
+              and not e.get("coach_extra")]  # (a newcomer told to type without spaces did answer)
     if silent:
         out.append(f"  + rundy bez żadnej odpowiedzi w {20} s: {len(silent)}")
 
