@@ -10,23 +10,24 @@ Owner's request of 2026-12-02:
   polskie, dość wyjątkowe słowa, których znaczenie nie jest takie oczywiste i proponuj kilka opcji do
   wyboru, na przykład 3" - :data:`MEANINGS`, the picture of the scribe puzzling over his book.
 
-Both play the same way - for ONE player (owner, 2026-12-02, after the screenshots: "Chciałbym, żeby
-wydarzenia z skryby były tylko dla jednego gracza"):
+Both play the same way - for ONE player and ONE word (owner, 2026-12-02, after the screenshots: "Chciałbym,
+żeby wydarzenia z skryby były tylko dla jednego gracza", then "niech będzie to tylko po jednym słowie, czyli
+jedna runda i tyle"):
 
 * **The helper**: the scribe's panel has a "Pomóż skrybie" button; whoever clicks it first plays (as
   Sanczo's memory game; the others are told somebody was faster).  While nobody has clicked, the channel
   stays FREE (``OPEN_SIGN_UP_EVENTS``); it is held for the opening and for the questions
   (``events._channel_held``).  Nobody within the time: the scribe copes alone.
-* **The questions**: :data:`QUESTIONS` of them, drawn from the bank (no question twice in one quiz, and
-  the recently asked ones are avoided).  One message per question with a button per answer (the right
-  one and one or two wrong, shuffled); only the helper may click, ONE click - it ends the question.  The
+* **The word**: one question drawn from the bank (the recently asked ones are avoided).  One message with
+  a button per answer (the right one and one or two wrong, shuffled); only the helper may click, ONE
+  click - it ends the question.  The
   time is short (``Kind.seconds``) and judged by Discord's stamps: the question's message against the
   click (+ ``challenge.TOLERANCE``; a slow send of the question adds to it, as in every fight).  Then the
   message shows the right answer (green), his wrong pick (red) and his time.  A question spoiled by
   Discord's lag does not count and another one is asked (at most ``challenge.MAX_CONSECUTIVE_DISRUPTIONS``
   in a row).  While a question runs, a fight is marked as on (``challenge.round_running``).
-* **The end**: his score; with at least :data:`LOOT_FROM` points loot - table 2 for a perfect score,
-  table 1 otherwise.  The last message carries "Wróć do Panelu gry".
+* **The end**: the right answer earns loot (table 2 at :data:`RARE_FROM` of ``randint(0, 100)``, as
+  Sanczo's memory game; otherwise table 1).  The last message carries "Wróć do Panelu gry".
 
 The banks are ``config/wordQuiz/spelling.json`` (``{"items": [{"correct", "wrong": [...], "context"?}]}``,
 ``context`` a short sentence with ``___`` where the word goes) and ``config/wordQuiz/meanings.json``
@@ -41,7 +42,6 @@ import asyncio
 import collections
 import json
 import logging
-import math
 import random
 import time
 from dataclasses import dataclass, field
@@ -63,15 +63,15 @@ QUIZ_DIR = CONFIG_DIR / "wordQuiz"
 
 # -- rules ---------------------------------------------------------------------------------------
 
+#: Questions a bank must have to be drawn at all (``available``; the quiz itself asks one).
 QUESTIONS = 8
-#: Points from which a player gets loot (table 2 for all of them right).
-LOOT_FROM = 5
+#: The right answer's loot is table 2 when ``randint(0, 100)`` reaches this (as Sanczo's), else table 1.
+RARE_FROM = 50
 #: How long the scribe waits for a helper (seconds): (production, debug mode) - as Sanczo does.
 VOLUNTEER_WAIT = events.VOLUNTEER_WAIT
 #: After the time is up a click is still awaited this long: its delivery may be late, and a click - unlike a
 #: typed answer - cannot be found in the channel's history afterwards (review 2026-12-02; as the Żniwiarz).
 GRACE = challenge.MAX_GRACE
-BETWEEN_QUESTIONS = 3
 #: The loot boost is drawn from 0 .. this (percent), like the memory game's.
 MAX_BOOST = 25
 #: At most this many recently asked questions are avoided in the next quizzes.
@@ -84,7 +84,7 @@ LABEL_MAX = 80
 HELP_LABEL = "Pomóż skrybie"
 MSG_HELPER = "{emoji} Skrybie pomaga {mention}."
 MSG_NOBODY = "*Nikt nie przyszedł... Skryba wzdycha i sam sięga po słownik.*"
-MSG_START = "Skryba rozkłada pergaminy przed {mention}. Za chwilę pierwsze słowo..."
+MSG_START = "Skryba rozkłada pergamin przed {mention}. Za chwilę słowo..."
 #: The line under a question once it is over, by the helper's answer (``Answer.outcome``).
 OUTCOMES = {
     "hit": "✅ Dobrze! **{answer}** ({seconds} s)",
@@ -93,11 +93,9 @@ OUTCOMES = {
     "none": "⏱️ Czas minął - poprawnie: **{answer}**",
 }
 MSG_DISRUPTED = "⚠️ Discord zalagował - to słowo się nie liczy, skryba pokaże inne."
-MSG_INTERRUPTED = "Discord laguje tak, że nie da się dokończyć - liczą się dotychczasowe punkty."
-RESULT_TITLE = "📜 Wynik"
-MSG_SCORE = "{mention}: **{points}/{total}**"
-MSG_NO_LOOT = "Za mało punktów - nagroda jest od {need}. Skryba i tak dziękuje za pomoc. Może następnym razem!"
-MSG_LOOT = "Skryba dziękuje za pomoc i wręcza nagrodę!"
+MSG_INTERRUPTED = "Discord laguje tak, że skryba nie da rady - może następnym razem."
+MSG_NO_LOOT = "*Skryba wzdycha, ale i tak dziękuje za pomoc.* Może następnym razem!"
+MSG_LOOT = "*Skryba odetchnął z ulgą* - dziękuje za pomoc i wręcza nagrodę!"
 
 
 @dataclass(frozen=True)
@@ -134,9 +132,8 @@ class Kind:
     def path(self) -> Path:
         return QUIZ_DIR / self.file
 
-    def question_text(self, question: Question, number: int) -> str:
-        text = self.ask.format(number=number, total=QUESTIONS, word=question.word,
-                               seconds=f"{timing.timeout(self.seconds):g}")
+    def question_text(self, question: Question) -> str:
+        text = self.ask.format(word=question.word, seconds=f"{timing.timeout(self.seconds):g}")
         if question.context:
             text += f"\n*{question.context}*"
         return text
@@ -147,20 +144,20 @@ SPELLING = Kind(
     title="✍️ Skryba myli rz z ż! ✍️",
     descr=("Młody skryba przepisuje kronikę Wordianu, ale w pośpiechu pomylił herbatę z atramentem... "
            "a teraz myli mu się też pisownia!\n\n"
-           f"Pomóż mu: pokaże Ci kolejno **{QUESTIONS} słów** w kilku wersjach - kliknij poprawną pisownię. "
-           "Na każde słowo jest tylko **{seconds} s**, więc nie ma czasu na zaglądanie do słownika. "
+           "Pomóż mu: pokaże Ci **jedno słowo** w kilku wersjach - kliknij poprawną pisownię. "
+           "Masz tylko **{seconds} s**, więc nie ma czasu na zaglądanie do słownika. "
            "Liczy się pierwsze kliknięcie.\n\n"
-           f"Pomóc może jedna osoba - kto pierwszy kliknie. Za co najmniej **{LOOT_FROM}** punktów jest nagroda."),
-    ask="✍️ **Słowo {number}/{total}** - jak to się pisze? (⏱️ {seconds} s)",
+           "Pomóc może jedna osoba - kto pierwszy kliknie. Za dobrą odpowiedź jest nagroda."),
+    ask="✍️ **Jak to się pisze?** (⏱️ {seconds} s)",
 )
 MEANINGS = Kind(
     name="meanings", file="meanings.json", pictures="meanings", seconds=7.0, emoji="📖", colour=0x6B4F2A,
     title="📖 Skryba nie rozumie starej księgi! 📖",
     descr=("W starej księdze skryba trafił na słowa, których od dawna nikt nie używa, i drapie się po głowie.\n\n"
-           f"Pomóż mu: pokaże Ci kolejno **{QUESTIONS} słów** - kliknij, co znaczy każde z nich. "
-           "Na każde słowo jest tylko **{seconds} s**. Liczy się pierwsze kliknięcie.\n\n"
-           f"Pomóc może jedna osoba - kto pierwszy kliknie. Za co najmniej **{LOOT_FROM}** punktów jest nagroda."),
-    ask="📖 **Słowo {number}/{total}** - co znaczy **{word}**? (⏱️ {seconds} s)",
+           "Pomóż mu: pokaże Ci **jedno słowo** - kliknij, co ono znaczy. "
+           "Masz tylko **{seconds} s**. Liczy się pierwsze kliknięcie.\n\n"
+           "Pomóc może jedna osoba - kto pierwszy kliknie. Za dobrą odpowiedź jest nagroda."),
+    ask="📖 **Co znaczy słowo {word}?** (⏱️ {seconds} s)",
 )
 KINDS = (SPELLING, MEANINGS)
 
@@ -285,45 +282,23 @@ async def spawn_quiz(scene: "Scene", kind: Kind, *, clear: bool = False) -> None
 
 
 async def play(scene: "Scene", kind: Kind, player: Any) -> None:
-    """The questions for ``player`` (None: nobody came; the channel is held by the caller)."""
+    """The word for ``player`` (None: nobody came; the channel is held by the caller)."""
     if player is None:
         await scene.send(MSG_NOBODY, **events._closing(scene))
         return
     await scene.send(MSG_START.format(mention=player.mention), allowed_mentions=discord.AllowedMentions.none())
-    await timing.pause(4)
+    await timing.pause(3)
     await challenge.countdown(scene.channel)
-    questions = draw(kind, QUESTIONS + challenge.MAX_CONSECUTIVE_DISRUPTIONS)
-    used = {question.key for question in questions}
-    asked = points = 0
-    disrupted = 0
-    interrupted = False
-    while asked < QUESTIONS:
-        if not questions:
-            # (Spoiled questions used the drawn ones up: more, never one of this quiz again - review 2026-12-02.)
-            questions = draw(kind, QUESTIONS - asked, exclude=frozenset(used))
-            used.update(question.key for question in questions)
-            if not questions:
-                interrupted = True
-                break
-        question = questions.pop(0)
-        answer = await ask(scene, kind, question, asked + 1, player)
-        if answer is None:
-            disrupted += 1
-            if disrupted >= challenge.MAX_CONSECUTIVE_DISRUPTIONS:
-                interrupted = True
-                break
-            continue
-        disrupted = 0
-        asked += 1
-        points += answer.right
-        if asked < QUESTIONS:
-            await timing.pause(BETWEEN_QUESTIONS)
-    if interrupted:
-        await scene.send(MSG_INTERRUPTED)
-    await _finish(scene, player, points, total=asked)
+    # (A word spoiled by Discord's lag does not count: another one, at most this many in a row.)
+    for question in draw(kind, challenge.MAX_CONSECUTIVE_DISRUPTIONS):
+        answer = await ask(scene, kind, question, player)
+        if answer is not None:
+            await _finish(scene, player, answer)
+            return
+    await scene.send(MSG_INTERRUPTED, **events._closing(scene))
 
 
-async def ask(scene: "Scene", kind: Kind, question: Question, number: int, player: Any) -> Answer | None:
+async def ask(scene: "Scene", kind: Kind, question: Question, player: Any) -> Answer | None:
     """Ask one question; how ``player`` answered, or None when Discord's lag spoiled it."""
     bot = scene.bot
     options = [question.correct, *question.wrong]
@@ -336,7 +311,7 @@ async def ask(scene: "Scene", kind: Kind, question: Question, number: int, playe
                         only=[player], auto_ack=False)
     acks: list[asyncio.Task] = []
     net = getattr(bot, "net", None)
-    text = kind.question_text(question, number)
+    text = kind.question_text(question)
     answer = Answer("none")
     try:
         with challenge.round_running(scene.channel):
@@ -375,26 +350,16 @@ async def ask(scene: "Scene", kind: Kind, question: Question, number: int, playe
     return answer
 
 
-def loot_needs(total: int) -> int:
-    """Points for loot when ``total`` questions were asked: :data:`LOOT_FROM` of :data:`QUESTIONS`, in proportion
-    when Discord's lag ended the quiz sooner (at least 1)."""
-    return max(1, math.ceil(LOOT_FROM * total / QUESTIONS))
-
-
-async def _finish(scene: "Scene", player: Any, points: int, *, total: int = QUESTIONS) -> None:
-    """The result and - with enough points (:func:`loot_needs` of the ``total`` asked) - the loot."""
-    need = loot_needs(total)
-    won = total > 0 and points >= need
-    lines = [MSG_SCORE.format(mention=player.mention, points=points, total=total), "",
-             MSG_LOOT if won else MSG_NO_LOOT.format(need=need)]
-    embed = discord.Embed(title=RESULT_TITLE, description="\n".join(lines), color=0xfcba03)
-    await scene.send(embed=embed, allowed_mentions=discord.AllowedMentions.none(),
-                     **({} if won else events._closing(scene)))
-    log.info("Word quiz over: %s scored %d/%d.", player.id, points, total)
-    if not won:
+async def _finish(scene: "Scene", player: Any, answer: Answer) -> None:
+    """The right answer earns loot (table 2 at :data:`RARE_FROM`, as Sanczo's); otherwise the scribe sighs."""
+    log.info("Word quiz over: %s answered %s.", player.id, answer.outcome)
+    if not answer.right:
+        await scene.send(MSG_NO_LOOT, **events._closing(scene))
         return
+    await scene.send(MSG_LOOT)
     try:
-        await daily.rand_loot(scene, 2 if points >= total else 1, player, random.randint(0, MAX_BOOST), panel=True)
+        await daily.rand_loot(scene, events._chest_rarity(RARE_FROM), player, random.randint(0, MAX_BOOST),
+                              panel=True)
     except Exception:  # noqa: BLE001 - reported; the closing line comes all the same
         log.exception("Word quiz: the loot of %s failed.", player.id)
         await scene.bot.log_to_owner(f"Quiz skryby: błąd przy łupie gracza <@{player.id}> - sprawdź log.")

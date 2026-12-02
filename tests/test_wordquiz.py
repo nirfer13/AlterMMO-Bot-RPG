@@ -1,6 +1,6 @@
 """features/wordquiz.py: the scribe's quizzes - the right spelling and the meaning of an old word, clicked
-before anybody can look it up (owner, 2026-12-02); for ONE player ("Chciałbym, żeby wydarzenia z skryby
-były tylko dla jednego gracza")."""
+before anybody can look it up (owner, 2026-12-02); for ONE player and ONE word ("Chciałbym, żeby wydarzenia
+z skryby były tylko dla jednego gracza", "niech będzie to tylko po jednym słowie, czyli jedna runda i tyle")."""
 
 from __future__ import annotations
 
@@ -38,8 +38,12 @@ def fixed(monkeypatch):
     return QUESTIONS
 
 
+def is_question(text: str) -> bool:
+    return "**Jak to się pisze?**" in text or "**Co znaczy słowo " in text
+
+
 def questions_posted(game) -> list:
-    return [m for m in game.channel.sent if "**Słowo " in m.text]
+    return [m for m in game.channel.sent if is_question(m.text)]
 
 
 def clicks(game, member, pick, *, delay: float = 0.0):
@@ -47,7 +51,7 @@ def clicks(game, member, pick, *, delay: float = 0.0):
     counter = iter(range(1, 100))
 
     def hook(message) -> None:
-        if "**Słowo " not in message.text or message.view is None:
+        if not is_question(message.text) or message.view is None:
             return
         number = next(counter)
         labels = [child.label for child in message.view.children]
@@ -130,45 +134,43 @@ def test_the_quizzes_are_open_events_drawn_at_every_hour():
         assert wordquiz.events.EVENTS_DIR.joinpath(kind.pictures, "0.png").is_file()
 
 
-def test_the_loot_threshold_follows_the_questions_asked():
-    assert wordquiz.loot_needs(wordquiz.QUESTIONS) == wordquiz.LOOT_FROM
-    assert wordquiz.loot_needs(4) == 3 and wordquiz.loot_needs(1) == 1
+# -- playing: one word -----------------------------------------------------------------------------
+
+@pytest.fixture
+def rare(monkeypatch):
+    """The right answer's loot table is decided: table 2."""
+    monkeypatch.setattr(wordquiz.events, "_chest_rarity", lambda rare_from: 2)
 
 
-# -- playing -------------------------------------------------------------------------------------
-
-async def test_all_right_gets_the_better_loot_and_each_question_shows_the_answer(game, loot, roomy, fixed):
+async def test_one_word_and_the_right_answer_gets_loot(game, loot, roomy, fixed, rare):
     ala = game.add_member("Ala")
     clicks(game, ala, right)
     await wordquiz.play(game.scene(), wordquiz.MEANINGS, ala)
-    posted = questions_posted(game)
-    assert len(posted) == wordquiz.QUESTIONS
-    first = posted[0]
-    assert "co znaczy **słowo1**" in first.text and "✅ Dobrze! **dobrze1**" in first.edits[-1]["content"]
-    assert style_of(first, "dobrze1") is discord.ButtonStyle.success
+    (posted,) = questions_posted(game)                                       # "tylko po jednym słowie"
+    assert "Co znaczy słowo słowo1?" in posted.text and "✅ Dobrze! **dobrze1**" in posted.edits[-1]["content"]
+    assert style_of(posted, "dobrze1") is discord.ButtonStyle.success
     assert [(rarity, member) for rarity, member, boost in loot] == [(2, ala)]
-    assert 0 <= loot[0][2] <= wordquiz.MAX_BOOST
-    result = next(m for m in game.channel.sent if m.embeds and m.embeds[0].title == wordquiz.RESULT_TITLE)
-    assert f"{ala.mention}: **8/8**" in result.embeds[0].description
+    assert 0 <= loot[0][2] <= wordquiz.MAX_BOOST and game.channel.contains(wordquiz.MSG_LOOT)
 
 
-async def test_five_right_is_enough_for_the_ordinary_loot(game, loot, roomy, fixed):
+async def test_the_loot_table_is_drawn_as_sanczos(game, loot, roomy, fixed, monkeypatch):
     ala = game.add_member("Ala")
-    clicks(game, ala, lambda number, labels: right(number, labels) if number <= wordquiz.LOOT_FROM
-           else wrong(number, labels))
+    seen = []
+    monkeypatch.setattr(wordquiz.events, "_chest_rarity", lambda rare_from: seen.append(rare_from) or 1)
+    clicks(game, ala, right)
     await wordquiz.play(game.scene(), wordquiz.SPELLING, ala)
-    assert [(rarity, member) for rarity, member, boost in loot] == [(1, ala)]
-    last = questions_posted(game)[-1]
-    assert "❌ Pudło - poprawnie: **dobrze8**" in last.edits[-1]["content"]
-    assert style_of(last, "źle8") is discord.ButtonStyle.danger
-    assert style_of(last, "dobrze8") is discord.ButtonStyle.success
+    assert seen == [wordquiz.RARE_FROM] == [50] and loot[0][0] == 1
 
 
-async def test_too_few_points_no_loot(game, loot, roomy, fixed):
+async def test_a_wrong_answer_gets_nothing(game, loot, roomy, fixed):
     ala = game.add_member("Ala")
     clicks(game, ala, wrong)
     await wordquiz.play(game.scene(), wordquiz.SPELLING, ala)
-    assert loot == [] and game.channel.contains("Za mało punktów - nagroda jest od 5")
+    (posted,) = questions_posted(game)
+    assert "❌ Pudło - poprawnie: **dobrze1**" in posted.edits[-1]["content"]
+    assert style_of(posted, "źle1") is discord.ButtonStyle.danger
+    assert style_of(posted, "dobrze1") is discord.ButtonStyle.success
+    assert loot == [] and game.channel.sent[-1].text == wordquiz.MSG_NO_LOOT
 
 
 async def test_only_the_first_click_counts(game, loot, roomy, fixed):
@@ -204,22 +206,21 @@ async def test_nobody_else_may_answer(game, loot, roomy, fixed):
     assert loot == [] and "⏱️ Czas minął" in questions_posted(game)[0].edits[-1]["content"]
 
 
-async def test_a_question_ends_with_the_click(game, loot, monkeypatch, fixed):
-    monkeypatch.setattr(timing, "TIMEOUT_SCALE", 2.0)                         # 10 s a question
+async def test_the_question_ends_with_the_click(game, loot, monkeypatch, fixed):
+    monkeypatch.setattr(timing, "TIMEOUT_SCALE", 2.0)                         # 10 s for the word
     ala = game.add_member("Ala")
     clicks(game, ala, right)
     started = time.monotonic()
     await wordquiz.play(game.scene(), wordquiz.SPELLING, ala)
-    assert time.monotonic() - started < 5 and loot == [(2, ala, loot[0][2])]
+    assert time.monotonic() - started < 3 and len(loot) == 1
 
 
-async def test_every_click_is_acknowledged(game, loot, roomy, fixed):
+async def test_the_click_is_acknowledged(game, loot, roomy, fixed):
     ala = game.add_member("Ala")
     clicks(game, ala, right)
     await wordquiz.play(game.scene(), wordquiz.SPELLING, ala)
-    interactions = [await task for task in list(game._tasks)]
-    assert len(interactions) == wordquiz.QUESTIONS
-    assert all(interaction.response.is_done() for interaction in interactions)   # (auto_ack is off: the flow acks)
+    (interaction,) = [await task for task in list(game._tasks)]
+    assert interaction.response.is_done()                                    # (auto_ack is off: the flow acks)
 
 
 async def test_nobody_came(game, loot, roomy):
@@ -227,23 +228,32 @@ async def test_nobody_came(game, loot, roomy):
     assert game.channel.contains("Skryba wzdycha") and questions_posted(game) == []
 
 
-async def test_spread_out_lag_still_asks_all_eight_questions(game, loot, roomy, fixed, monkeypatch):
-    """Lag on every other question (never three in a row) used the drawn questions up: more are drawn."""
+async def test_a_word_spoiled_by_lag_is_replaced(game, loot, roomy, fixed, rare, monkeypatch):
     ala = game.add_member("Ala")
     clicks(game, ala, right)
     real_ask = wordquiz.ask
     calls = [0]
 
-    async def flaky(scene, kind, question, number, player):
+    async def flaky(scene, kind, question, player):
         calls[0] += 1
-        if calls[0] % 2 == 1:
+        if calls[0] == 1:
             return None                                                       # spoiled by Discord's lag
-        return await real_ask(scene, kind, question, number, player)
+        return await real_ask(scene, kind, question, player)
 
     monkeypatch.setattr(wordquiz, "ask", flaky)
     await wordquiz.play(game.scene(), wordquiz.SPELLING, ala)
-    assert calls[0] == 2 * wordquiz.QUESTIONS and loot and loot[0][0] == 2   # 8/8: the better loot
-    assert not game.channel.contains(wordquiz.MSG_INTERRUPTED)
+    assert calls[0] == 2 and len(loot) == 1
+
+
+async def test_three_spoiled_words_in_a_row_end_it(game, loot, roomy, fixed, monkeypatch):
+    ala = game.add_member("Ala")
+
+    async def spoiled(scene, kind, question, player):
+        return None
+
+    monkeypatch.setattr(wordquiz, "ask", spoiled)
+    await wordquiz.play(game.scene(), wordquiz.SPELLING, ala)
+    assert loot == [] and game.channel.sent[-1].text == wordquiz.MSG_INTERRUPTED
 
 
 async def test_a_stalled_event_loop_spoils_the_question(game, loot, roomy, fixed, monkeypatch):
@@ -258,7 +268,7 @@ async def test_a_stalled_event_loop_spoils_the_question(game, loot, roomy, fixed
         return click
 
     monkeypatch.setattr(wordquiz.ui.ClickView, "next", stalled)
-    assert await wordquiz.ask(game.scene(), wordquiz.SPELLING, QUESTIONS[0], 1, ala) is None
+    assert await wordquiz.ask(game.scene(), wordquiz.SPELLING, QUESTIONS[0], ala) is None
     assert game.channel.contains(wordquiz.MSG_DISRUPTED)
 
 

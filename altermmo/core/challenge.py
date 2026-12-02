@@ -32,7 +32,7 @@ import enum
 import logging
 import time
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Iterable, Iterator, Sequence
 
 import discord
@@ -353,120 +353,6 @@ async def _ask(bot: discord.Client, channel: discord.abc.Messageable, prompt_tex
 
 #: How many of the newest messages the safety net of :func:`ask` reads.
 HISTORY_DEPTH = 8
-
-
-@dataclass
-class GroupRound:
-    """The result of :func:`ask_many`: one prompt, every player answering for himself."""
-
-    outcome: Outcome
-    #: The prompt message sent by the bot.
-    prompt: discord.Message | None = None
-    #: player id -> his FIRST message written after the prompt within the limit.
-    answers: dict[int, discord.Message] = field(default_factory=dict)
-    #: player id -> his reaction time (seconds, Discord's clock) for the answers above.
-    elapsed: dict[int, float] = field(default_factory=dict)
-
-    @property
-    def disrupted(self) -> bool:
-        return self.outcome is Outcome.DISRUPTED
-
-    def text_of(self, player: Any) -> str:
-        """``player``'s answer, lower-cased and stripped ('' when he gave none)."""
-        message = self.answers.get(int(getattr(player, "id", player)))
-        return message.content.strip().lower() if message is not None else ""
-
-    def is_correct(self, player: Any, expected: str) -> bool:
-        return self.text_of(player) == expected.strip().lower() != ""
-
-
-async def ask_many(bot: discord.Client, channel: discord.abc.Messageable, prompt_text: str, *,
-                   players: Iterable[Any], timeout: float, **send_kwargs: Any) -> GroupRound:
-    """Send ONE prompt that every player of ``players`` answers for himself (the chaos of a raid).
-
-    Each player's first message written after the prompt is his answer - only
-    the first, whatever it says (the caller judges it, :meth:`GroupRound.is_correct`);
-    one written after his time is up (Discord's clock, as in :func:`ask`, plus
-    :data:`TOLERANCE`) is no answer at all.  The round ends as soon as every
-    player has answered, otherwise when the time (plus the grace for a late
-    delivery) is up.  It listens before the prompt is sent, a slow send adds
-    to the limit (:func:`slow_send_bonus`) and a dropped gateway connection or
-    a stalled event loop make the round ``DISRUPTED`` - the caller must not
-    punish anybody and plays the round again.  Answers the gateway never
-    delivered are looked for in the channel's history, as :func:`ask` does.
-    Marks a fight as running (:func:`fight_on`).  Sending may raise, like :func:`ask`.
-    """
-    author_ids = {int(getattr(player, "id", player)) for player in players}
-    net = getattr(bot, "net", None)
-    channel_id = channel.id  # type: ignore[attr-defined]
-    result = GroupRound(Outcome.ANSWERED)
-    with round_running(channel), _collect_messages(bot, channel_id, author_ids) as queue:
-        started = time.monotonic()
-        prompt = await io.send(channel, prompt_text, **send_kwargs)
-        result.prompt = prompt
-        latency = getattr(bot, "latency", 0.0) or 0.0
-        if latency != latency:  # NaN before the first heartbeat
-            latency = 0.0
-        grace = min(MAX_GRACE, max(MIN_GRACE, 3 * latency))
-        timeout += slow_send_bonus(time.monotonic() - started)
-        deadline = time.monotonic() + timeout + grace
-        heard: set[int] = set()  # (a player's first message decides, in time or not)
-        while heard != author_ids:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                break
-            try:
-                message = await asyncio.wait_for(queue.get(), remaining)
-            except asyncio.TimeoutError:
-                break
-            author = int(message.author.id)
-            if message.id <= prompt.id or author in heard:
-                continue
-            heard.add(author)
-            elapsed = _reaction_time(prompt, message)
-            if elapsed <= timeout + TOLERANCE:
-                result.answers[author] = message
-                result.elapsed[author] = max(elapsed, 0.0)
-        overshoot = time.monotonic() - deadline
-
-    if heard != author_ids:
-        if net is not None and net.disrupted_since(started):
-            log.warning("Group round disrupted: the gateway connection dropped while waiting.")
-            await net.wait_connected(timeout=120)
-            result.outcome = Outcome.DISRUPTED
-            return result
-        if overshoot > STALL_LIMIT:
-            log.warning("Group round disrupted: the event loop stalled for %.2fs.", overshoot)
-            result.outcome = Outcome.DISRUPTED
-            return result
-        await _undelivered_answers(channel, prompt, author_ids - heard, timeout, result, everybody=len(author_ids))
-    return result
-
-
-async def _undelivered_answers(channel: Any, prompt: Any, missing: set[int], timeout: float,
-                               result: GroupRound, *, everybody: int) -> None:
-    """The safety net of :func:`ask_many`: the first message of each ``missing`` player in the history.
-
-    The newest messages are read - as many as ALL ``everybody`` players may have written after the prompt
-    (and some chat): the missing answer may lie under every other player's (review 2026-12-02).
-    """
-    try:
-        recent = [message async for message in channel.history(limit=min(100, HISTORY_DEPTH + 3 * everybody))]
-    except asyncio.CancelledError:
-        raise
-    except Exception:  # noqa: BLE001
-        log.debug("Could not read channel history.", exc_info=True)
-        return
-    for message in sorted(recent, key=lambda message: message.id):
-        author = int(getattr(message.author, "id", 0))
-        if message.id <= prompt.id or author not in missing or getattr(message.author, "bot", False):
-            continue
-        missing.discard(author)
-        elapsed = _reaction_time(prompt, message)
-        if elapsed <= timeout + TOLERANCE:
-            log.info("Recovered an undelivered group answer from channel history.")
-            result.answers[author] = message
-            result.elapsed[author] = max(elapsed, 0.0)
 
 
 async def _undelivered_answer(channel: Any, prompt: Any, author_ids: set[int] | None,
