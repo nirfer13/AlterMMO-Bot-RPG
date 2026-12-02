@@ -130,6 +130,11 @@ _LOOT_TABLE_FALLBACK = "loot_details_Legend"
 
 _PET_SKILL_KEYS = ("CRIT_PERC", "REPLACE_PERC", "DEF_PERC", "DROP_PERC", "LOWHP_PERC", "SLOW_PERC")
 
+#: The chance (percent) that a supporter poses as the boss instead of a monster (``send_boss_image``).
+#: Owner, 2026-12-02: "zredukuj szanse na pojawienie się bossa gracza. Może tylko do 10%" (it was the
+#: legacy ``randint(0, 100) >= 50``: 51 of 101, about half of all bosses).
+PLAYER_BOSS_PERCENT = 10
+
 # -- words ---------------------------------------------------------------------------
 
 #: The spell that decides who fights the boss / who starts a duel.
@@ -1145,8 +1150,9 @@ async def send_boss_image(scene: "Scene", rarity: int, *, special: bool | None =
     if monster_only:
         player_boss = None
     else:
-        percentage = random.randint(0, 100)
-        player_boss = patrons.get_patron(bot) if percentage >= 50 else None
+        # (One draw, as always: a high one brings a supporter - PLAYER_BOSS_PERCENT of 100.)
+        percentage = random.randint(1, 100)
+        player_boss = patrons.get_patron(bot) if percentage > 100 - PLAYER_BOSS_PERCENT else None
 
         # The shrine may have chosen who the next boss is.
         forced_id = (await modifiers.load_modifiers(bot))["player_id"]

@@ -635,7 +635,7 @@ async def test_send_boss_image_monster_only_skips_every_player_boss(game, config
     # The game never passes it: a real boss makes the draws it always made, in their order.
     cast.clear()
     assert (await boss.send_boss_image(game.scene(), 0)).is_player_boss
-    assert cast == [(0, 100)]
+    assert cast == [(1, 100)]                                      # (the player-boss draw: 10 of 100 since 2026-12-02)
 
 
 @pytest.mark.parametrize("why", ["no variant", "no file", "broken config"])

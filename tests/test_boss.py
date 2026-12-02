@@ -2128,3 +2128,14 @@ async def test_slayer_cog_registers_the_legacy_commands(game):
         assert (cooldown.rate, cooldown.per) == (1, 1800)
         assert command._buckets.type is discord.ext.commands.BucketType.user
         assert command.checks == []                          # cosmetic: any channel, never blocked by events
+
+
+def test_a_supporter_poses_as_the_boss_in_one_case_of_ten():
+    """Owner, 2026-12-02: "zredukuj szanse na pojawienie się bossa gracza. Może tylko do 10%"."""
+    import inspect
+
+    assert boss.PLAYER_BOSS_PERCENT == 10
+    source = inspect.getsource(boss.send_boss_image)
+    assert "random.randint(1, 100)" in source and "> 100 - PLAYER_BOSS_PERCENT" in source
+    hits = sum(1 for draw in range(1, 101) if draw > 100 - boss.PLAYER_BOSS_PERCENT)
+    assert hits == 10
