@@ -748,8 +748,9 @@ def test_off_peak_every_drawable_event_has_the_same_chance():
     from altermmo.core.state import EventType
 
     drawable = {event: weight for event, weight in zip(events_cog.EVENT_ORDER, events_cog.OFF_PEAK_WEIGHTS) if weight}
-    assert set(drawable.values()) == {1} and len(drawable) == 10
-    assert not {EventType.PARTY, EventType.DUEL, EventType.TRAINING} & set(drawable)
+    # (12 since 2026-12-02: the scribe's two quizzes; the bandits' raid is an evening event like the duel.)
+    assert set(drawable.values()) == {1} and len(drawable) == 12
+    assert not {EventType.PARTY, EventType.DUEL, EventType.TRAINING, EventType.CHAOS} & set(drawable)
 
 
 def test_the_evening_lasts_until_23():

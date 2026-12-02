@@ -11,13 +11,18 @@ najrzadszego peta i wypisuje właściciela. Chodzi o punktację tę, która jest
   row (player 0, pet 0) is nobody's.  A ``PETS`` row nobody holds is not a companion of anybody
   and is not shown.  A pet id that two owner rows name (a repaired accident) belongs to the first
   place found (at the side before the stable before the pouch, then the smaller player id).
+  **And the cards of the albums** (owner, 2026-12-02: "bierz pod uwagę również towarzyszy, którzy
+  nie zostali wrzuceni do albumu" - asked what was meant, he chose "Dolicz karty z albumu"): every
+  ``PET_ALBUM`` entry - a supporter's sacrificed companion kept there - competes too, shown as
+  "W albumie gracza <@id>" (:func:`album_cards`; an album that is not there yet counts nothing).
 * **The score** is EXACTLY the value of the pet's card in the album (:func:`albumrank.card_points`
   through its memo :class:`albumrank._Scorer`: the class, the frame, the seal, the foil and the
   stage multiplier) - nothing is computed here.  Like the album's value it is a property of the
   stored card: whether the owner supports right now does not change it (it only changes what his
   card SHOWS).  A pet the album could not score (a species the game does not know) is never the
   rarest.
-* **Ties** (:func:`pick`): the higher level, then the older pet (the smaller ``PET_ID``).
+* **Ties** (:func:`pick`): the higher level, then a living pet before an album card, then the older
+  pet (the smaller ``PET_ID``).
 * **Cost**: ONE query (only the columns the score and the card need, every held pet) and the score
   in Python in a worker thread - the same memo as the album's ranking, so a card is computed once
   per distinct look.  No class pre-filter: an ordinary pet with a rare seal and foil at level 3 is
@@ -36,6 +41,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Iterable
 
+import asyncpg
 import discord
 
 from ..core import waiting
@@ -56,8 +62,12 @@ MSG_NAME = "Imię: **{name}**"
 MSG_STAGE = "Etap: **{stage}**"
 MSG_CLASS = "Klasa: **{tier}**"
 MSG_OWNER = "Właściciel: <@{owner_id}>"
+#: A card of an album (a sacrificed companion kept there) - since 2026-12-02.
+MSG_ALBUM_OWNER = "W albumie gracza: <@{owner_id}>"
+MSG_IN_ALBUM = "📔 Karta z albumu - ten towarzysz został poświęcony."
 #: How the value is counted - no number and no ornament named (owner's spoiler rule).
-MSG_FOOTER = "Wartość karty liczona jak w albumie: im rzadsza karta i wyższy etap towarzysza, tym więcej punktów."
+MSG_FOOTER = ("Wartość karty liczona jak w albumie: im rzadsza karta i wyższy etap towarzysza, tym więcej punktów. "
+              "Liczą się żywi towarzysze i karty z albumów.")
 #: Nobody is pinged: the owner is named, not called.
 QUIET = discord.AllowedMentions.none()
 
@@ -107,11 +117,37 @@ def _sql(*, upgrades: bool, big: bool, cosmetics: bool, frames: bool) -> str:
 
 
 async def candidates(bot: "AlterBot") -> list[Any]:
-    """Every held pet (one row each, ``owner_id`` + the pet's columns).  Raises like every read."""
+    """Every held pet (one row each, ``owner_id`` + the pet's columns), then every album card
+    (:func:`album_cards`).  Raises like every read."""
     upgrades, big = await pets._owner_shape(bot)
     cosmetics = await pets.cosmetics_available(bot)
     frames = cosmetics and await pets.frames_available(bot)
-    return list(await bot.db.fetch(_sql(upgrades=upgrades, big=big, cosmetics=cosmetics, frames=frames)))
+    held = list(await bot.db.fetch(_sql(upgrades=upgrades, big=big, cosmetics=cosmetics, frames=frames)))
+    return held + await album_cards(bot)
+
+
+#: Every card of every album (the snapshot has the ``PETS`` column names: scored and drawn alike).
+_SQL_ALBUM = f"SELECT * FROM {album.TABLE} WHERE PLAYER_ID > 0"
+
+
+async def album_cards(bot: "AlterBot") -> list[dict[str, Any]]:
+    """Every ``PET_ALBUM`` entry as a row of :func:`candidates`: its columns, ``owner_id`` (the
+    album's player) and ``album_entry`` (its ``ENTRY_ID``).  An album table that is not there yet
+    (made at the first sacrifice / start-up) holds nothing.  Raises like every other read."""
+    try:
+        rows = await bot.db.fetch(_SQL_ALBUM)
+    except asyncpg.UndefinedTableError:
+        return []
+    return [{**dict(row), "owner_id": row["player_id"], "album_entry": row["entry_id"]} for row in rows]
+
+
+def album_entry(row: Any) -> int | None:
+    """The ``ENTRY_ID`` of an album card of :func:`candidates`; None for a living pet."""
+    try:
+        entry = row["album_entry"]
+    except (KeyError, IndexError, TypeError):
+        return None
+    return None if entry is None else pets._int(entry)
 
 
 # -- the choice ----------------------------------------------------------------------------------
@@ -124,19 +160,25 @@ class Rarest:
     owner_id: int
     points: int
 
+    @property
+    def in_album(self) -> bool:
+        """True for a card of an album (a sacrificed companion), False for a living pet."""
+        return album_entry(self.pet) is not None
+
 
 def pick(rows: Iterable[Any]) -> Rarest | None:
-    """The row whose album card is worth the most; ties: the higher level, then the smaller ``PET_ID``.
+    """The row whose album card is worth the most; ties: the higher level, then a living pet before an
+    album card, then the smaller ``PET_ID``.
 
     None when no row scores (no pet at all, or only pets the album cannot score).  Never raises
     for a row: one the score cannot read is worth what :func:`albumrank.card_points` says.
     """
     score = albumrank._Scorer()
-    best: tuple[tuple[int, int, int], Any, int] | None = None
+    best: tuple[tuple[int, int, bool, int], Any, int] | None = None
     for row in rows:
         try:
             _slot, points = score(row)
-            key = (points, pets._int(row["pet_lvl"]), -pets._int(row["pet_id"]))
+            key = (points, pets._int(row["pet_lvl"]), album_entry(row) is None, -pets._int(row["pet_id"]))
         except Exception:  # noqa: BLE001 - one odd row never hides the others
             log.exception("Rarest companion: pet row %r could not be scored.", row)
             continue
@@ -182,8 +224,11 @@ def rarest_embed(found: Rarest, *, cosmetics: bool) -> discord.Embed:
     lines += [MSG_STAGE.format(stage=album.stage_name(level)), MSG_CLASS.format(tier=album.CLASS_NAMES[tier])]
     if cosmetics:
         lines += pets.ornament_lines(pet)
+    if found.in_album:
+        lines.append(MSG_IN_ALBUM)
+    owner = MSG_ALBUM_OWNER if found.in_album else MSG_OWNER
     lines += [albumrank.MSG_CARD_VALUE.format(points=albumrank.points_text(found.points)),
-              MSG_OWNER.format(owner_id=found.owner_id)]
+              owner.format(owner_id=found.owner_id)]
     embed = discord.Embed(title=MSG_TITLE, description=f"**{headline}**\n\n" + "\n".join(lines),
                           color=album.CLASS_COLOURS[tier])
     embed.set_footer(text=MSG_FOOTER)
@@ -211,7 +256,8 @@ async def show_rarest(scene: "Scene") -> bool:
     embed = rarest_embed(found, cosmetics=cosmetics)
     async with waiting.notice(scene.channel) as wait:
         image = await pets._pet_card(bot, getattr(scene.channel, "guild", None), pet, source, cosmetics=cosmetics,
-                                     wait=wait, bond_level=await pets._bond_level(bot, found.owner_id, pet))
+                                     wait=wait, bond_level=0 if found.in_album else await pets._bond_level(
+                                         bot, found.owner_id, pet))
         files = {}
         if image is not None:
             embed.set_image(url=f"attachment://{image.name}")

@@ -3,7 +3,8 @@
 Owner's request of 2026-12-01: "Pod panelem gry daj też przycisk najrzadszy towarzysz i pokazuje
 najrzadszego peta i wypisuje właściciela. Chodzi o punktację tę, która jest również w albumie."
 Tested here: the score is exactly the album's card value (class, frame, seal, foil, stage), the ties,
-which pets count (at the side, the stable places a player has, the egg pouch - nothing else), what is
+which pets count (at the side, the stable places a player has, the egg pouch, and since 2026-12-02 the cards
+of the albums - nothing else), what is
 shown (an egg never names its species, the value, the owner without a ping, the card by the card
 rules), the busy and fight gates, the typed twin.
 """
@@ -24,7 +25,7 @@ from altermmo.core.state import BossPhase
 from altermmo.core.db import DatabaseUnavailable
 from altermmo.features import album, albumrank, hub, patrons, petcards, pets, rarest
 
-from test_album import specimen
+from test_album import put, specimen
 from test_pets import add_owner, add_pet, run
 from test_pets import plain_cards  # noqa: F401 - autouse: pets are sent as their plain pictures
 from test_ui_hub import _clean, panel_on, pins, shape  # noqa: F401 - the fixtures
@@ -161,6 +162,41 @@ async def test_every_held_pet_counts_and_nothing_else(played):
     assert (await rarest_is(1)) == (1, 101)
     assert len([row for row in await rarest.candidates(game.bot) if pets._int(row["pet_id"]) == 1]) == 1
 
+
+
+async def test_the_cards_of_the_albums_count_too(played):
+    """Owner, 2026-12-02 ("bierz pod uwagę również towarzyszy, którzy nie zostali wrzuceni do albumu" -
+    asked, he chose "Dolicz karty z albumu"): a sacrificed companion kept in an album competes too."""
+    game = played
+    db = game.bot.db
+    ala = game.add_member("Ala")
+    await add_owner(db, 101, 1)
+    await add_pet(db, 1, type="Cat", pet_lvl=1, shiny=True)
+    await put(db, ala.id, "Dragon", 3, pet_id=40, shiny=True, seal=3)
+    rows = await rarest.candidates(game.bot)
+    assert sorted((pets._int(row["pet_id"]), rarest.album_entry(row) is not None) for row in rows) == [
+        (1, False), (40, True)]
+    found = await rarest.find(game.bot)
+    assert found.in_album and found.owner_id == ala.id and pets._int(found.pet["pet_id"]) == 40
+    await run(game, ala, "!najrzadszy")
+    text = game.channel.messages[-1].embeds[0].description
+    assert rarest.MSG_IN_ALBUM in text and f"W albumie gracza: <@{ala.id}>" in text and "Właściciel" not in text
+    # A tie goes to the living companion.
+    living = held(owner_id=5, pet_id=9, species="Dragon", level=3, shiny=True, seal=3)
+    card = {**living, "pet_id": 2, "album_entry": 7}
+    assert rarest.pick([card, living]).pet["pet_id"] == 9 and not rarest.pick([card, living]).in_album
+
+
+async def test_no_album_table_yet_counts_nothing(played, monkeypatch):
+    import asyncpg
+
+    game = played
+
+    async def fetch(query, *args, **kwargs):
+        raise asyncpg.UndefinedTableError("relation \"pet_album\" does not exist")
+
+    monkeypatch.setattr(game.bot.db, "fetch", fetch)
+    assert await rarest.album_cards(game.bot) == []
 
 async def test_an_old_petowner_and_pets_without_the_new_columns(played, monkeypatch):
     game = played

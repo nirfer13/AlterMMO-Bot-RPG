@@ -56,6 +56,11 @@ class EventType(enum.Enum):
     #: The Żniwiarz (``features/reaper.py``): never drawn by the event loop - he comes after a
     #: sacrifice (or ``!SpawnReaper``), so he is not in the events cog's ``EVENT_ORDER``.
     REAPER = 15
+    #: Owner's three events of 2026-12-02: the bandits' raid ("chaos", ``features/chaos.py``), the scribe's
+    #: spelling and the scribe's old words (``features/wordquiz.py``).
+    CHAOS = 16
+    SPELLING = 17
+    MEANINGS = 18
     #: "Echa rozmów" (``features/echoes.py``, 2026-12-01): never drawn by the event loop - a busy chat on
     #: the boss channel may set it off (or ``!SpawnEcho``).  Open like the merchant while it runs.
     #: (Numbered apart from the others on purpose: events of parallel work take the next free numbers.)
@@ -94,9 +99,11 @@ class BossInfo:
 #: meanwhile (``GameState.running_event(exclusive=False)``); the event takes the busy flag itself only
 #: for what it posts (the duel's fight, the ritual's summoned boss, the invasion's opening and result).
 #: The invasion since 2026-12-02 (owner: "Przy inwazji na wioskę pozwalaj na użycie komend jak
-#: towarzysz albo polowanie").  Everything that would barge into such a sign-up (a summoned boss,
-#: a branch, a deity...) asks this tuple.
-OPEN_SIGN_UP_EVENTS: tuple[EventType, ...] = (EventType.DUEL, EventType.RITUAL, EventType.INVASION)
+#: towarzysz albo polowanie").  The owner's three events of 2026-12-02 (the bandits' raid, the scribe's
+#: spelling and old words) work the same way: they hold the channel for their opening and their play.
+#: Everything that would barge into such a sign-up (a summoned boss, a branch, a deity...) asks this tuple.
+OPEN_SIGN_UP_EVENTS: tuple[EventType, ...] = (EventType.DUEL, EventType.RITUAL, EventType.INVASION,
+                                              EventType.CHAOS, EventType.SPELLING, EventType.MEANINGS)
 
 class GameState:
     """Single source of truth for "what is happening on the boss channel"."""

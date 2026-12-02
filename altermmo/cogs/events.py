@@ -59,10 +59,12 @@ TOURNAMENT_AT = (5, 19, 0)
 
 #: Order matters: the weight tuples below are positional (legacy order; the companion
 #: training of 2026-11-22 stands next to the duel, then the wandering merchant of the same
-#: day, the mine of 2026-11-23 and the stories of 2026-11-28; the ritual stays last).
+#: day, the mine of 2026-11-23, the stories of 2026-11-28 and the owner's three events of
+#: 2026-12-02 - the bandits' raid, the scribe's spelling and old words; the ritual stays last).
 EVENT_ORDER = (EventType.SHRINE, EventType.CHEST, EventType.INVASION, EventType.PARTY,
                EventType.MEMORY, EventType.HUNTING, EventType.HAZARD, EventType.DUEL,
                EventType.TRAINING, EventType.MERCHANT, EventType.DUNGEON, EventType.STORY,
+               EventType.CHAOS, EventType.SPELLING, EventType.MEANINGS,
                EventType.RITUAL)
 #: Evenings (18:00-22:59 - until 23 since the owner's word of 2026-12-01) and weekends: more multiplayer events.  The ritual (last
 #: place) was switched off in the old bot (weight 0); the owner enabled it in v2.
@@ -74,13 +76,15 @@ EVENT_ORDER = (EventType.SHRINE, EventType.CHEST, EventType.INVASION, EventType.
 #: weight - 1 at every hour - and no limit per day; its chambers, chances and loot are in
 #: ``config/dungeonConfig.json``.  The stories ("Przeprawa za jedno imię" and the ones to come,
 #: ``features/story.py``) have the mine's weight too - one event type for all of them; which
-#: story comes is drawn by the weights in their files (``config/stories/``).
-PEAK_WEIGHTS = (1, 1, 2, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1)
+#: story comes is drawn by the weights in their files (``config/stories/``).  The bandits' raid
+#: ("chaos", at least two defenders) has the duel's weights - an evening/weekend event; the scribe's
+#: two quizzes (one player is enough) weight 1 at every hour, like the stories.
+PEAK_WEIGHTS = (1, 1, 2, 1, 1, 1, 1, 2, 2, 1, 1, 1, 2, 1, 1, 1)
 #: Owner, 2026-12-01 ("Wyrównaj w ciągu dnia dwie pierwsze kategorie"): off-peak every drawable event
 #: has the same chance (it was 2 for the shrine, chest, memory, hunting and Dova, 1 for the rest);
 #: the party, the duel and the training stay evening/weekend events.
-OFF_PEAK_WEIGHTS = (1, 1, 1, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1)
-DEBUG_WEIGHTS = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)
+OFF_PEAK_WEIGHTS = (1, 1, 1, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1)
+DEBUG_WEIGHTS = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)
 PEAK_HOURS = range(18, 23)
 #: A ritual is not started when the scheduled boss is due sooner than the
 #: ritual lasts plus this margin (seconds): its boss could not be summoned.
@@ -114,6 +118,9 @@ MSG_SHRINE_USED = "🕯️ W kapliczce modli się {mention}."
 MSG_TRAINING_NO_PICTURE = ("Trening towarzyszy nie ma jeszcze obrazka, więc nie da się go uruchomić (i nie jest "
                            "losowany). Wrzuć obrazek do folderu bota jako `assets/events/training/0.png` "
                            "(kolejne: `1.png`, `.jpg`, `.gif`...) - restart bota nie jest potrzebny.")
+#: ``!SpawnEvent spelling`` / ``meanings`` while the bank has too few questions (``config/wordQuiz/``).
+MSG_QUIZ_NO_QUESTIONS = ("Ten quiz skryby nie ma dość pytań, więc nie da się go uruchomić (i nie jest losowany) - "
+                         "sprawdź pliki w `config/wordQuiz/` (błędy w plikach trafiają do logu).")
 #: ``!SpawnEvent story`` without a playable story file (``config/stories/*.json``).
 MSG_NO_STORY = ("Nie ma żadnej historii, którą da się pokazać - sprawdź pliki w `config/stories/` (błędy w plikach "
                 "trafiają do logu dla administracji).")
@@ -329,7 +336,7 @@ class EventsCog(commands.Cog, name="Events"):
         if event_type is None:
             return None
         if event_type in left_out:  # (only when forced; ``_forced`` has told the administrator why)
-            log.info("Event %s skipped: it cannot be played now (no picture).", event_type.name)
+            log.info("Event %s skipped: it cannot be played now (no picture / no questions).", event_type.name)
             return None
         if not state.free_for_activity:
             log.info("Event %s skipped (boss phase %s, busy=%s, event=%s).", event_type.name,
@@ -354,12 +361,18 @@ class EventsCog(commands.Cog, name="Events"):
         The companion training, until the owner has put its picture into
         ``assets/events/training``.  The folder is looked at every time an
         event is drawn, so the first picture switches the event on without a
-        restart.  The stories, while no story file can be played.
+        restart.  The stories, while no story file can be played.  The scribe's quizzes, while
+        their bank has too few questions (``wordquiz.available``).
         """
-        from ..features import story, training
+        from ..features import story, training, wordquiz
 
         left_out = () if training.has_picture() else (EventType.TRAINING,)
-        return left_out if story.available() else (*left_out, EventType.STORY)
+        if not story.available():
+            left_out = (*left_out, EventType.STORY)
+        for event_type, kind in ((EventType.SPELLING, wordquiz.SPELLING), (EventType.MEANINGS, wordquiz.MEANINGS)):
+            if not wordquiz.available(kind):
+                left_out = (*left_out, event_type)
+        return left_out
 
     def not_again_today(self) -> tuple[EventType, ...]:
         """Events left out of the draw for the rest of the day: the merchant once he has come.
@@ -403,7 +416,7 @@ class EventsCog(commands.Cog, name="Events"):
         return remaining is None or remaining > events.ritual_duration(self.bot) + margin
 
     async def _run(self, event_type: EventType) -> None:
-        from ..features import dungeon, events, merchant, modifiers, story, training
+        from ..features import chaos, dungeon, events, merchant, modifiers, story, training, wordquiz
 
         bot = self.bot
         state = bot.state
@@ -454,11 +467,17 @@ class EventsCog(commands.Cog, name="Events"):
         # putting the summoned boss on the channel / for the invasion's opening and result.
         # (The companion training holds the channel from its first second; during its
         # sign-up only the stable works - see ``GameState.stable_open``.)
+        # These clear the channel themselves, holding it meanwhile (nothing else may post then).
+        self_clearing = {
+            EventType.INVASION: events.spawn_invasion,
+            EventType.CHAOS: chaos.spawn_chaos,
+            EventType.SPELLING: lambda scene, **kw: wordquiz.spawn_quiz(scene, wordquiz.SPELLING, **kw),
+            EventType.MEANINGS: lambda scene, **kw: wordquiz.spawn_quiz(scene, wordquiz.MEANINGS, **kw),
+        }
         open_sign_up = event_type in OPEN_SIGN_UP_EVENTS
         with state.running_event(event_type, exclusive=not open_sign_up):
-            if event_type is EventType.INVASION:
-                # It clears the channel itself, holding it meanwhile (nothing else may post then).
-                await events.spawn_invasion(scene, clear=True)
+            if event_type in self_clearing:
+                await self_clearing[event_type](scene, clear=True)
                 return
             await io.clear_channel(scene.channel)
             if event_type is EventType.RITUAL:
@@ -703,6 +722,9 @@ class EventsCog(commands.Cog, name="Events"):
     async def _forced(self, ctx: commands.Context, event_type: EventType, which: str | None = None) -> None:
         if event_type is EventType.TRAINING and event_type in self.not_drawable():
             await io.send(ctx.channel, MSG_TRAINING_NO_PICTURE)
+            return
+        if event_type in (EventType.SPELLING, EventType.MEANINGS) and event_type in self.not_drawable():
+            await io.send(ctx.channel, MSG_QUIZ_NO_QUESTIONS)
             return
         if event_type is EventType.STORY:
             from ..features import story
