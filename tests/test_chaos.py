@@ -136,7 +136,9 @@ async def test_only_the_first_message_counts(game, loot, roomy):
     assert game.channel.contains("☠️ Padają: **Bob**")
 
 
-async def test_when_everybody_falls_the_bandits_get_away(game, loot, roomy):
+async def test_when_everybody_falls_the_bandits_get_away(game, loot, roomy, monkeypatch):
+    # (Silent rounds wait their whole time: a loaded test machine must not look like a stalled bot.)
+    monkeypatch.setattr(challenge, "STALL_LIMIT", 30.0)
     ala, bob = game.add_member("Ala"), game.add_member("Bob")
     await chaos.play(game.scene(), [ala, bob])
     assert len(rounds(game)) == chaos.HEARTS and loot == []
