@@ -487,6 +487,8 @@ MSG_PLAIN_CANCELLED = "*Wpisy zostają w albumie.*"
 
 #: The sacrifice (``pets.discard_pet``) of a supporter: in the question, before ``pets.CONFIRM_HINT`` ...
 MSG_DISCARD_KEPT = "Jako wspierający zachowasz go w swoim albumie (**!album**). "
+#: The same for an egg sacrificed from the pouch ("jajko": neuter - review 2026-12-03).
+MSG_DISCARD_KEPT_EGG = "Jako wspierający zachowasz je w swoim albumie (**!album**). "
 #: ... and after it.
 MSG_DISCARD_SAVED = ("Twój towarzysz trafił do albumu, <@{player_id}> <:peepoBlush:984769061340737586> "
                      "Zajrzyj do niego: **!album**.")

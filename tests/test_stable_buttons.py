@@ -77,6 +77,21 @@ async def test_a_panel_of_another_pet_moves_nothing(game_db):
     assert refused.answers == [pets.MSG_OTHER_PET]
 
 
+async def test_an_old_panel_without_any_pet_says_she_is_alone(game_db):
+    game, db = game_db, game_db.bot.db
+    ala = await player_with(game, stable={1: 20})
+    panel = await shown_pet(game, ala)
+    await db.execute("UPDATE PETOWNER SET PET_ID = 0, PET_ID_ALT2 = 5 WHERE PLAYER_ID = $1", ala.id)
+    await game.click(panel, ala, "pet:to-stable")
+    assert game.channel.messages[-1].content == pets._msg_alone(ala.id)
+    assert game.channel.messages[-1].content != pets.MSG_OTHER_PET
+
+
+async def test_a_supporter_keeps_the_egg_in_the_album_said_in_the_neuter():
+    from altermmo.features import album
+    assert "zachowasz je " in album.MSG_DISCARD_KEPT_EGG and "go" not in album.MSG_DISCARD_KEPT_EGG.split()
+
+
 async def test_a_pet_on_a_mission_stays_at_her_side(game_db, monkeypatch):
     game = game_db
     ala = await player_with(game)
@@ -119,7 +134,8 @@ async def test_the_egg_stays_in_the_pouch_when_the_stable_is_full(game_db):
     game, db = game_db, game_db.bot.db
     ala = await player_with(game, pouch=(30,), stable={1: 21, 2: 22, 3: 23, 4: 24})
     await game.click(await pouch_panel(game, ala, 30), ala, "pouch:to-stable")
-    assert game.channel.messages[-1].content == pets.MSG_STABLE_FULL.format(player_id=ala.id)
+    assert game.channel.messages[-1].content == pets.MSG_STABLE_FULL_EGG.format(player_id=ala.id)
+    assert "schowajtowarzysza" not in pets.MSG_STABLE_FULL_EGG
     assert (await owner_row(db, ala.id))["pouch_pet_id"] == 30
 
 

@@ -1824,8 +1824,9 @@ async def show_pet(scene: "Scene", player: Any, *, buttons: bool = True) -> bool
 
 #: "Sprawdź jajo z sakwy" (``shortcuts.pouch_view``, owner 2026-12-03): the egg where it lies - no need to take it out.
 MSG_POUCH_EGG_OPENING = "Oto jajko z Twojej sakwy, <@{player_id}>. Czeka tam, aż je wyjmiesz...\n"
-MSG_SHOWN_IN_POUCH = ("👝 **W sakwie:** tu jajko nie rośnie - wyjmiesz je komendą **!wyjmijjajko** albo z listy pod "
-                      "**!stajnia**.")
+#: (The button, not !wyjmijjajko: that command takes the FIRST egg of the Duża sakwa - review 2026-12-03.)
+MSG_SHOWN_IN_POUCH = ("👝 **W sakwie:** tu jajko nie rośnie - wyjmiesz je przyciskiem **Wyjmij jajko** albo z listy "
+                      "pod **!stajnia**.")
 #: The button of an egg that has left the pouch since (taken out, sacrificed ...) and is not at his side either.
 MSG_POUCH_EGG_GONE = "Tego jajka nie ma już w Twojej sakwie, <@{player_id}>."
 
@@ -4781,6 +4782,9 @@ MSG_TO_STABLE_PET = "Twój towarzysz"
 MSG_TO_STABLE_EGG = "jajko z sakwy"
 MSG_STABLE_FULL = ("W stajni nie ma wolnego miejsca, <@{player_id}>. Zwolnij je albo zamień towarzysza z innym "
                    "komendą **!schowajtowarzysza <numer>**.")
+#: (!schowajtowarzysza never touches the pouch - review 2026-12-03.)
+MSG_STABLE_FULL_EGG = ("W stajni nie ma wolnego miejsca, <@{player_id}>. Zwolnij w niej miejsce albo wyjmij jajko "
+                       "przyciskiem **Wyjmij jajko**.")
 MSG_POUCH_DISCARD_ASK = "Czy jesteś pewien, że chcesz porzucić jajko z sakwy, <@{player_id}>? <:MonkaS:882181709100097587> "
 MSG_POUCH_DISCARD_NO = "*Jajko zostaje bezpiecznie w sakwie...*"
 
@@ -4799,6 +4803,8 @@ async def _to_stable(bot: "AlterBot", player_id: int, pet_id: int, *, from_pouch
             return "alone", 0
         if from_pouch:
             column = next((column for column, egg in _pouch(owner).eggs if egg == pet_id), None)
+        elif _int(owner["pet_id"]) <= 0:
+            return "alone", 0  # (no pet at his side at all - not "another pet": review 2026-12-03)
         else:
             column = "PET_ID" if pet_id > 0 and _int(owner["pet_id"]) == pet_id else None
         if column is None:
@@ -4846,7 +4852,7 @@ async def stable_pouch_egg(scene: "Scene", pet_id: int) -> bool:
         log.info("Player %s put egg %s from the pouch into stable place %s.", player_id, pet_id, place)
         await scene.send(MSG_TO_STABLE.format(player_id=player_id, what=MSG_TO_STABLE_EGG, place=place))
     elif status == "no_room":
-        await scene.send(MSG_STABLE_FULL.format(player_id=player_id))
+        await scene.send(MSG_STABLE_FULL_EGG.format(player_id=player_id))
     elif status == "alone":
         await scene.send(_msg_alone(player_id))
     else:
@@ -4891,7 +4897,7 @@ async def discard_pouch_egg(scene: "Scene", pet_id: int) -> bool:
             await scene.send(MSG_POUCH_EGG_GONE.format(player_id=player_id))
             return False
         answer = await _confirm(scene, player, MSG_POUCH_DISCARD_ASK.format(player_id=player_id)
-                                + (album.MSG_DISCARD_KEPT if patrons.check_if_patron(player) else "") + CONFIRM_HINT)
+                                + (album.MSG_DISCARD_KEPT_EGG if patrons.check_if_patron(player) else "") + CONFIRM_HINT)
         if not answer:
             await scene.send(MSG_POUCH_DISCARD_NO)
             return False
