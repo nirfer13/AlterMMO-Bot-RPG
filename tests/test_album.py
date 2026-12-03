@@ -153,14 +153,16 @@ def test_the_table_is_declared_for_the_start_up_and_for_verify():
                                    ("HOLO_PARTIAL", "BOOLEAN NOT NULL DEFAULT FALSE"),
                                    ("AURA", "VARCHAR(16) NOT NULL DEFAULT ''"),
                                    ("AURA_PERC", "NUMERIC NOT NULL DEFAULT 0"),
-                                   ("MISSION_PERC", "NUMERIC NOT NULL DEFAULT 0"))
+                                   ("MISSION_PERC", "NUMERIC NOT NULL DEFAULT 0"),
+                                   ("EFFECT", "VARCHAR(24) NOT NULL DEFAULT ''"))   # (the effect: 2026-12-03)
     assert album.LATER_COSMETIC_COLUMNS == album.LATER_COLUMNS[:2]               # what the collection's value reads
     assert album.NEW_COLUMNS == (("pet_album", "frame", "VARCHAR(16) NOT NULL DEFAULT ''"),
                                  ("pet_album", "holo_partial", "BOOLEAN NOT NULL DEFAULT FALSE"),
                                  ("pet_album", "aura", "VARCHAR(16) NOT NULL DEFAULT ''"),
                                  ("pet_album", "aura_perc", "NUMERIC NOT NULL DEFAULT 0"),
-                                 ("pet_album", "mission_perc", "NUMERIC NOT NULL DEFAULT 0"))
-    later = ("frame", "holo_partial", "aura", "aura_perc", "mission_perc")
+                                 ("pet_album", "mission_perc", "NUMERIC NOT NULL DEFAULT 0"),
+                                 ("pet_album", "effect", "VARCHAR(24) NOT NULL DEFAULT ''"))
+    later = ("frame", "holo_partial", "aura", "aura_perc", "mission_perc", "effect")
     assert {column: definition for _, column, definition in album.NEW_COLUMNS} == {
         column: definition for table, column, definition in pets.NEW_COLUMNS if column in later}
     assert set(album.LATER_DEFAULTS) == {column for column, _ in album.LATER_COLUMNS}
@@ -285,7 +287,7 @@ async def test_a_table_the_start_up_could_not_make_is_made_by_the_first_keep(db)
 
 #: ``PET_ALBUM`` as the first version made it (2026-11-21, before FRAME / HOLO_PARTIAL).
 #: The album of 2026-11-21 .. 26: the frames there, not yet the aura and "Zaradność w zleceniach".
-FRAMED_ALBUM = album.SCHEMA[0].replace(
+FRAMED_ALBUM = album.SCHEMA[0].replace(",\n           EFFECT VARCHAR(24) NOT NULL DEFAULT ''", "").replace(
     ",\n           AURA VARCHAR(16) NOT NULL DEFAULT '',\n           AURA_PERC NUMERIC NOT NULL DEFAULT 0,"
     "\n           MISSION_PERC NUMERIC NOT NULL DEFAULT 0", "")
 #: The album as it was first made (2026-11-20): no later column at all.
@@ -304,7 +306,8 @@ async def test_an_album_made_before_the_frames_gets_their_columns_at_start_up(db
     old = await put(db, 1, "Cat", 2, seal=2, holo=True)                  # kept before: PETS had no FRAME yet
     assert await schema.verify(db) == ["pet_album: brak kolumny frame", "pet_album: brak kolumny holo_partial",
                                        "pet_album: brak kolumny aura", "pet_album: brak kolumny aura_perc",
-                                       "pet_album: brak kolumny mission_perc"]
+                                       "pet_album: brak kolumny mission_perc",
+        "pet_album: brak kolumny effect"]
     assert await schema.add_new_columns(db) == []
     (row,) = await album_rows(db)
     assert row["entry_id"] == old and (row["seal"], row["holo"], row["frame"], row["holo_partial"]) == (

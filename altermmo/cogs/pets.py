@@ -66,6 +66,23 @@ SEAL_NONE = "brak"
 #: How ``MSG_SEAL_SET`` names the foil (``petcards.FOIL_*``).
 FOIL_ANSWERS = {petcards.FOIL_NONE: "nie", petcards.FOIL_PARTIAL: "częściowa", petcards.FOIL_FULL: "tak"}
 
+# -- !DajEfekt (administrators) ---------------------------------------------------------
+MSG_EFFECT_SET = ("Towarzysz gracza <@{player_id}> (PET_ID {pet_id}) ma teraz efekt **{effect}**. "
+                  "Widać to na karcie towarzysza (**!towarzysz**).")
+MSG_EFFECT_CLEARED = "Towarzysz gracza <@{player_id}> (PET_ID {pet_id}) nie ma już efektu."
+MSG_EFFECT_BAD = "Nie ma efektu **{given}**. Możliwe: {ids} albo **brak**, np. **!DajEfekt @gracz mgla**."
+MSG_EFFECT_NO_PET = "<@{player_id}> nie ma przy sobie towarzysza - nie ma komu dać efektu."
+MSG_EFFECT_NO_COLUMN = ("W tabeli PETS nie ma kolumny EFFECT (nie udało się jej dodać przy starcie bota), więc "
+                        "efektu nie da się ustawić. Uruchom bota ponownie - kolumnę dodaje sam przy starcie.")
+MSG_EFFECT_WHO = "Podaj gracza: **!DajEfekt @gracz mgla** (albo jego ID)."
+
+
+def _player_id_of(text: str) -> int | None:
+    """The id in ``<@123>``, ``<@!123>`` or ``123``; None for anything else."""
+    digits = text.strip().removeprefix("<@").removeprefix("!").removesuffix(">")
+    return int(digits) if digits.isdigit() else None
+
+
 # -- !DajRamke (administrators) ---------------------------------------------------------
 MSG_FRAME_SET = ("Towarzysz gracza <@{player_id}> (PET_ID {pet_id}) ma teraz ramkę **{frame}**. "
                  "Widać to na karcie towarzysza (**!towarzysz**).")
@@ -371,6 +388,31 @@ class PetsCog(commands.Cog, name="Pets"):
             if now["frame"] and not patrons.check_if_patron(await self.bot.member(player_id)):
                 text += MSG_FRAME_NOT_SHOWN
             await io.send(ctx.channel, text)
+
+    @commands.command(name="DajEfekt", brief="Set the monster's effect (mgla / kaligrafia / brak) of a member's active pet (admin).")
+    @guards.owner_or_admin()
+    async def give_effect(self, ctx: commands.Context, player: str, effect: str) -> None:
+        player_id = _player_id_of(player)
+        if player_id is None:
+            await io.send(ctx.channel, MSG_EFFECT_WHO)
+            return
+        status, now = await pets.set_effect(self.bot, player_id, effect)
+        quiet = discord.AllowedMentions.none()
+        if status == "bad_effect":
+            await io.send(ctx.channel, MSG_EFFECT_BAD.format(
+                given=discord.utils.escape_markdown(effect[:32]),
+                ids=", ".join(f"**{key}** ({item.name})" for key, item in petcards.EFFECTS.items())))
+        elif status == "no_effect_column":
+            await io.send(ctx.channel, MSG_EFFECT_NO_COLUMN)
+        elif status == "alone":
+            await io.send(ctx.channel, MSG_EFFECT_NO_PET.format(player_id=player_id), allowed_mentions=quiet)
+        elif now["effect"]:
+            await io.send(ctx.channel, MSG_EFFECT_SET.format(player_id=player_id, pet_id=now["pet_id"],
+                                                             effect=petcards.effect_name(now["effect"])),
+                          allowed_mentions=quiet)
+        else:
+            await io.send(ctx.channel, MSG_EFFECT_CLEARED.format(player_id=player_id, pet_id=now["pet_id"]),
+                          allowed_mentions=quiet)
 
     @commands.command(name="createPetOwnersDatabase",
                       brief="Create table PETOWNER table with one default record.")

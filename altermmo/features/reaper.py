@@ -912,8 +912,13 @@ class Reaper:
         config = self.config
         boost = _rng.randint(config.boost_min, config.boost_max)
         try:
-            await daily.rand_loot(self.scene.with_author(member), config.loot_rarity, member, boost,
-                                  panel=not (found and found.text))
+            # The companion that drops here brings the Mgła cienia (owner, 2026-12-03: "mgła z potwora po
+            # poświęceniu"; pets.egg_effect) - only this drop.
+            from . import pets  # (lazily: the pets reach the reaper back through a sacrifice)
+
+            with pets.egg_effect("mgla"):
+                await daily.rand_loot(self.scene.with_author(member), config.loot_rarity, member, boost,
+                                      panel=not (found and found.text))
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - half given or not: the owner checks

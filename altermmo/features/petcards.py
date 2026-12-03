@@ -7,8 +7,17 @@ cache folder.
 
 What is drawn (the owner's spec, package of 2026-11-21)
 -------------------------------------------------------
-Layers, bottom to top: **illustration -> foil -> ONE frame layer -> bond -> seal**.
+Layers, bottom to top: **illustration -> foil -> effect -> ONE frame layer -> bond -> seal**.
 The frame, the bond and the seal lie above the foil and are not tinted by it.
+
+* The *effect* (owner's package ``alterage-mgla-i-kaligrafia.zip`` of 2026-12-03, :data:`EFFECTS`): a
+  monster-specific animated overlay a companion brings from where it dropped - "Mgła cienia" from the
+  Żniwiarz, "Kaligrafia skryby" from the Kronikarz (``pets.egg_effect``).  An RGBA APNG of 512 px,
+  128 x 50 ms = 6400 ms (the bond's timeline), drawn over the whole card between the foil and the frame
+  (the owner's order: portrait, holo, effect, frame, bond, seal).  Earned like the bond, so it is shown
+  to everybody (``pets._pet_card``), on an egg too.  A card with an effect always moves; a still picture
+  then plays the effect's own 128 x 50 ms (``frame or effect or bond or foil``), elsewhere the effect
+  follows the output loop by :func:`layer_index` as every moving layer does.
 
 * The *frame* is a RESULT of the pet's class pool (:data:`POOLS`, the
   owner's ``assets/petcards/source/pule.json``): Shiny ``S0`` (silver
@@ -274,6 +283,23 @@ BOND_FILES: dict[int, tuple[str, str]] = {
 BOND_ALWAYS_MOVES = 3
 #: Duration of one picture of the bond's APNG (the file says it too).
 BOND_FRAME_MS = 50
+#: Duration of one picture of an effect's APNG (the file says it too: 128 x 50 ms).
+EFFECT_FRAME_MS = 50
+
+
+@dataclass(frozen=True)
+class Effect:
+    """A monster-specific animated overlay of a companion (owner, 2026-12-03)."""
+
+    name: str      # as the players read it ("Mgła cienia")
+    file: str      # the APNG, relative to :data:`ASSETS`
+
+
+#: The effects by their stored id (``PETS.EFFECT``): only these exist; anything else stored is nothing.
+EFFECTS: dict[str, Effect] = {
+    "mgla": Effect("Mgła cienia", "effects/mgla-cienia.apng"),
+    "kaligrafia": Effect("Kaligrafia skryby", "effects/kaligrafia-skryby.apng"),
+}
 #: Duration of a foil frame when the file does not say (the owner's foil: 64 x 50 ms).
 HOLO_FRAME_MS = 50
 #: Duration of an animated frame's picture when the file does not say (84 x 60 ms).
@@ -410,6 +436,7 @@ class Look:
     seal: int = 0        # 0..3
     foil: int = FOIL_NONE
     bond: int = 0        # 0 (none) or a stage of BOND_FILES
+    effect: str = ""     # "" (none) or an id of EFFECTS
 
     def __post_init__(self) -> None:
         # A result that draws nothing (M0) is the same look as no frame at all:
@@ -422,7 +449,7 @@ class Look:
     @property
     def plain(self) -> bool:
         """True when nothing is drawn over the source picture."""
-        return not (self.frame or self.seal or self.foil or self.bond)
+        return not (self.frame or self.seal or self.foil or self.bond or self.effect)
 
 
 # ------------------------------------------------------------------- the look
@@ -513,6 +540,21 @@ def look_of(pet: Mapping) -> Look:
                 foil=foil)
 
 
+def effect_of(pet: Any) -> str:
+    """The effect id of a ``PETS`` row (``effect``), "" for none - no column, NULL, an unknown id, garbage."""
+    stored = _field(pet, "effect")
+    if not isinstance(stored, str):
+        return ""
+    stored = stored.strip().lower()
+    return stored if stored in EFFECTS else ""
+
+
+def effect_name(effect_id: Any) -> str:
+    """The players' name of an effect id ("Mgła cienia"), "" for none or an unknown one."""
+    effect = EFFECTS.get(effect_id) if isinstance(effect_id, str) else None
+    return effect.name if effect is not None else ""
+
+
 def base_look(pet: Mapping) -> Look:
     """What the pet of a player who does not support the game shows: the base frame of
     its class and nothing else (seal, foil and a rarer frame stay stored, unseen)."""
@@ -534,7 +576,7 @@ def _bond_moves(look: Look) -> bool:
     """Whether the bond of ``look`` is drawn from its APNG: the card moves anyway, or the last stage."""
     if not look.bond:
         return False
-    if look.bond >= BOND_ALWAYS_MOVES or look.foil:
+    if look.bond >= BOND_ALWAYS_MOVES or look.foil or look.effect:
         return True
     frame = _frame(look)
     return frame is not None and frame.animated
@@ -549,7 +591,11 @@ def _overlays(look: Look) -> list[Path]:
         raise CardError(f"unknown foil {look.foil!r}")
     if look.bond and look.bond not in BOND_FILES:
         raise CardError(f"unknown bond stage {look.bond!r}")
+    if look.effect and (not isinstance(look.effect, str) or look.effect not in EFFECTS):
+        raise CardError(f"unknown effect {look.effect!r}")
     files = [HOLO_FILE] if look.foil else []
+    if look.effect:   # over the foil, under the frame (the owner's order)
+        files.append(EFFECTS[look.effect].file)
     if frame is not None:
         files.append(frame.file)
     if look.bond:
@@ -598,12 +644,14 @@ def _stem(source: Path, look: Look, max_bytes: int) -> str:
     stat = source.stat()
     add(RENDER_VERSION, source.resolve(), stat.st_size, stat.st_mtime_ns,
         look.frame, look.seal, int(look.foil), int(max_bytes),
-        *((f"bond{look.bond}",) if look.bond else ()))  # (no bond: the digests of before stay)
+        *((f"bond{look.bond}",) if look.bond else ()),   # (no bond: the digests of before stay)
+        *((f"effect:{look.effect}",) if look.effect else ()))  # (nor without an effect)
     for overlay in _overlays(look):
         stat = overlay.stat()
         add(overlay.relative_to(ASSETS).as_posix(), stat.st_size, stat.st_mtime_ns)
     foil = {FOIL_PARTIAL: "holopart", FOIL_FULL: "holo"}.get(look.foil, "")
-    what = [_ascii(look.frame, "") if look.frame else "", f"bond{look.bond}" if look.bond else "",
+    what = [f"fx{_ascii(look.effect, '')}" if look.effect else "",
+            _ascii(look.frame, "") if look.frame else "", f"bond{look.bond}" if look.bond else "",
             f"seal{look.seal}" if look.seal else "", foil]
     label = "-".join([*_label(source), *filter(None, what)])
     return f"card-{label}-{digest.hexdigest()[:12]}"
@@ -1012,14 +1060,15 @@ def _survey(source: Image.Image, colours: bool) -> tuple[list[int], list[tuple[i
 
 @dataclass
 class _Moving:
-    """The animated overlays of one card: the foil and / or an animated frame."""
+    """The animated overlays of one card: the foil, an effect, an animated frame, an animated bond."""
 
     foil: _Layer | None = None
     frame: _Layer | None = None
     bond: _Layer | None = None
+    effect: _Layer | None = None
 
     def close(self) -> None:
-        for layer in (self.foil, self.frame, self.bond):
+        for layer in (self.foil, self.effect, self.frame, self.bond):
             if layer is not None:
                 layer.close()
 
@@ -1050,7 +1099,7 @@ def _animation(source: Image.Image, moving: bool, layers: _Moving, look: Look, s
                 picture = _on_black(_resized(source.convert("RGBA"), size))
             else:
                 picture = still.copy()
-            for layer in (layers.foil, layers.frame):   # foil below the frame
+            for layer in (layers.foil, layers.effect, layers.frame):   # foil, effect, then the frame
                 if layer is not None:
                     picture.alpha_composite(
                         layer.frame(layer_index(starts[number], length, layer.loop_ms, layer.count), size))
@@ -1064,8 +1113,8 @@ def _animation(source: Image.Image, moving: bool, layers: _Moving, look: Look, s
             yield picture.convert("RGB")
 
     picks = {round(pick * len(plan) / PALETTE_SAMPLES) for pick in range(PALETTE_SAMPLES)}
-    if layers.frame is not None or layers.bond is not None:
-        region = (0, 0, *size)   # an animated frame (the full bond's glow) may change any part of the card
+    if layers.frame is not None or layers.bond is not None or layers.effect is not None:
+        region = (0, 0, *size)   # an animated frame (the bond's glow, an effect) may change any part of the card
     else:
         region = top.getchannel("A").getbbox() if top is not None else None
     colours = _palette(list(composed(picks)), variant.colours, own, region)
@@ -1087,13 +1136,15 @@ def _animated(source: Image.Image, look: Look, max_bytes: int) -> tuple[bytes, s
             layers.frame = _Layer(ASSETS / frame.file, FRAME_ANIMATION_MS)
         if _bond_moves(look):
             layers.bond = _Layer(ASSETS / BOND_FILES[look.bond][1], BOND_FRAME_MS)
+        if look.effect:
+            layers.effect = _Layer(ASSETS / EFFECTS[look.effect].file, EFFECT_FRAME_MS)
         if moving:
             loop = source.info.get("loop")
             durations, own = _survey(source, colours=not look.foil)
         else:
             # A still picture plays the timeline of the animated frame if it
-            # has one, else the bond's, else the foil's.
-            timeline = layers.frame or layers.bond or layers.foil
+            # has one, else the effect's, else the bond's, else the foil's.
+            timeline = layers.frame or layers.effect or layers.bond or layers.foil
             loop, own = 0, None
             durations = [timeline.frame_ms] * timeline.count  # type: ignore[union-attr]
         full = source.size if moving and not look.foil else _fit(source.size, HOLO_SIZE)
@@ -1176,8 +1227,8 @@ _too_big: set[str] = set()
 
 
 def _moves(look: Look) -> bool:
-    """Whether ``look`` alone makes the card an animation (a foil, an animated frame or bond)."""
-    if look.foil or _bond_moves(look):
+    """Whether ``look`` alone makes the card an animation (a foil, an effect, an animated frame or bond)."""
+    if look.foil or look.effect or _bond_moves(look):
         return True
     frame = _frame(look)
     return frame is not None and frame.animated
