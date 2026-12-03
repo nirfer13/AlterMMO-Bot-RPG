@@ -652,6 +652,7 @@ REVIEWED: dict[tuple[str, str], str] = {
     ("features/pets.py", "give_summon_scrolls"): "a counter",
     ("features/pets.py", "set_cosmetics"): "admin, looks only: allowed for a pet on a mission",
     ("features/pets.py", "set_frame"): "admin, looks only: allowed for a pet on a mission",
+    ("features/pets.py", "set_effect"): "admin (!DajEfekt), looks only: allowed for a pet on a mission",
     ("features/pets.py", "add_items_in"): "counters",
     ("features/pets.py", "take_scrolls_in"): "a counter",
     ("features/pets.py", "_level_note"): "runs only after a level that was granted",
