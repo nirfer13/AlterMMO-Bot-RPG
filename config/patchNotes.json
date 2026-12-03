@@ -310,5 +310,13 @@
         "changes": [
             "✨ Najpotężniejsi przeciwnicy potrafią czasem zostawić na jajku swój ślad - taki, którego nie da się zdobyć nigdzie indziej."
         ]
+    },
+    {
+        "id": 30,
+        "date": "2026-12-03",
+        "title": "Nowe ścieżki",
+        "changes": [
+            "🗺️ Mroczny las ma towarzystwo - łowcy trafiają teraz także w inne, równie nieprzyjazne zakątki. Kto wie, co w nich mieszka..."
+        ]
     }
 ]
