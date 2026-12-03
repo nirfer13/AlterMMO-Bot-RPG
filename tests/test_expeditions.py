@@ -144,6 +144,10 @@ def test_the_forest_keeps_about_its_old_share_of_the_slots():
     (lambda v: v.update(color="0x1000000"), "`color`"),
     (lambda v: v.update(button=""), "`button`"),
     (lambda v: v.update(button="x" * 41), "`button`"),
+    (lambda v: v.update(emoji="chains"), "`emoji`"),
+    (lambda v: v.update(emoji=":chains:"), "`emoji`"),
+    (lambda v: v.update(emoji="⛓️ x"), "`emoji`"),
+    (lambda v: v.update(emoji="<:Loot:12>"), "`emoji`"),
 ])
 def test_a_broken_variant_is_left_out_with_a_reason(tmp_path, monkeypatch, change, reason):
     data = shipped()
@@ -152,6 +156,31 @@ def test_a_broken_variant_is_left_out_with_a_reason(tmp_path, monkeypatch, chang
     forest_weight, variants, problems = expeditions.load()
     assert [place.id for place in variants] == ["twierdza", "swiatynia", "grota", "bagna"]
     assert len(problems) == 1 and reason in problems[0]
+
+
+@pytest.mark.parametrize("emoji", ["⛓️", "🏛️", "❄️", "🐸", "🏳️‍🌈", "<:Loot:912797849916436570>",
+                                   "<a:PeepoRiot:1067317732942565416>"])
+def test_real_emoji_pass(emoji):
+    assert expeditions.is_emoji(emoji)
+
+
+def test_a_file_with_a_bom_is_read(tmp_path, monkeypatch):
+    path = tmp_path / "expeditions.json"
+    path.write_text(json.dumps(shipped(), ensure_ascii=False), encoding="utf-8-sig")
+    monkeypatch.setattr(expeditions, "CONFIG_FILE", path)
+    assert len(expeditions.load()[1]) == 5
+
+
+def test_a_file_nested_too_deep_leaves_the_forest(tmp_path, monkeypatch):
+    write_config(tmp_path, monkeypatch, "[" * 100000 + "]" * 100000)
+    places, problems = expeditions.places()
+    assert [place.id for place in places] == ["las"] and len(problems) == 1
+
+
+def test_the_forest_tests_never_see_the_owner_s_pictures():
+    """conftest points the folder away: the owner's pictures in assets/ never turn a forest test into a draw."""
+    assert expeditions.PICTURES_DIR.name == "no-expedition-pictures"
+    assert [place.id for place in expeditions.places()[0]] == ["las"]
 
 
 def test_two_variants_with_one_id(tmp_path, monkeypatch):

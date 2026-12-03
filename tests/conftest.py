@@ -110,6 +110,18 @@ def _ordinary_bosses(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def _only_the_forest(monkeypatch, tmp_path_factory):
+    """The Mroczny las event plays the forest unless a test asks for a variant (features/expeditions.py).
+
+    A variant is drawn once its picture is in ``assets/events/expeditions`` - the owner's pictures would turn
+    the forest tests into a draw (review 2026-12-03).  ``tests/test_expeditions.py`` points the folder at its own.
+    """
+    from altermmo.features import expeditions
+
+    monkeypatch.setattr(expeditions, "PICTURES_DIR", tmp_path_factory.getbasetemp() / "no-expedition-pictures")
+
+
+@pytest.fixture(autouse=True)
 def _no_auras(monkeypatch, tmp_path_factory):
     """No pet hatches with an aura unless a test asks for one (features/auras.py).
 

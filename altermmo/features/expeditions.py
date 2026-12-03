@@ -34,6 +34,7 @@ import asyncio
 import json
 import logging
 import random
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Sequence
@@ -56,6 +57,10 @@ MAX_BUTTON = 40
 MAX_TITLE = 200
 MAX_TEXT = 1000
 KEYS = frozenset({"id", "weight", "title", "description", "button", "emoji", "entered", "nobody", "color"})
+#: A server's own emoji (``<:name:id>``, animated ``<a:name:id>``) - anything else must be a short Unicode emoji:
+#: Discord refuses the whole panel for a button with a bad one, at every draw (review 2026-12-03).
+CUSTOM_EMOJI = re.compile(r"<a?:\w{2,32}:\d{15,21}>")
+MAX_EMOJI = 12
 
 LOG_BROKEN = ("Warianty wyprawy (`config/expeditions.json`): {error} - ten wariant się nie losuje, dopóki plik nie "
               "zostanie poprawiony (Mroczny las działa jak zawsze).")
@@ -124,6 +129,8 @@ def _variant(raw: Any, index: int, seen: set[str]) -> Place:
         if not isinstance(value, str) or not value.strip() or len(value) > limit:
             raise ValueError(f"{where}: `{key}` musi być niepustym tekstem (do {limit} znaków)")
         texts[key] = value
+    if not is_emoji(texts["emoji"]):
+        raise ValueError(f"{where}: `emoji` to jedno emoji (np. ⛓️) albo emotka serwera <:nazwa:id>")
     rest = texts["entered"].replace("{mention}", "")
     if texts["entered"].count("{mention}") != 1 or "{" in rest or "}" in rest:
         raise ValueError(f"{where}: `entered` musi zawierać dokładnie jedno {{mention}} (i żadnych innych klamer)")
@@ -140,14 +147,22 @@ def _variant(raw: Any, index: int, seen: set[str]) -> Place:
     return Place(id=place_id, weight=float(weight), color=value, folder=PICTURES_DIR / place_id, **texts)
 
 
+def is_emoji(text: str) -> bool:
+    """A server's emoji (:data:`CUSTOM_EMOJI`) or a short Unicode one: no ASCII letters, digits, spaces or punctuation."""
+    if CUSTOM_EMOJI.fullmatch(text):
+        return True
+    return 0 < len(text) <= MAX_EMOJI and all(ord(char) > 0x7F for char in text) and not any(
+        char.isspace() or char.isalnum() for char in text)
+
+
 def load(path: Path | None = None) -> tuple[float, list[Place], list[str]]:
     """``(forest_weight, variants, problems)`` of the file; never raises (a broken file: only the forest)."""
     path = path or CONFIG_FILE
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))  # (a BOM of a Windows editor is fine)
     except FileNotFoundError:
         return 3.0, [], []
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         return 3.0, [], [f"plik nie daje się odczytać ({type(exc).__name__}: {exc})"]
     if not isinstance(raw, dict) or not isinstance(raw.get("variants"), list):
         return 3.0, [], ["plik musi być obiektem z listą `variants`"]
