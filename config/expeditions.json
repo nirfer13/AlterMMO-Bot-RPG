@@ -1,0 +1,61 @@
+{
+    "_opis": "Warianty wydarzenia Mroczny las (features/expeditions.py): ta sama darmowa walka z potworem, tylko w innym miejscu. Gdy wylosuje sie Mroczny las, bot losuje miejsce: sam las (waga forest_weight) albo jeden z wariantow (waga weight). Wariant losuje sie dopiero, gdy w assets/events/expeditions/<id>/ jest obrazek wejscia 0.png (albo .jpg/.gif/.webp); 1.png to obrazek, gdy nikt nie wszedl (opcjonalny). Martwa Galazka wypada tylko w lesie. Pola: id (male litery bez polskich znakow), title, description, button (napis na przycisku), emoji (przycisku), entered (linijka po wejsciu, z {mention}), nobody (gdy nikt nie wszedl), color (kolor ramki, np. 0x7a3a12). Plik jest czytany przy kazdym wydarzeniu - restart nie jest potrzebny. Blad w wariancie = ten wariant sie nie losuje, a wlasciciel dostaje wiadomosc na kanale logow. !SpawnEvent hunting <id> wywoluje wybrane miejsce (las = Mroczny las).",
+    "forest_weight": 3,
+    "variants": [
+        {
+            "id": "loch",
+            "weight": 1,
+            "title": "<:MonkaS:882181709100097587> Zapomniany loch! <a:PeepoRiot:1067317732942565416>",
+            "description": "Pod ruinami starego zamku odsłoniły się kamienne schody prowadzące w głąb ziemi, a z dołu dobiega brzęk łańcuchów... Czy odważycie się zejść?\n\n*Kliknij „Zejdź do lochu”, jeśli chcesz wziąć udział.*",
+            "button": "Zejdź do lochu",
+            "emoji": "⛓️",
+            "entered": "⛓️ Do lochu schodzi {mention}!",
+            "nobody": "*Loch pozostaje pogrążony w ciszy...*",
+            "color": "0x7a3a12"
+        },
+        {
+            "id": "twierdza",
+            "weight": 1,
+            "title": "<:MonkaS:882181709100097587> Opuszczona twierdza! <a:PeepoRiot:1067317732942565416>",
+            "description": "Brama dawno opuszczonej twierdzy stoi otworem, a na jej murach ktoś zapalił pochodnie... Czy odważycie się przekroczyć jej próg?\n\n*Kliknij „Wkrocz do twierdzy”, jeśli chcesz wziąć udział.*",
+            "button": "Wkrocz do twierdzy",
+            "emoji": "🏰",
+            "entered": "🏰 Do twierdzy wkracza {mention}!",
+            "nobody": "*Twierdza pozostaje niezdobyta...*",
+            "color": "0x5c1a1a"
+        },
+        {
+            "id": "swiatynia",
+            "weight": 1,
+            "title": "<:MonkaS:882181709100097587> Zasypana świątynia! <a:PeepoRiot:1067317732942565416>",
+            "description": "Wiatr odsłonił spod wydm wrota zapomnianej świątyni. Ze środka wieje chłodem, a piasek na schodach jakby sam zsuwa się w ciemność... Czy odważycie się wejść?\n\n*Kliknij „Wejdź do świątyni”, jeśli chcesz wziąć udział.*",
+            "button": "Wejdź do świątyni",
+            "emoji": "🏛️",
+            "entered": "🏛️ Do świątyni wchodzi {mention}!",
+            "nobody": "*Piaski znów zasypują świątynię...*",
+            "color": "0xc28a3a"
+        },
+        {
+            "id": "grota",
+            "weight": 1,
+            "title": "<:MonkaS:882181709100097587> Lodowa grota! <a:PeepoRiot:1067317732942565416>",
+            "description": "Wśród śnieżycy majaczy wejście do skutej lodem groty, z której bije przenikliwy chłód... Czy odważycie się wejść do środka?\n\n*Kliknij „Wejdź do groty”, jeśli chcesz wziąć udział.*",
+            "button": "Wejdź do groty",
+            "emoji": "❄️",
+            "entered": "❄️ Do groty wchodzi {mention}!",
+            "nobody": "*Lodowa grota nadal skrywa swoje sekrety...*",
+            "color": "0x7fb8d9"
+        },
+        {
+            "id": "bagna",
+            "weight": 1,
+            "title": "<:MonkaS:882181709100097587> Przeklęte bagna! <a:PeepoRiot:1067317732942565416>",
+            "description": "Nad bagnami tańczą błędne ogniki, a w gęstej mgle coś cicho bulgocze... Czy odważycie się tam wejść?\n\n*Kliknij „Wejdź na bagna”, jeśli chcesz wziąć udział.*",
+            "button": "Wejdź na bagna",
+            "emoji": "🐸",
+            "entered": "🐸 Na bagna wchodzi {mention}!",
+            "nobody": "*Mgła znów zasnuwa bagna...*",
+            "color": "0x4f6b2a"
+        }
+    ]
+}

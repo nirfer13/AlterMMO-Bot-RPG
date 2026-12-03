@@ -143,6 +143,9 @@ MSG_NO_STORY = ("Nie ma żadnej historii, którą da się pokazać - sprawdź pl
                 "trafiają do logu dla administracji).")
 #: ``!SpawnEvent story <id>`` with an id no playable story has.
 MSG_UNKNOWN_STORY = "Nie znam historii `{wanted}`. Dostępne: {names}"
+#: ``!SpawnEvent hunting <id>`` with a place that is not there or has no entry picture yet (``features/expeditions.py``).
+MSG_UNKNOWN_PLACE = ("Nie znam miejsca `{wanted}` albo nie ma jeszcze jego obrazka wejścia "
+                     "(`assets/events/expeditions/<id>/0.png`). Dostępne: {names}")
 
 PRAYGE = "<:prayge:1063891597760139304>"
 LOOT = "<:Loot:912797849916436570>"
@@ -206,6 +209,8 @@ class EventsCog(commands.Cog, name="Events"):
         self.next_event_at: datetime | None = None
         #: The story ``!SpawnEvent story <id>`` asked for (None: drawn by the stories' weights).
         self._story_wanted: str | None = None
+        #: The place ``!SpawnEvent hunting <id>`` asked for (None: drawn, ``features/expeditions.py``).
+        self._hunt_wanted: str | None = None
 
     def register_views(self) -> None:
         """Make the chest / shrine buttons work, also under panels posted before a restart."""
@@ -478,7 +483,7 @@ class EventsCog(commands.Cog, name="Events"):
             EventType.MEMORY: events.spawn_memory,
             EventType.INVASION: events.spawn_invasion,
             EventType.PARTY: events.spawn_party,
-            EventType.HUNTING: events.spawn_hunting,
+            EventType.HUNTING: lambda scene: events.spawn_hunting(scene, self._hunt_wanted),
             EventType.HAZARD: events.spawn_hazard,
             EventType.DUEL: events.spawn_duel,
             EventType.TRAINING: training.spawn_training,
@@ -740,7 +745,8 @@ class EventsCog(commands.Cog, name="Events"):
     @commands.command(name="SpawnEvent", brief="Spawn any event by name.")
     @guards.owner_or_admin()
     async def spawn_event(self, ctx: commands.Context, name: str, which: str | None = None) -> None:
-        """``!SpawnEvent <name>``; ``!SpawnEvent story <id>`` calls that story (without an id: one is drawn)."""
+        """``!SpawnEvent <name>``; ``!SpawnEvent story <id>`` calls that story (without an id: one is drawn),
+        ``!SpawnEvent hunting <id>`` that place (``las``: the Mroczny las; without an id: one is drawn)."""
         try:
             event_type = EventType[name.upper()]
         except KeyError:
@@ -771,11 +777,22 @@ class EventsCog(commands.Cog, name="Events"):
                 await io.send(ctx.channel, MSG_UNKNOWN_STORY.format(
                     wanted=which, names=", ".join(f"`{known.id}`" for known in stories)))
                 return
+        if event_type is EventType.HUNTING and which:
+            from ..features import expeditions
+
+            places, problems = expeditions.places()
+            await expeditions.report_broken(self.bot, problems)
+            if expeditions.choose(places, which) is None:
+                await io.send(ctx.channel, MSG_UNKNOWN_PLACE.format(
+                    wanted=which, names=", ".join(f"`{place.id}`" for place in places)))
+                return
         self._story_wanted = which if event_type is EventType.STORY else None
+        self._hunt_wanted = which if event_type is EventType.HUNTING else None
         try:
             ran = await self.run_one_event(forced=event_type)
         finally:
             self._story_wanted = None
+            self._hunt_wanted = None
         if ran is None:
             await io.send(ctx.channel, "Nie mogę teraz uruchomić eventu (boss albo inna aktywność w toku, "
                                        "albo event zakończył się błędem - sprawdź logi).")

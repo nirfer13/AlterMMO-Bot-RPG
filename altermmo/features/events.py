@@ -882,35 +882,47 @@ async def spawn_hazard(scene: "Scene") -> bool:
 
 # -- hunting -------------------------------------------------------------------------
 
-async def spawn_hunting(scene: "Scene") -> bool:
-    """Dark forest: the first volunteer gets a free hunt (others may join it).
+async def spawn_hunting(scene: "Scene", wanted: str | None = None) -> bool:
+    """Dark forest - or, since 2026-12-03, one of its variants: the first volunteer gets a free hunt (others may join it).
 
-    One panel: the forest picture inside the embed and a "Wkrocz do lasu"
-    button.  Returns True when a hunt took place (whatever its result), False
-    when nobody came.
+    One panel: the place's picture inside the embed and its button ("Wkrocz do
+    lasu", "Zejdź do lochu" ...).  Where it happens is drawn by
+    ``features/expeditions.py`` (``wanted``: that place's id, ``!SpawnEvent
+    hunting <id>``; an unknown one - the forest).  Returns True when a hunt took
+    place (whatever its result), False when nobody came.
     """
+    from . import expeditions
+
     bot = scene.bot
-    log.info("Hunting event spawn.")
-    picture = EVENTS_DIR / "hunting" / "0.png"
-    embed = _embed(HUNTING_TITLE, HUNTING_DESCR, 0x003616)
+    candidates, problems = expeditions.places()
+    await expeditions.report_broken(bot, problems)
+    place = expeditions.choose(candidates, wanted) or candidates[0]
+    log.info("Hunting event spawn: %s.", place.id)
+    picture = place.picture(0) or EVENTS_DIR / "hunting" / "0.png"
+    embed = _embed(place.title, place.description, place.color)
     embed.set_image(url=f"attachment://{picture.name}")
     seconds = _wait(bot, VOLUNTEER_WAIT)
-    async with ui.ClickView([ui.Choice("join", HUNTING_BUTTON, emoji=TREE,
+    async with ui.ClickView([ui.Choice("join", place.button, emoji=place.emoji,
                                        style=discord.ButtonStyle.primary)]) as view:
         await view.send(scene.channel, embed=_with_line(embed, _until(seconds)), file_path=picture)
         player = await _volunteer(scene, view, seconds)
         await view.close(embed=embed if player is None
-                         else _with_line(embed, MSG_FOREST_ENTERED.format(mention=player.mention)))
+                         else _with_line(embed, place.entered.format(mention=player.mention)))
         await _answer_late_clicks(view, MSG_TOO_LATE, chosen=player)
 
     if player is None:
-        await scene.send(MSG_HUNTING_NOBODY)
-        await _send_image(scene, "hunting", "1.png", **_closing(scene))
+        calm = place.picture(1)
+        if calm is None:  # (a variant without its "nobody went in" picture: the line closes the event)
+            await scene.send(place.nobody, **_closing(scene))
+        else:
+            await scene.send(place.nobody)
+            await scene.send(file_path=calm, **_closing(scene))
         return False
 
     rarity = 1 if 0 <= random.randint(0, 100) <= 96 else 2
     is_player_boss, boss_player = await daily.send_mob_image(scene, rarity)
-    with items.loot_source(items.SOURCE_FOREST):  # (the Martwa Gałązka drops only here: features/items.py)
+    # The Martwa Gałązka drops only in the forest (features/items.py); a variant's monsters drop the world's loot.
+    with items.loot_source(items.SOURCE_FOREST) if place.is_forest else contextlib.nullcontext():
         await daily.hunt_mobs(scene, rarity, is_player_boss, boss_player, player)
     return True
 
