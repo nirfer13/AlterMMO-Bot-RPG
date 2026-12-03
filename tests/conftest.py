@@ -110,6 +110,19 @@ def _ordinary_bosses(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def _no_egg_effects(monkeypatch):
+    """No egg gets a monster's effect - and no extra random draw is made - unless a test asks (features/pets.py).
+
+    The owner's 10 % (``pets.EFFECT_CHANCE``) would draw ``random.random()`` inside the Żniwiarz's and the
+    Kronikarz's loot and shift the draws their tests patch; ``tests/test_pet_effects.py`` sets its own chances.
+    """
+    from altermmo.features import pets
+
+    for effect in list(pets.EFFECT_CHANCE):
+        monkeypatch.setitem(pets.EFFECT_CHANCE, effect, 0.0)
+
+
+@pytest.fixture(autouse=True)
 def _only_the_forest(monkeypatch, tmp_path_factory):
     """The Mroczny las event plays the forest unless a test asks for a variant (features/expeditions.py).
 

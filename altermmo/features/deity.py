@@ -516,11 +516,14 @@ async def _won(scene: _Tracked, hunter: Any, deity: Deity, mods: dict[str, Any],
     await boss._guarded(bot, "ogłoszenie zwycięstwa", scene.send(text, allowed_mentions=_mentions(hunter)))
     await boss._guarded(bot, "punkty rankingowe", database.update_ranking_table(
         bot, hunter.id, DEITY_RARITY, mods.get("points_boost", 0)))
-    drop = await boss._guarded(bot, "łup", boss.rand_loot(
-        scene, DEITY_RARITY, hunter, float(mods.get("drop_boost_perc", 0) or 0) + pet["DROP_PERC"],
-        **boss.shrine_loot(mods)), default="")
-    if roll_pet():
-        await _gift(scene, hunter)
+    # Every companion of this win brings the Kaligrafia skryby (owner, 2026-12-03: "dostępna tylko po
+    # wypadnięciu towarzysza z kronikarza"; pets.egg_effect) - the loot's egg and Pani martwych wód.
+    with pets.egg_effect("kaligrafia"):
+        drop = await boss._guarded(bot, "łup", boss.rand_loot(
+            scene, DEITY_RARITY, hunter, float(mods.get("drop_boost_perc", 0) or 0) + pet["DROP_PERC"],
+            **boss.shrine_loot(mods)), default="")
+        if roll_pet():
+            await _gift(scene, hunter)
     await bot.log_to_owner(LOG_WON.format(name=hunter.name, deity=deity.name, drop=drop or ""), ping=True)
     await bond.after_fight(scene, [hunter])
     await _with_panel(scene)

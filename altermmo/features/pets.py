@@ -135,6 +135,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import dataclasses
 import functools
 import json
@@ -244,7 +245,8 @@ SCHEMA: tuple[str, ...] = (
            HOLO_PARTIAL BOOLEAN NOT NULL DEFAULT FALSE,
            AURA VARCHAR(16) NOT NULL DEFAULT '',
            AURA_PERC NUMERIC NOT NULL DEFAULT 0,
-           MISSION_PERC NUMERIC NOT NULL DEFAULT 0
+           MISSION_PERC NUMERIC NOT NULL DEFAULT 0,
+           EFFECT VARCHAR(24) NOT NULL DEFAULT ''
        )""",
 )
 
@@ -273,6 +275,8 @@ NEW_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("pets", "aura", "VARCHAR(16) NOT NULL DEFAULT ''"),
     ("pets", "aura_perc", "NUMERIC NOT NULL DEFAULT 0"),
     ("pets", "mission_perc", "NUMERIC NOT NULL DEFAULT 0"),
+    # The monster-specific effect of a companion (2026-12-03, ``petcards.EFFECTS``): '' = none.
+    ("pets", "effect", "VARCHAR(24) NOT NULL DEFAULT ''"),
 )
 #: The columns of ``PETOWNER`` the merchant's stable places and egg pouch need (all there, or
 #: those goods are off and the stable keeps its four places: :func:`upgrades_available`).
@@ -292,6 +296,9 @@ FRAME_COLUMNS: tuple[str, ...] = ("frame", "holo_partial")
 #: The aura's columns of ``PETS`` (:func:`aura_columns_available`; without them nothing is rolled, shown
 #: or added to a fight).
 AURA_COLUMNS: tuple[str, ...] = ("aura", "aura_perc")
+#: The effect's column of ``PETS`` (:func:`effect_columns_available`; without it no egg gets an effect
+#: - :func:`_insert_egg` drops the key - and ``!DajEfekt`` refuses).
+EFFECT_COLUMNS: tuple[str, ...] = ("effect",)
 #: The column of "Zaradność w zleceniach" (read through the row's keys: a ``PETS`` row without it gets
 #: no point into it, see :func:`_stats_of`).
 MISSION_PERC_COLUMN = "mission_perc"
@@ -546,6 +553,8 @@ PET_FOOTER = "Na zawsze ponosisz odpowiedzialność za to, co oswoiłeś."
 #: The ornaments in the pet's statistics (a base frame is not named: every pet of the class has it).
 MSG_FRAME_LINE = "Ramka: {name}"
 MSG_SEAL_LINE = "Pieczęć: {name}"
+#: The monster-specific effect (``petcards.EFFECTS``, 2026-12-03): earned, so it is named for everybody.
+MSG_EFFECT_LINE = "✨ Efekt: **{name}**"
 MSG_FOIL_LINE = "Folia: {name}"
 #: How the foils are called there (full Holo is "Holo", as it always was).
 FOIL_WORDS: dict[int, str] = {petcards.FOIL_FULL: "Holo", petcards.FOIL_PARTIAL: "Holo częściowe"}
@@ -919,6 +928,18 @@ async def aura_columns_available(bot: "AlterBot", *, refresh: bool = False) -> b
             log.warning("PETS has no %s column(s): no pet hatches with an aura, and none is added to a fight.",
                         " / ".join(column.upper() for column in AURA_COLUMNS if column not in present))
         bot._pet_auras = known  # type: ignore[attr-defined]
+    return bool(known)
+
+
+async def effect_columns_available(bot: "AlterBot", *, refresh: bool = False) -> bool:
+    """Whether ``PETS`` has the effect's column (:data:`EFFECT_COLUMNS`), remembered like the aura's."""
+    known = getattr(bot, "_pet_effects", None)
+    if known is None or (refresh and not known):
+        present = {str(row[0]) for row in await bot.db.fetch(_SQL_PRESENT_COLUMNS, list(EFFECT_COLUMNS))}
+        known = present.issuperset(EFFECT_COLUMNS)
+        if not known:
+            log.warning("PETS has no EFFECT column: no egg gets a monster's effect.")
+        bot._pet_effects = known  # type: ignore[attr-defined]
     return bool(known)
 
 
@@ -1476,6 +1497,12 @@ def _pet_image(pet: Any) -> Path | None:
     return None
 
 
+def effect_line(pet: Any) -> str:
+    """``✨ Efekt: **Mgła cienia**`` for a pet (or egg) with a monster's effect, else "" - shown to everybody."""
+    name = petcards.effect_name(petcards.effect_of(pet))
+    return MSG_EFFECT_LINE.format(name=name) if name else ""
+
+
 def ornament_lines(pet: Any) -> list[str]:
     """The pet's ornaments in words: ``Ramka: …`` (a rarer frame only), ``Pieczęć: …``, ``Folia: …``."""
     frame, seal, foil = ornaments_of(pet)
@@ -1568,6 +1595,8 @@ def _pet_embed(player_id: int, pet: Any, items: Any, *, cosmetics: bool = True,
         cosmetic_lines = "".join(line + "\n" for line in ornament_lines(pet))
     elif ornaments_of(pet).any:
         cosmetic_lines = MSG_COSMETICS_HIDDEN + "\n"
+    if fx_line := effect_line(pet):   # (earned: whether the owner supports or not)
+        cosmetic_lines = fx_line + "\n" + cosmetic_lines
 
     name, level = pet["pet_name"], _int(pet["pet_lvl"])
     if level == 0:
@@ -1709,6 +1738,8 @@ async def _pet_card(bot: "AlterBot", guild: Any, pet: Any, source: Path | None, 
         look = petcards.look_of(pet) if cosmetics else petcards.base_look(pet)
         if bond_level:
             look = dataclasses.replace(look, bond=int(bond_level))
+        if effect := petcards.effect_of(pet):   # earned like the bond: shown whether he supports or not
+            look = dataclasses.replace(look, effect=effect)
         drawing = petcards.card(source, look, _card_cache(bot), max_bytes=_card_max_bytes(guild))
         card = await (drawing if wait is None else wait.run(drawing))
     except asyncio.CancelledError:
@@ -1972,14 +2003,14 @@ _SQL_INSERT_EGG = """INSERT INTO PETS (PET_ID, PET_NAME, PET_LVL, PET_SKILLS, QU
                      VALUES ($1, $2, 0, 0, $3, $4, $5, $6, $7, $8, 0, 0, 0, 0, 0, 0, 0, FALSE{values})"""
 #: The cosmetic keys of a rolled egg, as the groups of columns that come (and go) together:
 #: the frame / partial Holo, then the seal / full Holo.  ``_insert_egg`` tries the richest first.
-_EGG_COSMETICS: tuple[tuple[str, ...], ...] = (("FRAME", "HOLO_PARTIAL"), ("SEAL", "HOLO"))
+_EGG_COSMETICS: tuple[tuple[str, ...], ...] = (("EFFECT",), ("FRAME", "HOLO_PARTIAL"), ("SEAL", "HOLO"))
 
 
 def _egg_value(egg: dict[str, Any], key: str) -> Any:
     """The value an egg's cosmetic key is stored with (its column's type)."""
     if key == "SEAL":
         return int(egg.get(key, 0))
-    if key == "FRAME":
+    if key in ("FRAME", "EFFECT"):
         return str(egg.get(key, "") or "")
     return bool(egg.get(key, False))
 
@@ -2135,6 +2166,56 @@ async def egg_room(bot: "AlterBot", player_id: Any) -> str:
 #: (owner, 2026-11-23: an egg in the pouch does not block the level).
 INTO_POUCH = "pouch"
 
+#: The effect the eggs made inside :func:`egg_effect` get (owner, 2026-12-03: "Kaligrafia ... dostępna tylko po
+#: wypadnięciu towarzysza z kronikarza, a mgła z potwora po poświęceniu" - the Żniwiarz).  A context variable, so
+#: no signature of the loot functions had to change (as ``items.LOOT_SOURCE``); only :func:`assign_pet` and
+#: :func:`give_mythic_egg` read it.
+EGG_EFFECT: contextvars.ContextVar[str] = contextvars.ContextVar("altermmo_egg_effect", default="")
+#: The chance (percent) that an egg made inside :func:`egg_effect` really gets it; 100: always, without a draw.
+#: Owner, 2026-12-03: "Szansa na efekt z mgłą albo kaligrafią to jakieś 10%".
+EFFECT_CHANCE: dict[str, float] = {"mgla": 10.0, "kaligrafia": 10.0}
+#: The public line when an egg got its effect (after it is stored).
+MSG_EFFECT_GIVEN: dict[str, str] = {
+    "mgla": "🌫️ Wokół nowego jajka <@{player_id}> zaczyna snuć się **Mgła cienia**...",
+    "kaligrafia": "🪶 Pióro Kronikarza kreśli złote litery na nowym jajku <@{player_id}> - **Kaligrafia skryby**!",
+}
+
+
+@contextlib.contextmanager
+def egg_effect(effect_id: str) -> Iterator[None]:
+    """Eggs made inside the block bring the effect ``effect_id`` (``petcards.EFFECTS``); reset afterwards."""
+    token = EGG_EFFECT.set(effect_id if effect_id in petcards.EFFECTS else "")
+    try:
+        yield
+    finally:
+        EGG_EFFECT.reset(token)
+
+
+def current_effect() -> str:
+    """The effect of :func:`egg_effect` around this moment, "" outside it."""
+    return EGG_EFFECT.get()
+
+
+def _stamp_effect(egg: dict[str, Any]) -> str:
+    """Give a just rolled egg the effect of :func:`egg_effect` (after the roll: its draws stay as they were).
+
+    Returns the effect id, "" when there is none (outside the block, or its chance said no - a chance of 100
+    draws nothing at all).
+    """
+    effect = current_effect()
+    chance = EFFECT_CHANCE.get(effect, 0.0) if effect else 0.0
+    if chance <= 0 or (chance < 100 and random.random() * 100 >= chance):
+        return ""
+    egg["EFFECT"] = effect
+    return effect
+
+
+async def _effect_told(scene: "Scene", player_id: int, egg: dict[str, Any]) -> None:
+    """The public line of an egg that was stored WITH its effect (:func:`_insert_egg` may have dropped it)."""
+    effect = str(egg.get("EFFECT", "") or "")
+    if effect in MSG_EFFECT_GIVEN:
+        await _say_safely(scene, MSG_EFFECT_GIVEN[effect].format(player_id=player_id))
+
 
 async def assign_pet(scene: "Scene", player: Any, *, cosmetic_rerolls: int = 0,
                      album_note: list[str] | None = None) -> bool | str:
@@ -2177,6 +2258,7 @@ async def assign_pet(scene: "Scene", player: Any, *, cosmetic_rerolls: int = 0,
                           player_id)
                 return False
         egg = _roll_egg(player, cosmetics=cosmetics, frames=frames, rerolls=cosmetic_rerolls)
+        _stamp_effect(egg)
         pet_id = await _insert_egg(con, egg)
         if pouch is not None:
             await con.execute(f"UPDATE PETOWNER SET {pouch.free_column} = $2 WHERE PLAYER_ID = $1",
@@ -2191,6 +2273,7 @@ async def assign_pet(scene: "Scene", player: Any, *, cosmetic_rerolls: int = 0,
         await _say_safely(scene, MSG_EGG_TO_POUCH.format(player_id=player_id) if pouch.size <= 1 else
                           MSG_EGG_TO_BIG_POUCH.format(player_id=player_id, filled=len(pouch.eggs) + 1),
                           view=_pouch_button(player_id, pet_id))
+    await _effect_told(scene, player_id, egg)
     # A mythic pet (with Holo / the rarest seal) and, for a supporter, his album's note; never raises.
     await after_new_egg(scene, player, player_id, pet_id, egg, cosmetics, frames, announce=True, notes=album_note)
     return INTO_POUCH if pouch is not None else True
@@ -2576,6 +2659,34 @@ async def set_frame(bot: "AlterBot", player_id: Any, frame: Any) -> tuple[str, d
                                  pet["pet_id"], stored)
     now = {"pet_id": _int(row["pet_id"]), "tier": tier, "frame": str(row["frame"] or "")}
     log.info("Frame of pet %s (player %s) set by an administrator: %s", now["pet_id"], player_id, now)
+    return _OK, now
+
+
+#: ``!DajEfekt``'s word for "no effect".
+NO_EFFECT_WORDS = frozenset({"brak", "nic", "none", "zaden", "żaden", "-"})
+
+
+async def set_effect(bot: "AlterBot", player_id: Any, effect: Any) -> tuple[str, dict[str, Any] | None]:
+    """Set the monster's effect of the player's active pet (``!DajEfekt``; QA and screenshots).
+
+    ``effect``: an id of ``petcards.EFFECTS`` or one of :data:`NO_EFFECT_WORDS`.  Returns ``(status, data)``:
+    ``no_effect_column``, ``bad_effect``, ``alone`` (no active pet) or ``_OK`` with ``pet_id`` / ``effect``.
+    """
+    player_id = _pid(player_id)
+    wanted = str(effect or "").strip().lower()
+    stored = "" if wanted in NO_EFFECT_WORDS else wanted
+    if stored and stored not in petcards.EFFECTS:
+        return "bad_effect", None
+    if not await effect_columns_available(bot, refresh=True):
+        return "no_effect_column", None
+    async with bot.db.transaction() as con:
+        pet = await con.fetchrow(_SQL_LOCK_ACTIVE_PET, player_id)
+        if pet is None:
+            return "alone", None
+        row = await con.fetchrow("UPDATE PETS SET EFFECT = $2 WHERE PET_ID = $1 RETURNING PET_ID, EFFECT",
+                                 pet["pet_id"], stored)
+    now = {"pet_id": _int(row["pet_id"]), "effect": str(row["effect"] or "")}
+    log.info("Effect of pet %s (player %s) set by an administrator: %s", now["pet_id"], player_id, now)
     return _OK, now
 
 
@@ -4056,7 +4167,8 @@ def egg_row(egg: dict[str, Any]) -> dict[str, Any]:
             "quality": egg["QUALITY"], "type": egg["TYPE"], "variant": str(egg["VARIANT"]),
             "shiny": bool(egg["SHINY"]), "ultra_shiny": bool(egg["ULTRA_SHINY"]), "mythic": bool(egg["MYTHIC"]),
             "seal": int(egg.get("SEAL", 0) or 0), "holo": bool(egg.get("HOLO", False)),
-            "frame": str(egg.get("FRAME", "") or ""), "holo_partial": bool(egg.get("HOLO_PARTIAL", False))}
+            "frame": str(egg.get("FRAME", "") or ""), "holo_partial": bool(egg.get("HOLO_PARTIAL", False)),
+            "effect": str(egg.get("EFFECT", "") or "")}
 
 
 async def egg_shown(bot: "AlterBot", guild: Any, player: Any, egg: dict[str, Any]) -> tuple[list[str], Path | None]:
@@ -4215,6 +4327,7 @@ async def give_mythic_egg(scene: "Scene", member: Any, species: PetType | str) -
     try:
         cosmetics, frames = await _cosmetic_state(scene.bot)
         egg = roll_egg(member, cosmetics=cosmetics, frames=frames, species=pet_type)
+        _stamp_effect(egg)
         placed = await place_egg(scene, member, egg, EGG_ANYWHERE)
     except asyncio.CancelledError:
         raise
@@ -4230,6 +4343,7 @@ async def give_mythic_egg(scene: "Scene", member: Any, species: PetType | str) -
                           view=_pouch_button(player_id, placed.pet_id))
     elif placed.status == EGG_IN_STABLE:
         await _say_safely(scene, MSG_MYTHIC_TO_STABLE.format(player_id=player_id, place=placed.place))
+    await _effect_told(scene, player_id, egg)
     return True
 
 
