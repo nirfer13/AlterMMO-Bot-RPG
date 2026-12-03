@@ -1830,12 +1830,13 @@ MSG_SHOWN_IN_POUCH = ("👝 **W sakwie:** tu jajko nie rośnie - wyjmiesz je kom
 MSG_POUCH_EGG_GONE = "Tego jajka nie ma już w Twojej sakwie, <@{player_id}>."
 
 
-async def show_pouch_egg(scene: "Scene", player: Any, pet_id: int) -> bool:
+async def show_pouch_egg(scene: "Scene", player: Any, pet_id: int, *, buttons: bool = True) -> bool:
     """Show the egg ``pet_id`` of ``player``'s egg pouch where it lies ("Sprawdź jajo z sakwy"); False when it is not there.
 
     An egg taken out since is at his side: then it is shown as ``!towarzysz`` shows it (with its panel).
     Anything else (sacrificed, stabled, somebody else's id): one line says it is gone.  No buttons on the
-    egg in the pouch - nothing of the pet panel applies to it.
+    egg in the pouch - nothing of the pet panel applies to it.  Since the owner's word of 2026-12-03 it carries
+    a :class:`PouchEggPanel` instead (take it out, into the stable, the stable, sacrifice) unless ``buttons=False``.
     """
     bot = scene.bot
     player_id, pet_id = _pid(player), int(pet_id)
@@ -1853,7 +1854,16 @@ async def show_pouch_egg(scene: "Scene", player: Any, pet_id: int) -> bool:
     async with waiting.notice(scene.channel) as wait:
         embed, image = await _shown(bot, getattr(scene.channel, "guild", None), player, pet, owner, wait=wait,
                                     pouch=True)
-        await scene.send(embed=embed, **({} if image is None else {"file_path": image}))
+        files = {} if image is None else {"file_path": image}
+        if not buttons:
+            await scene.send(embed=embed, **files)
+            return True
+        panel = PouchEggPanel(player, pet_id)
+        try:
+            await panel.send(scene.channel, embed=embed, **files)
+        except BaseException:
+            panel.stop()
+            raise
     return True
 
 
@@ -4394,7 +4404,9 @@ class PetPanel(ui.PanelView):
     """Buttons under the pet shown by ``!towarzysz``; only its owner can use them.
 
     ``Zmień imię`` opens a pop-up window (``!nazwij`` with its 23-hour
-    cooldown), ``Stajnia`` shows the stable (display only, any channel), the
+    cooldown), ``Stajnia`` shows the stable (display only, any channel),
+    ``Do stajni`` puts the pet on the first free stable place (owner,
+    2026-12-03: :func:`stable_pet`), the
     rest start exactly the flows of ``!odrodzenie``, ``!mocneodrodzenie``,
     ``!oswiecenie``, ``!transformacja`` and ``!porzucam``.  Gameplay buttons
     are refused outside the boss channel, while the channel is
@@ -4423,7 +4435,8 @@ class PetPanel(ui.PanelView):
         level, skills = _int(pet["pet_lvl"]), _int(pet["pet_skills"])
         hidden = set()
         if away:
-            hidden |= {self.rename, self.reroll, self.adv_reroll, self.enlight, self.transform, self.discard}
+            hidden |= {self.rename, self.to_stable, self.reroll, self.adv_reroll, self.enlight, self.transform,
+                       self.discard}
         if level < 1:
             hidden |= {self.reroll, self.adv_reroll}
         # Talent 7-8 too: the Pióro Żar-ptaka enlightens once more (the question says what it costs).
@@ -4449,6 +4462,11 @@ class PetPanel(ui.PanelView):
             return
         await ui.ack(interaction)
         await check_stable(ui.scene_of(interaction))
+
+    @discord.ui.button(label="Do stajni", emoji="📥", style=discord.ButtonStyle.secondary, row=0,
+                       custom_id=ui.FLOW_PREFIX + "pet:to-stable")
+    async def to_stable(self, interaction: Any, button: discord.ui.Button) -> None:
+        await self._play(interaction, lambda scene: stable_pet(scene, self.pet_id))
 
     # -- gameplay -------------------------------------------------------------------
 
@@ -4750,3 +4768,209 @@ async def detect_boss(bot: "AlterBot", boss_rarity: int) -> None:
         except Exception as exc:  # noqa: BLE001
             log.warning("Boss detection: could not warn player %s: %s: %s",
                         player_id, type(exc).__name__, exc)
+
+
+# -- straight into the stable / out of the pouch from the panels (owner, 2026-12-03) ----------------
+#
+# Owner: "jak sprawdzasz towarzysza, to stajnia daje możliwość tylko sprawdzenia stajni, ale chciałbym, żeby
+# można było przerzucić do stajni od razu również" - and under an egg shown from the pouch the options of the
+# pet shown after a drop: "przerzuć do stajni", "poświęć" (and take it out).
+
+MSG_TO_STABLE = "🐴 <@{player_id}>, {what} odpoczywa teraz w stajni (miejsce {place})."
+MSG_TO_STABLE_PET = "Twój towarzysz"
+MSG_TO_STABLE_EGG = "jajko z sakwy"
+MSG_STABLE_FULL = ("W stajni nie ma wolnego miejsca, <@{player_id}>. Zwolnij je albo zamień towarzysza z innym "
+                   "komendą **!schowajtowarzysza <numer>**.")
+MSG_POUCH_DISCARD_ASK = "Czy jesteś pewien, że chcesz porzucić jajko z sakwy, <@{player_id}>? <:MonkaS:882181709100097587> "
+MSG_POUCH_DISCARD_NO = "*Jajko zostaje bezpiecznie w sakwie...*"
+
+
+async def _to_stable(bot: "AlterBot", player_id: int, pet_id: int, *, from_pouch: bool) -> tuple[str, int]:
+    """Put ``pet_id`` - the pet at his side, or (``from_pouch``) an egg of his pouch - on his first free stable place.
+
+    One locked transaction.  ``(status, place)``: ``ok`` with the place, ``no_room`` (the stable is full),
+    ``changed`` (``pet_id`` is not where it was shown: another pet at his side, the egg left the pouch),
+    ``alone`` (no row) or :data:`AWAY` (the pet at his side is on a companion mission; asked after the lock).
+    """
+    upgrades, big = await _owner_shape(bot)
+    async with bot.db.transaction() as con:
+        owner = await _owner(con, player_id, _owner_columns(upgrades, big), lock=True)
+        if owner is None:
+            return "alone", 0
+        if from_pouch:
+            column = next((column for column, egg in _pouch(owner).eggs if egg == pet_id), None)
+        else:
+            column = "PET_ID" if pet_id > 0 and _int(owner["pet_id"]) == pet_id else None
+        if column is None:
+            return "changed", 0
+        if not from_pouch and await away_until(bot, con, pet_id):
+            return AWAY, 0
+        for place in range(1, _places_of(owner) + 1):
+            free = _STABLE_SLOTS[place]
+            if _int(owner[free.lower()]) <= 0:
+                await con.execute(f"UPDATE PETOWNER SET {free} = $2, {column} = 0 WHERE PLAYER_ID = $1",
+                                  player_id, pet_id)
+                return "ok", place
+        return "no_room", 0
+
+
+async def stable_pet(scene: "Scene", expected_pet: int) -> bool:
+    """"Do stajni" under ``!towarzysz``: the pet at the author's side goes to his first free stable place."""
+    player_id = _pid(scene.author)
+    if player_id in _awaiting_confirmation:
+        await scene.send(MSG_ALREADY_WAITING)
+        return False
+    status, place = await _to_stable(scene.bot, player_id, int(expected_pet), from_pouch=False)
+    if status == "ok":
+        log.info("Player %s put pet %s into stable place %s (panel).", player_id, expected_pet, place)
+        await scene.send(MSG_TO_STABLE.format(player_id=player_id, what=MSG_TO_STABLE_PET, place=place))
+    elif status == "no_room":
+        await scene.send(MSG_STABLE_FULL.format(player_id=player_id))
+    elif status == AWAY:
+        await scene.send(await _move_refusal(scene.bot, player_id, status))
+    elif status == "alone":
+        await scene.send(_msg_alone(player_id))
+    else:
+        await scene.send(MSG_OTHER_PET)
+    return status == "ok"
+
+
+async def stable_pouch_egg(scene: "Scene", pet_id: int) -> bool:
+    """"Do stajni" under an egg shown from the pouch: it goes to the author's first free stable place."""
+    player_id = _pid(scene.author)
+    if player_id in _awaiting_confirmation:
+        await scene.send(MSG_ALREADY_WAITING)
+        return False
+    status, place = await _to_stable(scene.bot, player_id, int(pet_id), from_pouch=True)
+    if status == "ok":
+        log.info("Player %s put egg %s from the pouch into stable place %s.", player_id, pet_id, place)
+        await scene.send(MSG_TO_STABLE.format(player_id=player_id, what=MSG_TO_STABLE_EGG, place=place))
+    elif status == "no_room":
+        await scene.send(MSG_STABLE_FULL.format(player_id=player_id))
+    elif status == "alone":
+        await scene.send(_msg_alone(player_id))
+    else:
+        await scene.send(MSG_POUCH_EGG_GONE.format(player_id=player_id))
+    return status == "ok"
+
+
+async def take_pouch_egg(scene: "Scene", pet_id: int) -> bool:
+    """"Wyjmij jajko" under an egg shown from the pouch: THAT egg becomes the author's active pet (``!wyjmijjajko``)."""
+    player_id = _pid(scene.author)
+    if player_id in _awaiting_confirmation:
+        await scene.send(MSG_ALREADY_WAITING)
+        return False
+    status, place = await _take_from_pouch(scene.bot, player_id, int(pet_id))
+    if status == "changed":
+        await scene.send(MSG_POUCH_EGG_GONE.format(player_id=player_id))
+        return False
+    await scene.send(await _pouch_text(scene.bot, player_id, status, place))
+    return status in ("taken", "swapped")
+
+
+async def discard_pouch_egg(scene: "Scene", pet_id: int) -> bool:
+    """"Porzuć" under an egg shown from the pouch: the sacrifice of ``!porzucam``, for that egg.
+
+    The same question (and the album's word for a supporter), the same transaction
+    (:func:`_sacrifice_in`: a supporter's egg goes into his album) and the same aftermath
+    (:func:`_sacrificed`: the boss modifier, the album, the Żniwiarz's roll).  Nothing happens when the
+    egg is no longer in his pouch at the answer.
+    """
+    from . import album  # (lazily: the album builds on this module)
+
+    bot = scene.bot
+    player = scene.author
+    player_id, pet_id = _pid(player), int(pet_id)
+    with _confirmation_slot(player_id) as free:
+        if not free:
+            await scene.send(MSG_ALREADY_WAITING)
+            return False
+        upgrades, big = await _owner_shape(bot)
+        if pet_id not in {egg for _column, egg in _pouch(await _owner(bot.db, player_id,
+                                                                      _owner_columns(upgrades, big))).eggs}:
+            await scene.send(MSG_POUCH_EGG_GONE.format(player_id=player_id))
+            return False
+        answer = await _confirm(scene, player, MSG_POUCH_DISCARD_ASK.format(player_id=player_id)
+                                + (album.MSG_DISCARD_KEPT if patrons.check_if_patron(player) else "") + CONFIRM_HINT)
+        if not answer:
+            await scene.send(MSG_POUCH_DISCARD_NO)
+            return False
+        keeps = patrons.check_if_patron(player)
+        ready = await missions_table_ready(bot)
+        column = None
+        kept, tier = None, ""
+        refusal = ""
+        try:
+            async with bot.db.transaction() as con:
+                owner = await _owner(con, player_id, _owner_columns(upgrades, big), lock=True)
+                column = next((column for column, egg in _pouch(owner).eggs if egg == pet_id), None)
+                # (An egg cannot go on a companion mission; asked anyway, after the lock - spec §7.1.)
+                if column is not None and (until := await away_until(bot, con, pet_id)):
+                    refusal = _away_message(player_id, _called(await _pet(con, pet_id)), until)
+                elif column is not None:
+                    kept, tier = await _sacrifice_in(con, player_id, pet_id, keeps, ready=ready)
+                    await con.execute(f"UPDATE PETOWNER SET {column} = 0 WHERE PLAYER_ID = $1", player_id)
+        except album.NotSaved as exc:
+            log.error("Player %s: pouch egg %s not sacrificed, the album could not be written (%s).",
+                      player_id, pet_id, exc)
+            await bot.log_to_owner(album.LOG_NOT_SAVED.format(pet_id=pet_id, player_id=player_id,
+                                                              error=str(exc)[:300]))
+            await scene.send(album.MSG_NOT_SAVED.format(player_id=player_id))
+            return False
+        if refusal:
+            await scene.send(refusal)
+            return False
+        if column is None:
+            await scene.send(MSG_POUCH_EGG_GONE.format(player_id=player_id))
+            return False
+        log.info("Player %s discarded egg %s from the pouch%s%s.", player_id, pet_id,
+                 f" (class {tier})" if tier else "", "" if kept is None else f" (kept as album entry {kept})")
+        await _sacrificed(scene, player, kept, answer=answer, tier=tier)
+    return True
+
+
+class PouchEggPanel(ui.PanelView):
+    """Buttons under an egg shown from the pouch ("Sprawdź jajo z sakwy"); only its owner can use them.
+
+    ``Wyjmij jajko`` (:func:`take_pouch_egg`), ``Do stajni`` (:func:`stable_pouch_egg`), ``Stajnia`` (display)
+    and ``Porzuć`` (:func:`discard_pouch_egg`).  Every gameplay button has the gate of the pet panel's and
+    takes the buttons off; each flow checks again, under the lock, that the egg is still in the pouch.
+    """
+
+    def __init__(self, player: Any, pet_id: int, *, timeout: float | None = None) -> None:
+        super().__init__(owner=player, timeout=PANEL_TIMEOUT if timeout is None else timeout)
+        self.player = player
+        self.pet_id = int(pet_id)
+
+    @discord.ui.button(label="Wyjmij jajko", emoji="🥚", style=discord.ButtonStyle.primary, row=0,
+                       custom_id=ui.FLOW_PREFIX + "pouch:take")
+    async def take(self, interaction: Any, button: discord.ui.Button) -> None:
+        await self._play(interaction, lambda scene: take_pouch_egg(scene, self.pet_id))
+
+    @discord.ui.button(label="Do stajni", emoji="📥", style=discord.ButtonStyle.secondary, row=0,
+                       custom_id=ui.FLOW_PREFIX + "pouch:to-stable")
+    async def to_stable(self, interaction: Any, button: discord.ui.Button) -> None:
+        await self._play(interaction, lambda scene: stable_pouch_egg(scene, self.pet_id))
+
+    @discord.ui.button(label="Stajnia", emoji="🐴", style=discord.ButtonStyle.secondary, row=0,
+                       custom_id=ui.FLOW_PREFIX + "pouch:stable")
+    async def stable(self, interaction: Any, button: discord.ui.Button) -> None:
+        if not await ui.gate(interaction, boss_channel=False, players_only=False,
+                             unless_busy=_display_gate_busy(interaction.client), stable=True):
+            return
+        await ui.ack(interaction)
+        await check_stable(ui.scene_of(interaction))
+
+    @discord.ui.button(label="Porzuć", emoji="💔", style=discord.ButtonStyle.danger, row=1,
+                       custom_id=ui.FLOW_PREFIX + "pouch:discard")
+    async def discard(self, interaction: Any, button: discord.ui.Button) -> None:
+        await self._play(interaction, lambda scene: discard_pouch_egg(scene, self.pet_id))
+
+    async def _play(self, interaction: Any, flow: Callable[["Scene"], Awaitable[bool]]) -> None:
+        if not await ui.gate(interaction):
+            return
+        log.info("Pouch panel of %s: %s (egg %s).", self.owner_id, (interaction.data or {}).get("custom_id"),
+                 self.pet_id)
+        await ui.ack(interaction)
+        await self.finish()
+        await flow(ui.scene_of(interaction))

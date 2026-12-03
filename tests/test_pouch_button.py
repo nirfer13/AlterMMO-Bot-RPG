@@ -74,7 +74,8 @@ async def test_a_drop_into_the_pouch_has_the_button_and_it_shows_the_egg_there(g
     embed = shown.embeds[0]
     assert embed.title.startswith("Jajko") and f"Oto jajko z Twojej sakwy, <@{ala.id}>" in embed.description
     assert pets.MSG_SHOWN_IN_POUCH in embed.description and "ZWOJE" not in embed.description
-    assert shown.view is None                                                  # (nothing of the pet panel applies)
+    assert isinstance(shown.view, pets.PouchEggPanel)                          # (owner, 2026-12-03: its own buttons)
+    assert shown.button_labels == ["Wyjmij jajko", "Do stajni", "Stajnia", "Porzuć"]
     row = await owner_row(db, ala.id)
     assert (row["pet_id"], row["pouch_pet_id"]) == (1, egg_id)                 # nothing was moved
 

@@ -490,7 +490,7 @@ async def test_the_pet_shown_says_it_is_on_a_mission_and_has_no_gameplay_buttons
     assert await pets.show_pet(game.scene(ala), ala) is True
     shown = game.channel.messages[-1]
     assert "Na zleceniu" not in shown.embeds[0].description and "przywołania" not in shown.embeds[0].description
-    assert shown.button_labels == ["Zmień imię", "Stajnia", "Odrodzenie", "Mocne odrodzenie", "Porzuć"]
+    assert shown.button_labels == ["Zmień imię", "Stajnia", "Do stajni", "Odrodzenie", "Mocne odrodzenie", "Porzuć"]
 
 
 async def test_a_panel_click_after_the_send_is_refused(game_db):

@@ -326,7 +326,7 @@ async def test_stable_list_survives_a_purged_stable(game_db):
 
 # -- the pet panel -----------------------------------------------------------------------
 
-ALL_BUTTONS = ["Zmień imię", "Stajnia", "Odrodzenie", "Mocne odrodzenie", "Oświecenie", "Transformacja",
+ALL_BUTTONS = ["Zmień imię", "Stajnia", "Do stajni", "Odrodzenie", "Mocne odrodzenie", "Oświecenie", "Transformacja",
                "Porzuć"]
 
 
@@ -335,13 +335,13 @@ async def test_panel_shows_the_buttons_that_make_sense(game_db):
     egg_owner = game_db.add_member("Ala")
     await add_owner(db, egg_owner.id, 1)
     await add_pet(db, 1)
-    assert (await show(game_db, egg_owner)).button_labels == ["Zmień imię", "Stajnia", "Porzuć"]
+    assert (await show(game_db, egg_owner)).button_labels == ["Zmień imię", "Stajnia", "Do stajni", "Porzuć"]
 
     young = game_db.add_member("Ola")
     await add_owner(db, young.id, 2)
     await add_pet(db, 2, pet_lvl=2, pet_skills=3)
     assert (await show(game_db, young)).button_labels == [
-        "Zmień imię", "Stajnia", "Odrodzenie", "Mocne odrodzenie", "Porzuć"]
+        "Zmień imię", "Stajnia", "Do stajni", "Odrodzenie", "Mocne odrodzenie", "Porzuć"]
 
     rich = patron(game_db, "Ela")
     await add_owner(db, rich.id, 3)
@@ -357,10 +357,10 @@ async def test_panel_shows_the_buttons_that_make_sense(game_db):
     await add_owner(db, mythic.id, 4)
     await add_pet(db, 4, pet_lvl=3, pet_skills=7, mythic=True, quality="Mythic", type="Void")
     assert (await show(game_db, mythic)).button_labels == [
-        "Zmień imię", "Stajnia", "Odrodzenie", "Mocne odrodzenie", "Oświecenie", "Porzuć"]
+        "Zmień imię", "Stajnia", "Do stajni", "Odrodzenie", "Mocne odrodzenie", "Oświecenie", "Porzuć"]
     await db.execute("UPDATE PETS SET PET_SKILLS = 9 WHERE PET_ID = 4")
     assert (await show(game_db, mythic)).button_labels == [
-        "Zmień imię", "Stajnia", "Odrodzenie", "Mocne odrodzenie", "Porzuć"]
+        "Zmień imię", "Stajnia", "Do stajni", "Odrodzenie", "Mocne odrodzenie", "Porzuć"]
 
     # Shown for a click (the pinned panel's "Towarzysz"): nothing private any more - the same
     # pet with the same live panel, posted on the channel like !towarzysz.
