@@ -30,6 +30,22 @@ def administrator(game, name: str = "Alter"):
     return member
 
 
+@pytest.fixture(autouse=True)
+def _always(monkeypatch):
+    """Every egg made inside ``egg_effect`` gets it here (conftest switches the owner's 10 % off elsewhere)."""
+    for effect in list(pets.EFFECT_CHANCE):
+        monkeypatch.setitem(pets.EFFECT_CHANCE, effect, 100.0)
+
+
+def test_the_owner_s_chance_is_10_percent():
+    """Owner, 2026-12-03: "Szansa na efekt z mgłą albo kaligrafią to jakieś 10%"."""
+    import importlib.util
+
+    source = importlib.util.find_spec("altermmo.features.pets").origin
+    text = open(source, encoding="utf-8").read()
+    assert 'EFFECT_CHANCE: dict[str, float] = {"mgla": 10.0, "kaligrafia": 10.0}' in text
+
+
 @pytest.fixture
 def looks(monkeypatch, tmp_path):
     """The renderer replaced: notes the look of every card asked for."""

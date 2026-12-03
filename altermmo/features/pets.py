@@ -2161,7 +2161,8 @@ INTO_POUCH = "pouch"
 #: :func:`give_mythic_egg` read it.
 EGG_EFFECT: contextvars.ContextVar[str] = contextvars.ContextVar("altermmo_egg_effect", default="")
 #: The chance (percent) that an egg made inside :func:`egg_effect` really gets it; 100: always, without a draw.
-EFFECT_CHANCE: dict[str, float] = {"mgla": 100.0, "kaligrafia": 100.0}
+#: Owner, 2026-12-03: "Szansa na efekt z mgłą albo kaligrafią to jakieś 10%".
+EFFECT_CHANCE: dict[str, float] = {"mgla": 10.0, "kaligrafia": 10.0}
 #: The public line when an egg got its effect (after it is stored).
 MSG_EFFECT_GIVEN: dict[str, str] = {
     "mgla": "🌫️ Wokół nowego jajka <@{player_id}> zaczyna snuć się **Mgła cienia**...",
