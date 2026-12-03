@@ -302,5 +302,13 @@
             "📥 Towarzysza przeniesiesz do stajni jednym przyciskiem pod **!towarzysz**.",
             "📜 Okno towarzysza jest krótsze - Zwoje przywołania znajdziesz w **!przedmioty**."
         ]
+    },
+    {
+        "id": 29,
+        "date": "2026-12-03",
+        "title": "Ślad na skorupce",
+        "changes": [
+            "✨ Najpotężniejsi przeciwnicy potrafią czasem zostawić na jajku swój ślad - taki, którego nie da się zdobyć nigdzie indziej."
+        ]
     }
 ]
