@@ -453,19 +453,19 @@
   },
   {
     "id": "wydarzenia-wieczorne",
-    "text": "Impreza u Staśka, arena i trening towarzyszy pojawiają się tylko wieczorem (18:00–22:59) i w weekendy. W dzień wszystkie pozostałe wydarzenia mają równe szanse."
+    "text": "Impreza u Staśka, arena, trening towarzyszy i napad na wioskę pojawiają się tylko wieczorem (18:00–22:59) i w weekendy. W dzień pozostałe wydarzenia mają równe szanse – poza Mrocznym lasem, który wypada trzy razy częściej."
   },
   {
     "id": "wydarzenia-wieczorem-czesciej",
-    "text": "Wieczorem i w weekendy arena, trening towarzyszy i napad na wioskę losują się dwa razy częściej niż pozostałe wydarzenia."
+    "text": "Wieczorem i w weekendy arena i napad na wioskę losują się cztery razy częściej niż większość wydarzeń, Mroczny las trzy razy, a inwazja i trening towarzyszy dwa razy częściej."
   },
   {
     "id": "tempo-wydarzen",
-    "text": "Wydarzenia przychodzą średnio co ok. 35 minut, a częściej, gdy gra więcej osób: przy 3 aktywnych graczach w ciągu 3 dni co 30 min, przy 6 co 25, przy 10 co 20. Gdy w ostatniej godzinie grały co najmniej 2 osoby, przerwa jest jeszcze o 20% krótsza."
+    "text": "Wydarzenia przychodzą średnio co ok. 35 minut, a częściej, gdy gra więcej osób: przy 3 aktywnych graczach w ciągu 3 dni co 33 min, przy 6 co 30, przy 10 co 28. Gdy w ostatniej godzinie grały co najmniej 2 osoby, przerwa jest jeszcze o 20% krótsza."
   },
   {
     "id": "tempo-wydarzen-granice",
-    "text": "Przerwa między wydarzeniami nigdy nie jest krótsza niż 15 minut, a gdy przez 3 godziny nikt nie gra, wraca zwykłe tempo. Aktywny gracz to ten, kto użył komendy gry albo przycisku na kanale bossa."
+    "text": "Przerwa między wydarzeniami nigdy nie jest krótsza niż 20 minut, a gdy przez 3 godziny nikt nie gra, wraca zwykłe tempo. Aktywny gracz to ten, kto użył komendy gry albo przycisku na kanale bossa."
   },
   {
     "id": "kupiec-wizyta",

@@ -690,7 +690,9 @@ def test_the_training_has_the_weights_of_the_duel():
     here, duel = order.index(EventType.TRAINING), order.index(EventType.DUEL)
     assert len(order) == len(events_cog.PEAK_WEIGHTS) == len(events_cog.OFF_PEAK_WEIGHTS) == len(
         events_cog.DEBUG_WEIGHTS) == 16                    # (the mine: 2026-11-23, the stories: 2026-11-28, the three of 2026-12-02)
-    assert events_cog.PEAK_WEIGHTS[here] == events_cog.PEAK_WEIGHTS[duel] == 2
+    # (Until 2026-12-03 the same as the duel's; then the duel - a typed fight - went up to 4, the training,
+    # where nobody types, stayed at 2.)
+    assert events_cog.PEAK_WEIGHTS[here] == 2 and events_cog.PEAK_WEIGHTS[duel] == 4
     assert events_cog.OFF_PEAK_WEIGHTS[here] == events_cog.OFF_PEAK_WEIGHTS[duel] == 0
     assert events_cog.DEBUG_WEIGHTS[here] == 0
     assert EventType.TRAINING not in events_cog.PASSIVE and EventType["TRAINING"].value == 11
@@ -732,7 +734,7 @@ async def test_the_training_is_drawn_only_once_its_picture_exists(game, folder, 
 
     assert cog.not_drawable() == (EventType.TRAINING,)
     assert await cog.run_one_event() is EventType.MEMORY                      # peak hours, no picture: left out
-    assert drawn[-1][EventType.TRAINING] == 0 and drawn[-1][EventType.DUEL] == 2
+    assert drawn[-1][EventType.TRAINING] == 0 and drawn[-1][EventType.DUEL] == 4
     assert {event: weight for event, weight in drawn[-1].items() if event is not EventType.TRAINING} == {
         event: weight for event, weight in zip(events_cog.EVENT_ORDER, events_cog.PEAK_WEIGHTS)
         if event is not EventType.TRAINING}
@@ -741,7 +743,7 @@ async def test_the_training_is_drawn_only_once_its_picture_exists(game, folder, 
     (folder / "0.png").write_bytes(b"picture")                                # the owner adds the picture ...
     assert cog.not_drawable() == ()
     assert await cog.run_one_event() is EventType.TRAINING                    # ... and the same cog draws it
-    assert drawn[-1][EventType.TRAINING] == drawn[-1][EventType.DUEL] == 2
+    assert drawn[-1][EventType.TRAINING] == 2 and drawn[-1][EventType.DUEL] == 4
 
     now[0] = NOON                                                             # off-peak: as rare as the duel
     assert await cog.run_one_event() is EventType.MEMORY

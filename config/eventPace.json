@@ -1,15 +1,15 @@
 {
-    "_opis": "Tempo wydarzen (features/pace.py): im wiecej graczy aktywnie gra, tym czesciej przychodza wydarzenia. Aktywny gracz = uzyl komendy gry albo kliknal przycisk na kanale bossa. 'window_hours' = z ilu ostatnich godzin liczyc graczy (72 = 3 dni). 'base_minutes' = dzisiejsza srednia przerwa miedzy wydarzeniami (35 min, Timings.event_gap_min..max = 1667..2500 s). 'levels' = poziomy po kolei: od 'players' aktywnych graczy srednia przerwa to 'minutes' minut (wylosowana przerwa x minutes/base_minutes); pierwszy poziom musi miec players 0, liczby graczy musza rosnac. 'live' = premia na zywo: gdy w ostatnich 'minutes' minutach gralo co najmniej 'players' roznych graczy, przerwa jest jeszcze mnozona przez 'factor'. 'silence_hours' = gdy nikt nie gral przez tyle godzin, obowiazuje dzisiejsze tempo (0 = regula wylaczona). 'floor_seconds' = przerwa nigdy nie jest krotsza (900 s = 15 min; nigdy tez nie wydluza wylosowanej przerwy). 'enabled' = false wylacza przyspieszenie. Plik jest czytany przy kazdym losowaniu przerwy - restart bota nie jest potrzebny. Blad w pliku = dzisiejsze tempo, a wlasciciel dostaje wiadomosc na kanale logow.",
+    "_opis": "Tempo wydarzen (features/pace.py): im wiecej graczy aktywnie gra, tym czesciej przychodza wydarzenia. Aktywny gracz = uzyl komendy gry albo kliknal przycisk na kanale bossa. 'window_hours' = z ilu ostatnich godzin liczyc graczy (72 = 3 dni). 'base_minutes' = dzisiejsza srednia przerwa miedzy wydarzeniami (35 min, Timings.event_gap_min..max = 1667..2500 s). 'levels' = poziomy po kolei: od 'players' aktywnych graczy srednia przerwa to 'minutes' minut (wylosowana przerwa x minutes/base_minutes); pierwszy poziom musi miec players 0, liczby graczy musza rosnac. 'live' = premia na zywo: gdy w ostatnich 'minutes' minutach gralo co najmniej 'players' roznych graczy, przerwa jest jeszcze mnozona przez 'factor'. 'silence_hours' = gdy nikt nie gral przez tyle godzin, obowiazuje dzisiejsze tempo (0 = regula wylaczona). 'floor_seconds' = przerwa nigdy nie jest krotsza (1200 s = 20 min; nigdy tez nie wydluza wylosowanej przerwy). 'enabled' = false wylacza przyspieszenie. Plik jest czytany przy kazdym losowaniu przerwy - restart bota nie jest potrzebny. Blad w pliku = dzisiejsze tempo, a wlasciciel dostaje wiadomosc na kanale logow.",
     "enabled": true,
     "window_hours": 72,
     "base_minutes": 35,
     "levels": [
         {"players": 0, "minutes": 35},
-        {"players": 3, "minutes": 30},
-        {"players": 6, "minutes": 25},
-        {"players": 10, "minutes": 20}
+        {"players": 3, "minutes": 33},
+        {"players": 6, "minutes": 30},
+        {"players": 10, "minutes": 28}
     ],
     "live": {"minutes": 60, "players": 2, "factor": 0.8},
     "silence_hours": 3,
-    "floor_seconds": 900
+    "floor_seconds": 1200
 }

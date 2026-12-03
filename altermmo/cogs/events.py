@@ -79,11 +79,20 @@ EVENT_ORDER = (EventType.SHRINE, EventType.CHEST, EventType.INVASION, EventType.
 #: story comes is drawn by the weights in their files (``config/stories/``).  The bandits' raid
 #: ("chaos", at least two defenders) has the duel's weights - an evening/weekend event; the scribe's
 #: two quizzes (one player is enough) weight 1 at every hour, like the stories.
-PEAK_WEIGHTS = (1, 1, 2, 1, 1, 1, 1, 2, 2, 1, 1, 1, 2, 1, 1, 1)
+#: Owner, 2026-12-03: "zredukuj jednak częstotliwość eventów na kanale i zwiększ częstotliwość eventów,
+#: w których po prostu się walczy, czyli na przykład wejście do lasu" (and no patch note for it).  The slots
+#: come more rarely (``config/eventPace.json``) and the events with a typed fight weigh more: the Mroczny las
+#: 3 at every hour (it was 1), the duel and the bandits' raid 4 in the evenings (it was 2; 3 would have
+#: made them ~10 % rarer than before with the longer pauses - review 2026-12-03).  With 10+ players and
+#: two of them live: a forest about 1.8x as often as before, the duel and the raid ~1.1x, every other
+#: event about 40 % less often.
+#: The ritual (a gathering first) and the invasion (a roll, nobody types) keep their weights.
+PEAK_WEIGHTS = (1, 1, 2, 1, 1, 3, 1, 4, 2, 1, 1, 1, 4, 1, 1, 1)
 #: Owner, 2026-12-01 ("Wyrównaj w ciągu dnia dwie pierwsze kategorie"): off-peak every drawable event
-#: has the same chance (it was 2 for the shrine, chest, memory, hunting and Dova, 1 for the rest);
-#: the party, the duel and the training stay evening/weekend events.
-OFF_PEAK_WEIGHTS = (1, 1, 1, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1)
+#: has the same chance (it was 2 for the shrine, chest, memory, hunting and Dova, 1 for the rest) -
+#: except the Mroczny las since 2026-12-03 (3, see above); the party, the duel, the training and the
+#: raid stay evening/weekend events.
+OFF_PEAK_WEIGHTS = (1, 1, 1, 0, 1, 3, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1)
 DEBUG_WEIGHTS = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)
 PEAK_HOURS = range(18, 23)
 #: A ritual is not started when the scheduled boss is due sooner than the

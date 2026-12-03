@@ -14,13 +14,14 @@ chose the hybrid one:
 * **the level**: the event loop's drawn pause (``uniform(event_gap_min,
   event_gap_max)``, today ~35 minutes on average) is multiplied by
   ``minutes / base_minutes`` of the level the number of distinct players
-  active in the last 72 hours reaches: 0-2 -> 35 min (today's pace), 3-5 -> 30,
-  6-9 -> 25, 10+ -> 20;
+  active in the last 72 hours reaches: 0-2 -> 35 min (today's pace), 3-5 -> 33,
+  6-9 -> 30, 10+ -> 28 (owner, 2026-12-03: "zredukuj jednak częstotliwość eventów
+  na kanale" - they were 30 / 25 / 20 and the floor 15 minutes);
 * **the live bonus**: at least 2 distinct players active in the last 60
   minutes -> a further x0.8;
 * **the silence**: nobody active for the last 3 hours -> today's pace (x1.0),
   so the events do not burn away while nobody watches;
-* **the floor**: a pause is never made shorter than 15 minutes (900 s).  The
+* **the floor**: a pause is never made shorter than 20 minutes (1200 s).  The
   floor only stops the speed-up - it never makes a pause longer than the
   drawn one - and it scales with the configured pauses (the debug run's
   15..20 s and the tests' hundredths of a second keep working):
@@ -133,17 +134,18 @@ class Config:
     floor_seconds: float
 
 
-#: What ``config/eventPace.json`` ships with (the owner's numbers, 2026-12-01).
+#: What ``config/eventPace.json`` ships with (the owner's numbers of 2026-12-01, slowed down on 2026-12-03:
+#: fewer events on the channel - the levels were 30 / 25 / 20 minutes and the floor 900 s).
 DEFAULTS = Config(
     enabled=True,
     window_hours=72.0,
     base_minutes=35.0,
-    levels=(Level(0, 35.0), Level(3, 30.0), Level(6, 25.0), Level(10, 20.0)),
+    levels=(Level(0, 35.0), Level(3, 33.0), Level(6, 30.0), Level(10, 28.0)),
     live_minutes=60.0,
     live_players=2,
     live_factor=0.8,
     silence_hours=3.0,
-    floor_seconds=900.0,
+    floor_seconds=1200.0,
 )
 
 #: Allowed values (inclusive).

@@ -438,7 +438,7 @@ def factor_for(*moments: datetime, config: pace.Config | None = pace.DEFAULTS) -
 
 
 @pytest.mark.parametrize(("players", "minutes"), [
-    (1, 35), (2, 35), (3, 30), (4, 30), (5, 30), (6, 25), (7, 25), (9, 25), (10, 20), (11, 20), (40, 20),
+    (1, 35), (2, 35), (3, 33), (4, 33), (5, 33), (6, 30), (7, 30), (9, 30), (10, 28), (11, 28), (40, 28),
 ])
 def test_every_level_by_the_players_of_the_last_72_hours(players, minutes):
     # One played 2 hours ago (no silence, no live bonus), the rest at any moment of the 3 days.
@@ -456,7 +456,7 @@ def test_only_the_last_72_hours_count():
     recent = [ago(hours=2)] * 2
     assert factor_for(*recent, ago(hours=72, seconds=1)).players == 2  # (3 days and a second ago)
     assert factor_for(*recent, ago(hours=71, minutes=59)).players == 3
-    assert factor_for(*recent, ago(hours=71, minutes=59)).factor == pytest.approx(30 / 35)
+    assert factor_for(*recent, ago(hours=71, minutes=59)).factor == pytest.approx(33 / 35)
 
 
 def test_the_live_bonus_needs_two_players_in_the_last_hour():
@@ -464,10 +464,10 @@ def test_the_live_bonus_needs_two_players_in_the_last_hour():
     result = factor_for(ago(minutes=59), ago(minutes=1))
     assert (result.live, result.factor) == (2, pytest.approx(0.8))
     assert factor_for(ago(minutes=59), ago(minutes=61)).factor == 1.0  # (61 minutes ago is not live)
-    # On top of the level: 10 players in 3 days, 2 of them now -> 20/35 x 0.8.
+    # On top of the level: 10 players in 3 days, 2 of them now -> 28/35 x 0.8.
     result = factor_for(ago(minutes=5), ago(minutes=30), *[ago(days=2)] * 8)
     assert (result.players, result.live) == (10, 2)
-    assert result.factor == pytest.approx(20 / 35 * 0.8)
+    assert result.factor == pytest.approx(28 / 35 * 0.8)
     assert "live" in result.reason
 
 
@@ -476,7 +476,7 @@ def test_silence_brings_back_todays_pace():
     result = factor_for(*[ago(hours=3, seconds=1)] * 12)
     assert (result.players, result.factor, result.reason) == (12, 1.0, "silence")
     # One player 2 h 59 min ago ends the silence.
-    assert factor_for(ago(hours=2, minutes=59), *[ago(hours=4)] * 11).factor == pytest.approx(20 / 35)
+    assert factor_for(ago(hours=2, minutes=59), *[ago(hours=4)] * 11).factor == pytest.approx(28 / 35)
     # Nobody at all: silence too.
     assert factor_for().factor == 1.0
 
@@ -487,18 +487,18 @@ def test_switched_off_or_without_a_config_it_is_todays_pace():
     assert factor_for(*moments, config=None).factor == 1.0
     # silence_hours 0: the silence rule is off.
     quiet = dataclasses.replace(pace.DEFAULTS, silence_hours=0.0)
-    assert factor_for(*[ago(hours=5)] * 3, config=quiet).factor == pytest.approx(30 / 35)
+    assert factor_for(*[ago(hours=5)] * 3, config=quiet).factor == pytest.approx(33 / 35)
 
 
 # -- the pause ---------------------------------------------------------------------------------
 
 
-async def test_the_floor_is_15_minutes_and_never_lengthens_the_draw(fake_clock, config_file):
-    busy = [ago(minutes=1), ago(minutes=2)] + [ago(days=1)] * 10  # 20/35 x 0.8 = x0.457
+async def test_the_floor_is_20_minutes_and_never_lengthens_the_draw(fake_clock, config_file):
+    busy = [ago(minutes=1), ago(minutes=2)] + [ago(days=1)] * 10  # 28/35 x 0.8 = x0.64
     bot = bot_with(*busy)
-    assert pace.floor_of(pace.DEFAULTS, PRODUCTION.event_gap_min) == 900.0
-    assert await pace.paced_gap(bot, 1667.0) == 900.0  # 762 s would be under the floor
-    assert await pace.paced_gap(bot, 2500.0) == pytest.approx(2500 * 20 / 35 * 0.8)
+    assert pace.floor_of(pace.DEFAULTS, PRODUCTION.event_gap_min) == 1200.0
+    assert await pace.paced_gap(bot, 1667.0) == 1200.0  # 1067 s would be under the floor
+    assert await pace.paced_gap(bot, 2500.0) == pytest.approx(2500 * 28 / 35 * 0.8)
     assert await pace.paced_gap(bot, 600.0) == 600.0  # (a draw under the floor stays as it was)
     quiet = bot_with()
     assert await pace.paced_gap(quiet, 1667.0) == 1667.0
@@ -508,13 +508,13 @@ async def test_the_floor_is_15_minutes_and_never_lengthens_the_draw(fake_clock, 
 async def test_the_floor_scales_with_shorter_pauses(fake_clock, config_file):
     """The debug run (15..20 s) and the tests (hundredths) keep their pace, the floor shrinks with them."""
     debug = settings._DEBUG_TIMINGS
-    assert pace.floor_of(pace.DEFAULTS, debug.event_gap_min) == pytest.approx(900 * 15 / 1667)
-    assert pace.floor_of(pace.DEFAULTS, 4000.0) == 900.0  # (longer pauses: the floor stays 15 minutes)
+    assert pace.floor_of(pace.DEFAULTS, debug.event_gap_min) == pytest.approx(1200 * 15 / 1667)
+    assert pace.floor_of(pace.DEFAULTS, 4000.0) == 1200.0  # (longer pauses: the floor stays 20 minutes)
     assert pace.floor_of(None, 4000.0) == 0.0
     busy = [ago(minutes=1), ago(minutes=2)] + [ago(days=1)] * 10
     gap = await pace.paced_gap(bot_with(*busy, timings=debug), 15.0)
-    assert gap == pytest.approx(900 * 15 / 1667)
-    assert await pace.paced_gap(bot_with(*busy, timings=debug), 20.0) == pytest.approx(20 * 20 / 35 * 0.8)
+    assert gap == pytest.approx(1200 * 15 / 1667)
+    assert await pace.paced_gap(bot_with(*busy, timings=debug), 20.0) == pytest.approx(20 * 28 / 35 * 0.8)
     tests = settings.Timings(event_gap_min=0.01, event_gap_max=0.02)
     assert 0 < await pace.paced_gap(bot_with(*busy, timings=tests), 0.02) < 0.02
 
@@ -523,16 +523,16 @@ async def test_each_pause_is_logged_for_the_owner(fake_clock, config_file, caplo
     bot = bot_with(ago(minutes=1), ago(minutes=2), ago(days=1))
     with caplog.at_level(logging.INFO, logger=pace.__name__):
         gap = await pace.paced_gap(bot, 2100.0)
-    assert gap == pytest.approx(2100 * 30 / 35 * 0.8)
+    assert gap == pytest.approx(2100 * 33 / 35 * 0.8)
     lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("Event pace: 3 players")]
     assert len(lines) == 1
-    assert "3 players in 72 h, 2 in 60 min, x0.686" in lines[0]
-    assert "pause 1440 s (drawn 2100 s, floor 900 s)" in lines[0]
+    assert "3 players in 72 h, 2 in 60 min, x0.754" in lines[0]
+    assert "pause 1584 s (drawn 2100 s, floor 1200 s)" in lines[0]
 
 
 async def test_a_change_of_the_file_applies_at_the_next_pause(fake_clock, config_file):
     bot = bot_with(*[ago(minutes=30)] * 3)  # 3 players, 3 of them live
-    assert await pace.paced_gap(bot, 2000.0) == pytest.approx(2000 * 30 / 35 * 0.8)
+    assert await pace.paced_gap(bot, 2000.0) == pytest.approx(2000 * 33 / 35 * 0.8)
     changed = copy.deepcopy(SHIPPED)
     changed["live"]["factor"] = 1.0
     changed["levels"][1]["minutes"] = 17.5
@@ -573,9 +573,9 @@ def test_the_shipped_file_is_the_owners_numbers():
     config, problem = pace.load_config(settings.CONFIG_DIR / "eventPace.json")
     assert problem is None
     assert config == pace.DEFAULTS
-    assert [(level.players, level.minutes) for level in config.levels] == [(0, 35), (3, 30), (6, 25), (10, 20)]
+    assert [(level.players, level.minutes) for level in config.levels] == [(0, 35), (3, 33), (6, 30), (10, 28)]
     assert (config.window_hours, config.live_minutes, config.live_players, config.live_factor) == (72, 60, 2, 0.8)
-    assert (config.silence_hours, config.floor_seconds, config.base_minutes) == (3, 900, 35)
+    assert (config.silence_hours, config.floor_seconds, config.base_minutes) == (3, 1200, 35)
     # Today's pace is the lowest level: ~35 minutes is the mean of today's draw (1667..2500 s).
     assert (PRODUCTION.event_gap_min + PRODUCTION.event_gap_max) / 2 / 60 == pytest.approx(35, abs=0.5)
     assert pace.BASE_GAP_MIN == PRODUCTION.event_gap_min
@@ -700,7 +700,7 @@ async def test_a_broken_file_means_todays_pace_and_the_owner_is_told_once(fake_c
     assert len([r for r in caplog.records if "today's event pace applies" in r.getMessage()]) == 2
     # Fixed: the pace is back, nothing more is told.
     config_file(SHIPPED)
-    assert await pace.paced_gap(busy, 2000.0) == pytest.approx(2000 * 20 / 35 * 0.8)
+    assert await pace.paced_gap(busy, 2000.0) == pytest.approx(2000 * 28 / 35 * 0.8)
     assert len(busy.owner_log) == 1
     # A missing file: today's pace as well.
     config_file(SHIPPED).unlink()
@@ -741,8 +741,8 @@ async def test_the_event_loop_draws_its_pause_at_the_players_pace(game, monkeypa
         tracker.note(number + 1, now - timedelta(days=1))
     tracker.note(11, now - timedelta(minutes=5))
     tracker.note(12, now - timedelta(minutes=1))
-    assert await _first_pause(game, monkeypatch, 2000.0) == pytest.approx(2000 * 20 / 35 * 0.8, abs=1)
-    assert await _first_pause(game, monkeypatch, 1667.0) == pytest.approx(900.0, abs=1)
+    assert await _first_pause(game, monkeypatch, 2000.0) == pytest.approx(2000 * 28 / 35 * 0.8, abs=1)
+    assert await _first_pause(game, monkeypatch, 1667.0) == pytest.approx(1200.0, abs=1)
 
 
 async def test_the_event_loop_reads_the_table_before_its_first_pause(game, monkeypatch, config_file):
@@ -752,7 +752,7 @@ async def test_the_event_loop_reads_the_table_before_its_first_pause(game, monke
 
     monkeypatch.setattr(pace, "_load", load)
     game.bot.timings = PRODUCTION
-    assert await _first_pause(game, monkeypatch, 2100.0) == pytest.approx(2100 * 30 / 35 * 0.8, abs=1)
+    assert await _first_pause(game, monkeypatch, 2100.0) == pytest.approx(2100 * 33 / 35 * 0.8, abs=1)
 
 
 async def test_the_test_timings_keep_working(game, monkeypatch):

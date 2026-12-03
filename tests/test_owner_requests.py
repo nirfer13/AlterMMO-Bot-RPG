@@ -743,14 +743,48 @@ def test_broken_theft_file_entries_are_ignored(game):
 
 
 def test_off_peak_every_drawable_event_has_the_same_chance():
-    """Owner, 2026-12-01: "Wyrównaj w ciągu dnia dwie pierwsze kategorie" - 10 events, 10 % each."""
+    """Owner, 2026-12-01: "Wyrównaj w ciągu dnia dwie pierwsze kategorie" - 10 events, 10 % each.
+
+    Since 2026-12-03 the Mroczny las weighs 3 (more fighting events) - every other one still the same."""
     from altermmo.cogs import events as events_cog
     from altermmo.core.state import EventType
 
     drawable = {event: weight for event, weight in zip(events_cog.EVENT_ORDER, events_cog.OFF_PEAK_WEIGHTS) if weight}
     # (12 since 2026-12-02: the scribe's two quizzes; the bandits' raid is an evening event like the duel.)
-    assert set(drawable.values()) == {1} and len(drawable) == 12
+    assert drawable.pop(EventType.HUNTING) == 3
+    assert set(drawable.values()) == {1} and len(drawable) == 11
     assert not {EventType.PARTY, EventType.DUEL, EventType.TRAINING, EventType.CHAOS} & set(drawable)
+
+
+def test_fighting_events_come_more_often_and_the_rest_more_rarely():
+    """Owner, 2026-12-03: "zredukuj jednak częstotliwość eventów na kanale i zwiększ częstotliwość eventów,
+    w których po prostu się walczy, czyli na przykład wejście do lasu"."""
+    from altermmo.cogs import events as events_cog
+    from altermmo.core.state import EventType
+    from altermmo.features import pace
+
+    order = events_cog.EVENT_ORDER
+    weight = dict(zip(order, events_cog.OFF_PEAK_WEIGHTS))
+    peak = dict(zip(order, events_cog.PEAK_WEIGHTS))
+    assert weight[EventType.HUNTING] == peak[EventType.HUNTING] == 3
+    assert peak[EventType.DUEL] == peak[EventType.CHAOS] == 4
+    # The slots: with 10+ players and 2 of them live a slot every ~22 min (it was ~16), never under 20 min.
+    level = [lv for lv in pace.DEFAULTS.levels if lv.players <= 11][-1]
+    factor = level.minutes / pace.DEFAULTS.base_minutes * pace.DEFAULTS.live_factor
+    mean_drawn = (1667 + 2500) / 2
+    old_slot, new_slot = max(mean_drawn * 20 / 35 * 0.8, 900), max(mean_drawn * factor, pace.DEFAULTS.floor_seconds)
+    assert new_slot / old_slot > 1.3 and pace.DEFAULTS.floor_seconds == 1200
+    # Off-peak per hour of pauses: the forest about twice as often, every other event about 40 % more rarely.
+    total = sum(weight.values())
+    old_total = total - 2  # (the forest weighed 1)
+    forest = (3 / total / new_slot) / (1 / old_total / old_slot)
+    other = (1 / total / new_slot) / (1 / old_total / old_slot)
+    assert 1.6 < forest < 2.2 and 0.55 < other < 0.75
+    # Evenings: the duel and the raid must come more often too, not only weigh more (review 2026-12-03).
+    peak_total = sum(peak.values())
+    old_peak_total = peak_total - 2 - 2 - 2  # (the forest weighed 1, the duel and the raid 2)
+    duel = (4 / peak_total / new_slot) / (2 / old_peak_total / old_slot)
+    assert duel > 1.0
 
 
 def test_the_evening_lasts_until_23():

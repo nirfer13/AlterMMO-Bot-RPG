@@ -64,7 +64,7 @@ def test_the_raid_is_an_open_sign_up_event_drawn_in_the_evenings():
     assert EventType.CHAOS in OPEN_SIGN_UP_EVENTS
     order = events_cog.EVENT_ORDER
     here, duel = order.index(EventType.CHAOS), order.index(EventType.DUEL)
-    assert events_cog.PEAK_WEIGHTS[here] == events_cog.PEAK_WEIGHTS[duel] == 2
+    assert events_cog.PEAK_WEIGHTS[here] == events_cog.PEAK_WEIGHTS[duel] == 4  # (2 until 2026-12-03)
     assert events_cog.OFF_PEAK_WEIGHTS[here] == events_cog.OFF_PEAK_WEIGHTS[duel] == 0
     assert events_cog.DEBUG_WEIGHTS[here] == 0 and order[-1] is EventType.RITUAL
     assert chaos.events.EVENTS_DIR.joinpath("chaos", "0.png").is_file()
