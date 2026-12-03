@@ -172,7 +172,8 @@ def test_the_shipped_tables_append_the_new_items_after_every_older_row(name, tab
         for row in table:
             assert set(row) <= {"id", "descr", "weight", "sources", "boost"}, row
             assert isinstance(row["weight"], (int, float)) and row["weight"] >= 0 and row["descr"], row
-            assert set(row.get("sources", ())) <= set(items.SOURCES) and row.get("boost", True) in (True, False)
+            assert all(items.is_source(source) for source in row.get("sources", ())) and row.get(
+                "boost", True) in (True, False)
             if row["id"] == bond.LOOT_TREAT:
                 assert "**Przysmak**" in row["descr"], row
             elif row["id"] in new_ids:

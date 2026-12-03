@@ -882,14 +882,16 @@ async def spawn_hazard(scene: "Scene") -> bool:
 
 # -- hunting -------------------------------------------------------------------------
 
-async def spawn_hunting(scene: "Scene", wanted: str | None = None) -> bool:
+async def spawn_hunting(scene: "Scene", wanted: str | None = None, *, force_monster: bool = False) -> bool:
     """Dark forest - or, since 2026-12-03, one of its variants: the first volunteer gets a free hunt (others may join it).
 
     One panel: the place's picture inside the embed and its button ("Wkrocz do
     lasu", "Zejdź do lochu" ...).  Where it happens is drawn by
     ``features/expeditions.py`` (``wanted``: that place's id, ``!SpawnEvent
     hunting <id>``; an unknown one - the forest).  Returns True when a hunt took
-    place (whatever its result), False when nobody came.
+    place (whatever its result), False when nobody came.  A place with a special
+    monster (``expeditions.rolls_monster``, owner 2026-12-03) brings it now and
+    then - ``force_monster``: for sure (``!SpawnEvent hunting <id>!``).
     """
     from . import expeditions
 
@@ -920,9 +922,21 @@ async def spawn_hunting(scene: "Scene", wanted: str | None = None) -> bool:
         return False
 
     rarity = 1 if 0 <= random.randint(0, 100) <= 96 else 2
-    is_player_boss, boss_player = await daily.send_mob_image(scene, rarity)
-    # The Martwa Gałązka drops only in the forest (features/items.py); a variant's monsters drop the world's loot.
-    with items.loot_source(items.SOURCE_FOREST) if place.is_forest else contextlib.nullcontext():
+    monster = expeditions.rolls_monster(place, forced=force_monster)
+    if monster is not None:
+        rarity = monster.rarity
+        log.info("Hunting event: the special monster of %s comes.", place.id)
+    is_player_boss, boss_player = await daily.send_mob_image(scene, rarity,
+                                                             **({"monster": monster} if monster is not None else {}))
+    # The Martwa Gałązka drops only in the forest (features/items.py); a variant's monsters drop the world's loot,
+    # a special monster from its own source (a part of "world": drops of its own can be added to it).
+    if monster is not None and not is_player_boss:
+        source = items.loot_source(items.special_source(place.id))
+    elif place.is_forest:
+        source = items.loot_source(items.SOURCE_FOREST)
+    else:
+        source = contextlib.nullcontext()
+    with source:
         await daily.hunt_mobs(scene, rarity, is_player_boss, boss_player, player)
     return True
 

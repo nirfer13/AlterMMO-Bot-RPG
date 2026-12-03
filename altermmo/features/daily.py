@@ -487,7 +487,7 @@ def _mob_picture(rarity: int):
     return ASSETS_DIR / "mobs" / "100.png"
 
 
-async def send_mob_image(scene: "Scene", rarity: int, *, note: str = "") -> tuple[bool, Any]:
+async def send_mob_image(scene: "Scene", rarity: int, *, note: str = "", monster: Any = None) -> tuple[bool, Any]:
     """Show the monster: its picture (or the avatar of the player posing as it) and the embed.
 
     Returns ``(is_player_boss, boss_player)``; ``boss_player`` is the member
@@ -495,6 +495,8 @@ async def send_mob_image(scene: "Scene", rarity: int, *, note: str = "") -> tupl
     monster.  Pass both on to :func:`hunt_mobs`.  The embed carries the "Dołącz
     do polowania" button; :func:`hunt_mobs` on the same channel listens to it.
     ``note``: a line right under "a monster appeared" (the Przynęta's, :data:`MSG_BAITED`).
+    ``monster``: the special monster of an expedition's place (``expeditions.SpecialMonster``, owner
+    2026-12-03) - its picture, its name in the title and its line; a player posing as the monster wins.
     """
     bot = scene.bot
     rarity = int(rarity)
@@ -508,10 +510,13 @@ async def send_mob_image(scene: "Scene", rarity: int, *, note: str = "") -> tupl
             log.info("The player chosen as the monster (%s) left the server; a monster comes instead.",
                      forced_id)
     is_player_boss = boss_player is not None
+    special = monster if monster is not None and not is_player_boss else None
 
     # Appended, never replacing the note: a baited hunt against a player posing
     # as the monster must still tell the starter what became of his Przynęta.
     add_desc = f"\n\n{note}" if note else ""
+    if special is not None:
+        add_desc += f"\n\n{special.line}"
     if is_player_boss:
         add_desc += ("\n\n*Potworem jest gracz, a to oznacza, że jeśli nie zostanie pokonany, "
                      "to ten gracz zgarnia " + str(rarity + 1) + " zwojów!*")
@@ -519,8 +524,11 @@ async def send_mob_image(scene: "Scene", rarity: int, *, note: str = "") -> tupl
     add_desc += MSG_JOIN_HINT
 
     name = str(boss_player) if is_player_boss else "mob"
+    title = f"💀 {_MOB_ADJECTIVES.get(rarity, _MOB_ADJECTIVE_FALLBACK)} {name}! 💀"
+    if special is not None:
+        title = f"💀 {special.name}! 💀"
     embed = discord.Embed(
-        title=f"💀 {_MOB_ADJECTIVES.get(rarity, _MOB_ADJECTIVE_FALLBACK)} {name}! 💀",
+        title=title,
         description=(f"Na polowaniu pojawił się {_MOB_KINDS.get(rarity, _MOB_KIND_FALLBACK)} potwór! ⚔️"
                      + add_desc),
         color=_MOB_COLOURS.get(rarity, _MOB_COLOUR_FALLBACK))
@@ -536,7 +544,7 @@ async def send_mob_image(scene: "Scene", rarity: int, *, note: str = "") -> tupl
             if avatar:
                 await scene.send(str(avatar))
         else:
-            picture = _mob_picture(rarity)
+            picture = (special.picture() if special is not None else None) or _mob_picture(rarity)
             if picture.is_file():
                 await scene.send(file_path=picture)
             else:
@@ -549,7 +557,8 @@ async def send_mob_image(scene: "Scene", rarity: int, *, note: str = "") -> tupl
         await panel.view.close()
         raise
     await _keep_panel(scene.channel, panel)
-    log.info("Monster shown: rarity %s, player monster: %s.", rarity, boss_player)
+    log.info("Monster shown: rarity %s, player monster: %s%s.", rarity, boss_player,
+             f", special: {special.place_id}" if special is not None else "")
     return is_player_boss, boss_player
 
 

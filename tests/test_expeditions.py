@@ -337,3 +337,208 @@ async def test_the_cog_passes_the_wanted_place_to_the_event(game, monkeypatch):
     await cog._run(EventType.HUNTING)
     assert seen == ["loch"]
 
+
+
+# -- the special monster of a place (owner, 2026-12-03) ------------------------------------------------
+
+MONSTER_NAMES = {"loch": "Klucznik", "twierdza": "Kamienny gryf", "swiatynia": "Wąż piasków",
+                 "grota": "Mroźny rosomak", "bagna": "Ropuch z ognikiem"}
+
+
+@pytest.fixture
+def monster_hunt(monkeypatch):
+    """The fight replaced, the real monster picture/embed kept: (rarity, hunter, loot source) of each hunt."""
+    calls: list = []
+
+    async def hunt_mobs(scene, rarity, is_player_boss, player_boss, player=None):
+        calls.append((rarity, player, is_player_boss, items.current_source("world-default")))
+        return True
+
+    monkeypatch.setattr(events.daily, "hunt_mobs", hunt_mobs)
+    return calls
+
+
+def test_every_variant_has_its_monster_with_a_picture_in_the_game():
+    _, variants, problems = expeditions.load()
+    assert problems == []
+    for place in variants:
+        monster = place.monster
+        assert monster is not None and monster.name == MONSTER_NAMES[place.id] and monster.place_id == place.id
+        assert (monster.chance, monster.rarity) == (15.0, 2) and monster.line.startswith("*")
+        real = expeditions.ASSETS_DIR / "events" / "expeditions" / place.id / "2.png"
+        assert real.is_file() and real.stat().st_size > 100_000
+    assert expeditions.forest().monster is None and expeditions.forest().active_monster is None
+
+
+def test_the_monster_comes_only_with_its_picture(pictures):
+    pictures("loch", 0)
+    pictures("grota", 2)                                      # the monster's picture without the entry: no place
+    places = {place.id: place for place in expeditions.places()[0]}
+    assert set(places) == {"las", "loch"} and places["loch"].active_monster is None
+    pictures("loch", 2)
+    loch = expeditions.choose(expeditions.places()[0], "loch")
+    assert loch.active_monster is loch.monster and loch.monster.picture().name == "2.png"
+
+
+@pytest.mark.parametrize(("monster", "reason"), [
+    ("Klucznik", "musi być obiektem"),
+    ({"line": "*x*"}, "brak pól name"),
+    ({"name": "K", "line": "*x*", "kolor": 1}, "nieznane pola kolor"),
+    ({"name": "", "line": "*x*"}, "`name`"),
+    ({"name": "K" * 61, "line": "*x*"}, "`name`"),
+    ({"name": "K", "line": 5}, "`line`"),
+    ({"name": "K", "line": "*x*", "chance_percent": 101}, "`chance_percent`"),
+    ({"name": "K", "line": "*x*", "chance_percent": True}, "`chance_percent`"),
+    ({"name": "K", "line": "*x*", "rarity": 3}, "`rarity`"),
+    ({"name": "K", "line": "*x*", "rarity": True}, "`rarity`"),
+])
+def test_a_broken_monster_leaves_only_the_monster_out(tmp_path, monkeypatch, monster, reason):
+    data = shipped()
+    data["variants"][0]["monster"] = monster
+    write_config(tmp_path, monkeypatch, data)
+    _, variants, problems = expeditions.load()
+    assert [place.id for place in variants] == ["loch", "twierdza", "swiatynia", "grota", "bagna"]
+    assert variants[0].monster is None and variants[1].monster is not None
+    assert len(problems) == 1 and reason in problems[0] and "`loch`" in problems[0]
+
+
+def test_the_monster_s_defaults_and_a_variant_without_one(tmp_path, monkeypatch):
+    data = shipped()
+    data["variants"][0]["monster"] = {"name": "Klucznik", "line": "*Brzęk...*"}
+    del data["variants"][1]["monster"]
+    write_config(tmp_path, monkeypatch, data)
+    _, variants, problems = expeditions.load()
+    assert problems == [] and (variants[0].monster.chance, variants[0].monster.rarity) == (15.0, 2)
+    assert variants[1].monster is None
+
+
+def test_only_a_place_with_an_active_monster_draws_for_it(pictures, monkeypatch):
+    draws = []
+    monkeypatch.setattr(expeditions.random, "random", lambda: draws.append(1) or 0.5)
+    pictures("loch", 0)
+    forest, loch = expeditions.places()[0]
+    assert expeditions.rolls_monster(forest) is None and expeditions.rolls_monster(loch) is None
+    assert draws == []                                        # (no picture 2: not even a die is rolled)
+    pictures("loch", 2)
+    loch = expeditions.choose(expeditions.places()[0], "loch")
+    assert expeditions.rolls_monster(loch) is None and draws == [1]          # 50 >= 15
+    monkeypatch.setattr(expeditions.random, "random", lambda: 0.149)
+    assert expeditions.rolls_monster(loch) is loch.monster                    # 14.9 < 15
+    monkeypatch.setattr(expeditions.random, "random", lambda: 0.15)
+    assert expeditions.rolls_monster(loch) is None
+    assert expeditions.rolls_monster(loch, forced=True) is loch.monster
+    assert expeditions.rolls_monster(forest, forced=True) is None
+
+
+async def test_the_special_monster_s_hunt(game, monster_hunt, pictures, monkeypatch):
+    pictures("loch", 0, 2)
+    monkeypatch.setattr(expeditions.random, "random", lambda: 0.0)
+    ala = game.add_member("Ala")
+    task = asyncio.ensure_future(events.spawn_hunting(game.scene(), "loch"))
+    panel = await game.wait_for_buttons("join")
+    await game.click(panel, ala, "join")
+    assert await task is True
+    picture, card = game.channel.messages[-2:]
+    assert picture.files == ["2.png"]
+    embed = card.embeds[0]
+    assert embed.title == "💀 Klucznik! 💀" and embed.colour.value == 0xFCBA03
+    assert embed.description.startswith("Na polowaniu pojawił się UNIKALNY potwór! ⚔️\n\n*Brzęk kluczy w ciemności")
+    assert card.button_labels == ["Dołącz do polowania"]
+    assert monster_hunt == [(2, ala, False, "special:loch")]
+
+
+async def test_the_forced_monster_and_a_lost_draw(game, monster_hunt, pictures, monkeypatch, quick):
+    pictures("bagna", 0, 2)
+    monkeypatch.setattr(expeditions.random, "random", lambda: 0.99)
+    monkeypatch.setattr(events.random, "randint", lambda low, high: 0)       # rarity 1 for the ordinary one
+    ala = game.add_member("Ala")
+    for forced, expected in ((False, (1, "world-default")), (True, (2, "special:bagna"))):
+        task = asyncio.ensure_future(events.spawn_hunting(game.scene(), "bagna", force_monster=forced))
+        panel = await game.wait_for_buttons("join")
+        await game.click(panel, ala, "join")
+        assert await task is True
+        rarity, _player, _posing, source = monster_hunt[-1]
+        assert (rarity, source) == expected
+    titles = [message.embeds[0].title for message in game.channel.messages if message.embeds
+              and "💀" in str(message.embeds[0].title)]
+    assert titles == ["💀 Rzadki mob! 💀", "💀 Ropuch z ognikiem! 💀"]
+
+
+async def test_a_player_posing_as_the_monster_wins(game, monster_hunt, pictures, monkeypatch):
+    from altermmo.features import modifiers
+
+    pictures("loch", 0, 2)
+    patron = game.add_member("Patron")
+    await modifiers.modify_modifiers(game.bot, "player_id", patron.id)
+    ala = game.add_member("Ala")
+    task = asyncio.ensure_future(events.spawn_hunting(game.scene(), "loch", force_monster=True))
+    panel = await game.wait_for_buttons("join")
+    await game.click(panel, ala, "join")
+    assert await task is True
+    avatar, card = game.channel.messages[-2:]
+    assert avatar.files == [] and card.embeds[0].title == "💀 Unikalny Patron! 💀"
+    assert "Brzęk" not in card.embeds[0].description
+    assert monster_hunt == [(2, ala, True, "world-default")]                # (no special loot for a player)
+
+
+async def test_the_forest_draws_exactly_as_before(game, hunt, pictures, quick, monkeypatch):
+    monkeypatch.setattr(expeditions.random, "random", lambda: pytest.fail("the forest rolled for a monster"))
+    pictures("loch", 0, 2)
+    assert await events.spawn_hunting(game.scene(), "las") is False
+
+
+def test_the_special_source_is_a_part_of_the_world_and_never_of_the_forest():
+    from altermmo.features import items as items_module
+
+    branch_row = {"id": 29, "descr": "Martwa Gałązka", "weight": 5, "sources": ["forest"]}
+    world_row = {"id": 1, "descr": "x", "weight": 5}
+    own_row = {"id": 99, "descr": "y", "weight": 5, "sources": ["special:loch"]}
+    source = items_module.special_source("loch")
+    assert source == "special:loch" and items_module.is_source(source)
+    assert not items_module.drops_here(branch_row, source)                     # the Gałązka stays in the forest
+    assert items_module.drops_here(world_row, source) and items_module.drops_here(own_row, source)
+    assert not items_module.drops_here(own_row, items_module.SOURCE_WORLD)
+    assert not items_module.drops_here(own_row, items_module.special_source("bagna"))
+    assert items_module.drops_here({"sources": ["world"]}, source)
+    # (a forest monster one day: special:las -> forest -> world)
+    assert items_module.drops_here(branch_row, items_module.special_source("las"))
+    for name in ("special:", "special:Loch", "special:lo ch", 5, None, "nowhere"):
+        assert not items_module.is_source(name)
+    assert all(items_module.is_source(name) for name in items_module.SOURCES)
+
+
+async def test_spawn_event_hunting_with_its_monster(game, pictures, monkeypatch):
+    pictures("twierdza", 0, 2)
+    pictures("loch", 0)
+    cog = events_cog.EventsCog(game.bot)
+    ctx = SimpleNamespace(bot=game.bot, channel=game.channel, author=game.add_member("Admin"))
+    asked = []
+
+    async def run_one_event(forced=None):
+        asked.append((cog._hunt_wanted, cog._hunt_monster))
+        return forced
+
+    monkeypatch.setattr(cog, "run_one_event", run_one_event)
+    await cog._forced(ctx, EventType.HUNTING, "twierdza!")
+    await cog._forced(ctx, EventType.HUNTING, "twierdza")
+    await cog._forced(ctx, EventType.HUNTING, "loch!")
+    assert game.channel.contains("Miejsce `loch` nie ma wyjątkowego potwora")
+    await cog._forced(ctx, EventType.HUNTING, "grota!")
+    assert game.channel.contains("Nie znam miejsca `grota`")
+    assert asked == [("twierdza", True), ("twierdza", False)] and cog._hunt_monster is False
+
+
+async def test_the_cog_passes_the_forced_monster(game, monkeypatch):
+    cog = events_cog.EventsCog(game.bot)
+    seen = []
+
+    async def spawn_hunting(scene, wanted=None, **kwargs):
+        seen.append((wanted, kwargs))
+        return False
+
+    monkeypatch.setattr(events, "spawn_hunting", spawn_hunting)
+    cog._hunt_wanted, cog._hunt_monster = "loch", True
+    await cog._run(EventType.HUNTING)
+    cog._hunt_monster = False
+    await cog._run(EventType.HUNTING)
+    assert seen == [("loch", {"force_monster": True}), ("loch", {})]
