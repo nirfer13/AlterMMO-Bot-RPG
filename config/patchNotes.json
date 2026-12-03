@@ -318,5 +318,13 @@
         "changes": [
             "🗺️ Mroczny las ma towarzystwo - łowcy trafiają teraz także w inne, równie nieprzyjazne zakątki. Kto wie, co w nich mieszka..."
         ]
+    },
+    {
+        "id": 31,
+        "date": "2026-12-03",
+        "title": "Bez wpisu do albumu",
+        "changes": [
+            "🔥 Wspierający przy każdym poświęceniu mogą wybrać **Potwierdzam bez dodawania do albumu** - towarzysz albo jajko odejdzie wtedy bez śladu w **!album**."
+        ]
     }
 ]

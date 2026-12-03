@@ -2923,3 +2923,70 @@ def test_a_page_in_words_fits_whatever_it_was():
     assert plain.image.url is None and plain.description.endswith("…") and plain.color == embed.color
     short = dungeon.plain_page(discord.Embed(title="Komora", description="Opis"))
     assert (short.title, short.description) == ("Komora", "Opis")
+
+
+# -- "Potwierdzam bez dodawania do albumu" (owner, 2026-12-03) ----------------------------------------
+
+
+async def test_a_swap_confirmed_without_the_album_keeps_nothing(game_db, luck, no_modifier):
+    """The first answer skips the album: the second question says so and has no such button of its own."""
+    game, db = game_db, game_db.bot.db
+    ala = game.add_member("Ala", roles=[PATRON])
+    await make_owner(db, ala.id, pet_id=1, pet_id_alt1=2, pet_id_alt2=3, pet_id_alt3=4, pet_id_alt4=5)
+    for pet_id in range(1, 6):
+        await make_pet(db, pet_id, level=2, name=f"Pet{pet_id}")
+    _mine, message = await leave(game, ala, 4)
+    asked: list = []
+    game.channel.send_hooks.append(lambda sent: asked.append((sent.content, sent.button_labels)) if asks(sent) else None)
+    game.auto_click(ala, "pick", values=["3:4"])
+    game.auto_click(ala, pets.NO_ALBUM, when=lambda sent: "pytanie 1 z 2" in sent.content)
+    game.auto_click(ala, "yes", when=lambda sent: "pytanie 2 z 2" in sent.content)
+    await game.click(message, ala, "egg-swap")
+    _menu, (first, first_labels), (second, second_labels) = asked
+    assert first_labels == ["Potwierdzam", pets.NO_ALBUM_LABEL, "Anuluj"] and second_labels == ["Potwierdzam", "Anuluj"]
+    assert "zachowasz go w albumie" in first
+    assert "zachowasz go w albumie" not in second and dungeon.NOT_KEPT_PET in second
+    assert await db.fetchval("SELECT COUNT(*) FROM PETS WHERE PET_ID = 4") == 0 and no_modifier == [ala.id]
+    assert await album_of(db, ala) == [] and fates(game, ala) == [pets.EGG_SWAPPED]
+
+
+async def test_the_second_swap_question_can_skip_the_album_too(game_db, luck, no_modifier):
+    game, db = game_db, game_db.bot.db
+    ala = game.add_member("Ala", roles=[PATRON])
+    await make_owner(db, ala.id, pet_id=1, pet_id_alt1=2, pet_id_alt2=3, pet_id_alt3=4, pet_id_alt4=5)
+    for pet_id in range(1, 6):
+        await make_pet(db, pet_id, level=2, name=f"Pet{pet_id}")
+    _mine, message = await leave(game, ala, 4)
+    game.auto_click(ala, "pick", values=["3:4"])
+    game.auto_click(ala, "yes", when=lambda sent: "pytanie 1 z 2" in sent.content)
+    game.auto_click(ala, pets.NO_ALBUM, when=lambda sent: "pytanie 2 z 2" in sent.content)
+    await game.click(message, ala, "egg-swap")
+    assert await album_of(db, ala) == [] and fates(game, ala) == [pets.EGG_SWAPPED] and no_modifier == [ala.id]
+
+
+async def test_the_egg_itself_sacrificed_without_the_album(game_db, luck, no_modifier):
+    game, db = game_db, game_db.bot.db
+    ala = game.add_member("Ala", roles=[PATRON])
+    await make_owner(db, ala.id, pet_id=1)
+    await make_pet(db, 1, level=1)
+    _mine, message = await leave(game, ala, 5)
+    asked: list = []
+    game.channel.send_hooks.append(lambda sent: asked.append(sent.button_labels) if asks(sent) else None)
+    game.auto_click(ala, pets.NO_ALBUM)
+    await game.click(message, ala, "egg-sacrifice")
+    assert asked[0] == ["Potwierdzam", pets.NO_ALBUM_LABEL, "Anuluj"]
+    assert fates(game, ala) == [pets.EGG_SACRIFICED, ""] and await album_of(db, ala) == []
+    assert no_modifier == [ala.id] and not game.channel.contains("Twój towarzysz trafił do albumu")
+
+
+async def test_the_mine_offers_no_album_button_to_somebody_without_an_album(game_db, luck, no_modifier):
+    game, db = game_db, game_db.bot.db
+    ola = game.add_member("Ola")
+    await make_owner(db, ola.id, pet_id=1)
+    await make_pet(db, 1, level=1)
+    _mine, message = await leave(game, ola, 5)
+    asked: list = []
+    game.channel.send_hooks.append(lambda sent: asked.append(sent.button_labels) if asks(sent) else None)
+    game.auto_click(ola, "yes")
+    await game.click(message, ola, "egg-sacrifice")
+    assert asked[0] == ["Potwierdzam", "Anuluj"] and fates(game, ola)[0] == pets.EGG_SACRIFICED

@@ -451,7 +451,8 @@ async def test_a_supporters_sacrifice_is_saved_in_the_album(game_db, sacrifices)
 
     question = next(m for m in game_db.channel.sent if ASK in m.content)
     assert question.content == (f"Czy jesteś pewien, że chcesz porzucić swojego towarzysza <@{player.id}>? "
-                                f"{MONKAS} Jako wspierający zachowasz go w swoim albumie (**!album**). "
+                                f"{MONKAS} Jako wspierający zachowasz go w swoim albumie (**!album**), chyba że klikniesz "
+                                "**Potwierdzam bez dodawania do albumu**. "
                                 "Kliknij **Potwierdzam** albo wpisz **!potwierdzam**.")
     assert question.content.endswith(pets.CONFIRM_HINT)
     assert await pet_row(db, 5) is None and await pet_row(db, 6) is not None

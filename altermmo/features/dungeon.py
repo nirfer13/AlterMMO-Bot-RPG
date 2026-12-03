@@ -290,8 +290,10 @@ MSG_SWAP_FIRST = ("<@{player_id}>, jajo zajmie miejsce {place} w stajni, a stoj�
 MSG_SWAP_SECOND = ("<@{player_id}>, pytam drugi raz: {pet} z miejsca {place} zostanie **poświęcony na zawsze**"
                    "{kept} i nie da się tego cofnąć. Potwierdzasz? (pytanie 2 z 2) ")
 MSG_SACRIFICE_EGG = ("<@{player_id}>, czy na pewno chcesz **poświęcić to jajo**{kept}? Tego nie da się cofnąć. ")
-KEPT_PET = " (jako wspierający zachowasz go w albumie - **!album**)"
-KEPT_EGG = " (jako wspierający zachowasz je w albumie - **!album**)"
+KEPT_PET = " (jako wspierający zachowasz go w albumie **!album**, chyba że klikniesz **Potwierdzam bez dodawania do albumu**)"
+KEPT_EGG = " (jako wspierający zachowasz je w albumie **!album**, chyba że klikniesz **Potwierdzam bez dodawania do albumu**)"
+#: The second question after "Potwierdzam bez dodawania do albumu" in the first (pets.NO_ALBUM).
+NOT_KEPT_PET = " (bez dodawania do albumu)"
 PET_WITHOUT_DATA = "towarzysz bez danych (nr {pet_id})"
 
 SUMMARY_TITLE = "⛏️ Kopalnia Ostatniej Lampy została zamknięta"
@@ -1603,11 +1605,12 @@ async def _egg_clicked(mine: Mine, expedition: Expedition, key: str, interaction
             elif mine.closed or expedition.state != EGGS or expedition.egg_index() != index:
                 expedition.notice = MSG_TOO_LATE
             elif key == "egg-swap":
-                place, pet_id, name = decision
+                place, pet_id, name, keep = decision
                 await _settle_egg(mine, expedition, index, member, pets.EGG_SWAP, place=place,
-                                  expected_pet=pet_id, pet=name)
+                                  expected_pet=pet_id, pet=name, keep_in_album=keep)
             else:
-                await _settle_egg(mine, expedition, index, member, pets.EGG_SACRIFICE)
+                await _settle_egg(mine, expedition, index, member, pets.EGG_SACRIFICE,
+                                  keep_in_album=decision != pets.NO_ALBUM)
             expedition.touch()
     finally:
         expedition.asking = False
@@ -1624,8 +1627,12 @@ def _may_ask(mine: Mine) -> bool:
     return is_open(mine.bot, mine) and not _busy(mine.bot, mine.channel)
 
 
-async def _ask_swap(mine: Mine, member: Any) -> tuple[int, int, str] | None:
+async def _ask_swap(mine: Mine, member: Any) -> tuple[int, int, str, bool] | None:
     """Which stabled pet gives its place to the egg - and two "yes" in a row; None: nothing was decided.
+
+    The last item: whether a supporter's pet goes into his album - False once
+    he answered either question with "Potwierdzam bez dodawania do albumu"
+    (the second question then says so and has no such button of its own).
 
     The pets are listed the way the stable lists them.  Each question names
     the pet and says that it cannot be undone; a "no", no answer or a closed
@@ -1655,18 +1662,25 @@ async def _ask_swap(mine: Mine, member: Any) -> tuple[int, int, str] | None:
     name = pets._pet_line(row) if row is not None else PET_WITHOUT_DATA.format(pet_id=pet_id)
     # A pet with an aura: both questions say that it is lost with the pet (an album copy is only a picture).
     warning = auras.sacrifice_warning(row) if row is not None else ""
+    keep = True
     for question in (MSG_SWAP_FIRST, MSG_SWAP_SECOND):
         if not _may_ask(mine):
             return None
-        kept = KEPT_PET if patrons.check_if_patron(member) else ""
+        supporter = patrons.check_if_patron(member)
+        kept = (KEPT_PET if keep else NOT_KEPT_PET) if supporter else ""
         text = question.format(player_id=player_id, place=place, pet=name, kept=kept) + (warning + " " if warning else "")
-        if not await _confirm(mine, member, text):
+        choice = await _confirm(mine, member, text, extra=pets.no_album_choice(supporter and keep))
+        if choice is None:
             return None
-    return place, pet_id, name
+        keep = keep and choice != pets.NO_ALBUM
+    return place, pet_id, name, keep
 
 
-async def _confirm(mine: Mine, member: Any, question: str) -> bool:
-    """One "are you sure?" of an egg decision; True only for a clear "yes" to THIS question.
+async def _confirm(mine: Mine, member: Any, question: str, *, extra: ui.Choice | None = None) -> str | None:
+    """One "are you sure?" of an egg decision; None unless it was a clear "yes" to THIS question.
+
+    The "yes" is the key of the button (``"yes"``, or ``extra``'s - e.g.
+    ``pets.NO_ALBUM``); a typed answer is ``"yes"``.
 
     ``ui.confirm`` listens for the typed word before it posts the question (a
     quick answer is never lost) - so a ``!potwierdzam`` typed once more while
@@ -1678,15 +1692,15 @@ async def _confirm(mine: Mine, member: Any, question: str) -> bool:
     """
     answer = await ui.confirm(mine.bot, mine.channel, member, question + pets.CONFIRM_HINT,
                               timeout=timing.timeout(pets.CONFIRM_TIMEOUT), typed=pets.CONFIRM_WORD,
-                              allowed_mentions=_mention_only(member))
+                              extra=extra, allowed_mentions=_mention_only(member))
     await io.safe_delete(answer.message)
     if not answer:
-        return False
+        return None
     if answer.typed is not None and not _newer(answer.typed, answer.message):
         log.info("Mine: a typed confirmation of %s came before its question was posted - it is no answer.",
                  getattr(member, "id", "?"))
-        return False
-    return True
+        return None
+    return answer.choice or "yes"
 
 
 def _newer(message: Any, than: Any) -> bool:
@@ -1697,16 +1711,22 @@ def _newer(message: Any, than: Any) -> bool:
         return False
 
 
-async def _ask_sacrifice(mine: Mine, member: Any) -> bool | None:
-    """One "are you sure?" before the egg itself is sacrificed; None: the player did not say yes."""
+async def _ask_sacrifice(mine: Mine, member: Any) -> str | None:
+    """One "are you sure?" before the egg itself is sacrificed; None: the player did not say yes.
+
+    The answer is ``"yes"`` or ``pets.NO_ALBUM`` (a supporter's "Potwierdzam bez dodawania do albumu").
+    """
     if not _may_ask(mine):
         return None
-    kept = KEPT_EGG if patrons.check_if_patron(member) else ""
-    return True if await _confirm(mine, member, MSG_SACRIFICE_EGG.format(player_id=int(member.id), kept=kept)) else None
+    supporter = patrons.check_if_patron(member)
+    kept = KEPT_EGG if supporter else ""
+    return await _confirm(mine, member, MSG_SACRIFICE_EGG.format(player_id=int(member.id), kept=kept),
+                          extra=pets.no_album_choice(supporter))
 
 
 async def _settle_egg(mine: Mine, expedition: Expedition, index: int, member: Any, where: str, *,
-                      place: int | None = None, expected_pet: int | None = None, pet: str = "") -> None:
+                      place: int | None = None, expected_pet: int | None = None, pet: str = "",
+                      keep_in_album: bool = True) -> None:
     """Carry out the player's choice for egg ``index`` - its own transaction, its own saved step.
 
     Called under the expedition's lock, with no await since the caller checked
@@ -1728,7 +1748,8 @@ async def _settle_egg(mine: Mine, expedition: Expedition, index: int, member: An
         return
     scene = Scene(bot=bot, channel=mine.channel, author=member)
     try:
-        placed = await pets.place_egg(scene, member, entry["egg"], where, place=place, expected_pet=expected_pet)
+        placed = await pets.place_egg(scene, member, entry["egg"], where, place=place, expected_pet=expected_pet,
+                                      keep_in_album=keep_in_album)
     except album.NotSaved as exc:  # rolled back: nothing was sacrificed, the egg is still the player's to place
         entry["fate"] = UNDECIDED
         expedition.notice = MSG_ALBUM_FAILED

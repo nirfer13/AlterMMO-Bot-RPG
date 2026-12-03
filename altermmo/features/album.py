@@ -442,7 +442,7 @@ MSG_SUPPORTERS_ONLY = ("Album towarzyszy jest dla wspierających ({groups}) <:Pe
                        "Wesprzyj AlterMMO: {links}")
 MSG_TITLE = "📖 Album towarzyszy"
 MSG_OVERVIEW = "<@{player_id}>, w Twoim albumie {entries}.\nKolekcja: **{count} z {total}**"
-MSG_EMPTY = ("<@{player_id}>, Twój album jest jeszcze pusty. Każdy towarzysz, którego poświęcisz "
+MSG_EMPTY = ("<@{player_id}>, Twój album jest jeszcze pusty. Towarzysz, którego poświęcisz "
              "(**!porzucam**), zostanie w nim na zawsze - chyba że sam go usuniesz "
              "<:peepoBlush:984769061340737586>\nKolekcja: **0 z {total}**")
 #: One species of the collection: its HATCHED stages only (an egg does not tell its species).
@@ -491,9 +491,9 @@ MSG_PLAIN_REMOVED = "Usunięto z albumu **{count}** bez ozdób, <@{player_id}>. 
 MSG_PLAIN_CANCELLED = "*Wpisy zostają w albumie.*"
 
 #: The sacrifice (``pets.discard_pet``) of a supporter: in the question, before ``pets.CONFIRM_HINT`` ...
-MSG_DISCARD_KEPT = "Jako wspierający zachowasz go w swoim albumie (**!album**). "
+MSG_DISCARD_KEPT = "Jako wspierający zachowasz go w swoim albumie (**!album**), chyba że klikniesz **Potwierdzam bez dodawania do albumu**. "
 #: The same for an egg sacrificed from the pouch ("jajko": neuter - review 2026-12-03).
-MSG_DISCARD_KEPT_EGG = "Jako wspierający zachowasz je w swoim albumie (**!album**). "
+MSG_DISCARD_KEPT_EGG = "Jako wspierający zachowasz je w swoim albumie (**!album**), chyba że klikniesz **Potwierdzam bez dodawania do albumu**. "
 #: ... and after it.
 MSG_DISCARD_SAVED = ("Twój towarzysz trafił do albumu, <@{player_id}> <:peepoBlush:984769061340737586> "
                      "Zajrzyj do niego: **!album**.")

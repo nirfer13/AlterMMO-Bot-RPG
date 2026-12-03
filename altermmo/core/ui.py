@@ -860,6 +860,8 @@ class Confirmation:
     interaction: Any = None
     #: Set when the answer was typed.
     typed: Any = None
+    #: The key of the button that answered ("yes", "no" or the ``extra`` one); "" when typed or not answered.
+    choice: str = ""
 
     def __bool__(self) -> bool:
         return self.confirmed
@@ -867,14 +869,20 @@ class Confirmation:
 
 async def confirm(bot: Any, channel: Any, member: Any, content: str | None = None, *,
                   timeout: float, yes_label: str = "Potwierdzam", no_label: str = "Anuluj",
-                  typed: str | None = "!potwierdzam", **send_kwargs: Any) -> Confirmation:
+                  typed: str | None = "!potwierdzam", extra: Choice | None = None,
+                  **send_kwargs: Any) -> Confirmation:
     """Ask ``member`` a yes/no question with two buttons only they can use.
 
     The old way - typing ``!potwierdzam`` - keeps working (``typed``; None
     switches it off).  The bot listens before it asks, so a quick answer is
     never lost.  Sending the question may raise, like :func:`io.send`.
+
+    ``extra``: a second "yes" button between the two (e.g. a sacrifice without
+    the album, ``pets.NO_ALBUM``); its click confirms too and the answer's
+    ``choice`` is its key.  A typed answer is the plain "yes".
     """
     choices = [Choice("yes", yes_label, emoji="✅", style=discord.ButtonStyle.success),
+               *([extra] if extra is not None else []),
                Choice("no", no_label, emoji="✖️", style=discord.ButtonStyle.secondary)]
     waiter: asyncio.Future | None = None
     if typed is not None:
@@ -899,7 +907,8 @@ async def confirm(bot: Any, channel: Any, member: Any, content: str | None = Non
             click = clicker.result()
             if click is None:
                 return Confirmation(False, timed_out=True, message=message)
-            return Confirmation(click.key == "yes", message=message, interaction=click.interaction)
+            confirmed = click.key == "yes" or (extra is not None and click.key == extra.key)
+            return Confirmation(confirmed, message=message, interaction=click.interaction, choice=click.key)
         return Confirmation(True, message=message, typed=waiter.result())  # type: ignore[union-attr]
     finally:
         for task in (clicker, waiter):

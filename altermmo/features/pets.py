@@ -521,6 +521,21 @@ MSG_UNSURE = "*Twój towarzysz spogląda na Ciebie niepewnie.*"
 MSG_ALONE_MAD = "Przecież jesteś sam... <:madge:882184635474386974>"
 #: Ends every "are you sure?" question (the buttons sit under it).
 CONFIRM_HINT = "Kliknij **Potwierdzam** albo wpisz **!potwierdzam**."
+#: A supporter's sacrifice question has a second "yes" (owner 2026-12-03): the pet / egg is sacrificed
+#: WITHOUT its album entry.  ``!potwierdzam`` and **Potwierdzam** keep it in the album as before.
+NO_ALBUM = "no-album"
+NO_ALBUM_LABEL = "Potwierdzam bez dodawania do albumu"
+NO_ALBUM_CHOICE = ui.Choice(NO_ALBUM, NO_ALBUM_LABEL, emoji="🔥", style=discord.ButtonStyle.danger)
+
+
+def no_album_choice(supporter: bool) -> ui.Choice | None:
+    """The extra button of a sacrifice question - only a supporter has an album to skip."""
+    return NO_ALBUM_CHOICE if supporter else None
+
+
+def wants_album(answer: ui.Confirmation) -> bool:
+    """False when the sacrifice was confirmed with :data:`NO_ALBUM_LABEL`."""
+    return answer.choice != NO_ALBUM
 MSG_ALREADY_WAITING = ("Już czekam na Twoje potwierdzenie. Kliknij **Potwierdzam** (albo wpisz "
                        "**!potwierdzam**) albo poczekaj, aż prośba wygaśnie.")
 MSG_NO_PET_DATA = "Nie znaleziono danych towarzysza."
@@ -3511,15 +3526,20 @@ async def discard_pet(scene: "Scene", *, expected_pet: int | None = None) -> boo
         ready = await missions_table_ready(bot)
         # An aura pet: the question says what is lost (the album's copy is only a picture).
         warning = auras.sacrifice_warning(await _pet(bot.db, _int(owner["pet_id"])))
+        supporter = patrons.check_if_patron(player)
         answer = await _confirm(
             scene, player,
             "Czy jesteś pewien, że chcesz porzucić swojego towarzysza <@" + str(player_id)
             + ">? <:MonkaS:882181709100097587> " + (warning + " " if warning else "")
-            + (album.MSG_DISCARD_KEPT if patrons.check_if_patron(player) else "") + CONFIRM_HINT)
+            + (album.MSG_DISCARD_KEPT if supporter else "") + CONFIRM_HINT,
+            extra=no_album_choice(supporter))
         if not answer:
             await scene.send("*Twój towarzysz oddycha z ulgą...*")
             return False
-        keeps = patrons.check_if_patron(player)  # the status at the moment of the sacrifice
+        # The status at the moment of the sacrifice - and not when he chose to skip the album.
+        keeps = patrons.check_if_patron(player) and wants_album(answer)
+        if not wants_album(answer):
+            log.info("Player %s sacrifices pet %s without the album.", player_id, _int(owner["pet_id"]))
         # The pet that is active *now* goes, together with its row in PETS (into the album).
         away: tuple[str, Any] | None = None
         try:
@@ -4231,7 +4251,8 @@ class EggPlaced(NamedTuple):
 
 
 async def place_egg(scene: "Scene", player: Any, egg: dict[str, Any], where: str, *, place: Any = None,
-                    expected_pet: int | None = None, announce: bool = True) -> EggPlaced:
+                    expected_pet: int | None = None, announce: bool = True,
+                    keep_in_album: bool = True) -> EggPlaced:
     """Store a rolled egg (:func:`roll_egg`) where the player said - or sacrifice it.
 
     ONE transaction under the player's lock, with the state read again in it:
@@ -4266,14 +4287,15 @@ async def place_egg(scene: "Scene", player: Any, egg: dict[str, Any], where: str
     committed is reported in any case.  ``announce=False`` keeps the hooks
     quiet (an egg placed while the channel belongs to somebody else).
     Whether the player supports is asked at this moment (``player``: a
-    member, or a bare id that is looked up).
+    member, or a bare id that is looked up).  ``keep_in_album=False``: he
+    confirmed the sacrifice with :data:`NO_ALBUM_LABEL` - nothing is kept.
     """
     bot = scene.bot
     player_id = _pid(player)
     member = player if getattr(player, "roles", None) is not None else None
     if member is None and where in (EGG_SWAP, EGG_SACRIFICE):
         member = await bot.member(player_id)
-    keeps = member is not None and patrons.check_if_patron(member)
+    keeps = keep_in_album and member is not None and patrons.check_if_patron(member)
     upgrades, big = await _owner_shape(bot)
     cosmetics, frames = await _cosmetic_state(bot)
     ready = await missions_table_ready(bot)
@@ -5010,12 +5032,16 @@ async def discard_pouch_egg(scene: "Scene", pet_id: int) -> bool:
                                                                       _owner_columns(upgrades, big))).eggs}:
             await scene.send(MSG_POUCH_EGG_GONE.format(player_id=player_id))
             return False
+        supporter = patrons.check_if_patron(player)
         answer = await _confirm(scene, player, MSG_POUCH_DISCARD_ASK.format(player_id=player_id)
-                                + (album.MSG_DISCARD_KEPT_EGG if patrons.check_if_patron(player) else "") + CONFIRM_HINT)
+                                + (album.MSG_DISCARD_KEPT_EGG if supporter else "") + CONFIRM_HINT,
+                                extra=no_album_choice(supporter))
         if not answer:
             await scene.send(MSG_POUCH_DISCARD_NO)
             return False
-        keeps = patrons.check_if_patron(player)
+        keeps = patrons.check_if_patron(player) and wants_album(answer)
+        if not wants_album(answer):
+            log.info("Player %s sacrifices pouch egg %s without the album.", player_id, pet_id)
         ready = await missions_table_ready(bot)
         column = None
         kept, tier = None, ""

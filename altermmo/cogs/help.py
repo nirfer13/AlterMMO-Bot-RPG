@@ -78,7 +78,7 @@ HELP_FIELDS: tuple[tuple[str, str], ...] = (
 - !modlitwa - Gdy pojawi się kapliczka, modlitwą (albo przyciskiem **Pomódl się**) można wpłynąć na statystyki kolejnego bossa.
 - !transformacja - Zmienia wygląd towarzysza (zużywa lustro wizualiów).
 - !osiagniecia - Pokazuje Twoje kolekcjonerskie osiągnięcia i ile ich już masz.
-- !album - Album Twoich poświęconych towarzyszy (każdy trafia tam po **!porzucam**): przeglądaj go i kompletuj kolekcję. Skrót !kolekcja.
+- !album - Album Twoich poświęconych towarzyszy (trafiają tam po **!porzucam**): przeglądaj go i kompletuj kolekcję. Skrót !kolekcja.
 - !rankingalbumow - Ranking najcenniejszych kolekcji wspierających. Pierwsze miejsce nosi rangę **Kolekcjoner Pupili** - dodatkowa szansa w giveawayach. Skróty !rankingkolekcji, !ra.
 Wszystkie benefity wspierających i sposoby wsparcia znajdziesz w przypiętym **Panelu gry** (przycisk **Przewodnik**)."""),
 )
