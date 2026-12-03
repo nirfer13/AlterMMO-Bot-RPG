@@ -1535,21 +1535,18 @@ def _pet_embed(player_id: int, pet: Any, items: Any, *, cosmetics: bool = True,
     """The pet's embed.  ``cosmetics``: whether its ornaments are shown (the owner supports).
 
     ``away``: the pet is on a companion mission - ``(when it is back, the
-    mission's name)``, said after the sentence of its class.  The summoning
-    scrolls (``items["summon_scrolls"]``, when read) are listed with the
-    other scrolls while the player has any.
+    mission's name)``, said after the sentence of its class.
 
     Only scrolls are listed (owner, 2026-12-01: only the scrolls and their
-    fragments, no mirror, no stones) - those two are in ``!przedmioty``.  A
+    fragments, no mirror, no stones) - those two are in ``!przedmioty``.  The
+    summoning scrolls are not listed either since 2026-12-03 (owner: "Usuń też
+    zwoje przywołania z tego, jak się sprawdza towarzysza") - ``!przedmioty``
+    and the mission board show them.  A
     hatched mythic pet has the line of its power (:data:`MSG_ABILITY_LINES`)
     after its aura's.
     """
-    summons = 0
-    with contextlib.suppress(KeyError, IndexError, TypeError):
-        summons = _int(items["summon_scrolls"])
     scroll_desc = (f"\n**📜 ZWOJE:**\nZwoje odrodzenia: {_int(items['reroll_scroll'])}\n" +
-                   f"Fragmenty zwojów: {_int(items['reroll_scroll_shard'])}" +
-                   (f"\nZwoje przywołania: {summons}" if summons > 0 else ""))
+                   f"Fragmenty zwojów: {_int(items['reroll_scroll_shard'])}")
 
     color, words = _class_look(pet)
     add_desc = f"\n\n{words}" if words else ""
@@ -1613,13 +1610,8 @@ _SHOW_COLUMNS = "PET_ID, REROLL_SCROLL, REROLL_SCROLL_SHARD, REBIRTH_STONES, MIR
 
 
 async def _load_shown_pet(bot: "AlterBot", player_id: int) -> tuple[str, Any, Any]:
-    """``(status, items, pet)`` of what ``!towarzysz`` shows; status ``alone`` / ``no_data`` / ``_OK``.
-
-    The items include the summoning scrolls when ``PETOWNER`` has their column
-    (:func:`mission_columns_available`).
-    """
-    columns = _SHOW_COLUMNS + (", SUMMON_SCROLLS" if await mission_columns_available(bot) else "")
-    owner = await _owner(bot.db, player_id, columns)
+    """``(status, items, pet)`` of what ``!towarzysz`` shows; status ``alone`` / ``no_data`` / ``_OK``."""
+    owner = await _owner(bot.db, player_id, _SHOW_COLUMNS)
     pet_id = _int(owner["pet_id"]) if owner is not None else 0
     if pet_id <= 0:
         return "alone", owner, None

@@ -483,7 +483,7 @@ async def test_the_pet_shown_says_it_is_on_a_mission_and_has_no_gameplay_buttons
     shown = game.channel.messages[-1]
     when = ui.when(await ends_at(db, mission))
     assert f"\n🧭 **Na zleceniu:** „{MISSION_NAME}” - wraca {when}" in shown.embeds[0].description
-    assert "Zwoje przywołania: 2" in shown.embeds[0].description
+    assert "przywołania" not in shown.embeds[0].description  # (owner, 2026-12-03: never in the pet's window)
     assert shown.button_labels == ["Stajnia"]
     await come_back(db, mission)
     await db.execute("UPDATE PETOWNER SET SUMMON_SCROLLS = 0")

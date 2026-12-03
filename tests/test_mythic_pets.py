@@ -418,7 +418,8 @@ def window_row(**columns) -> dict:
 def test_the_window_lists_only_the_scrolls():
     for level in (0, 2):
         text = pets._pet_embed(1, window_row(pet_lvl=level), ITEMS).description
-        assert "\n**📜 ZWOJE:**\nZwoje odrodzenia: 2\nFragmenty zwojów: 7\nZwoje przywołania: 1" in text
+        assert "\n**📜 ZWOJE:**\nZwoje odrodzenia: 2\nFragmenty zwojów: 7" in text
+        assert "przywołania" not in text  # (owner, 2026-12-03: not in the pet's window, even with one)
         assert "Kamien" not in text and "Lustr" not in text and "PRZEDMIOTY" not in text
 
 
