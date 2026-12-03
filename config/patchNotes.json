@@ -292,5 +292,15 @@
         "changes": [
             "🎓 Nowi łowcy, którzy w pierwszych walkach wpiszą słowo ze spacjami, dostaną podpowiedź i chwilę więcej - zamiast od razu przegrać."
         ]
+    },
+    {
+        "id": 28,
+        "date": "2026-12-03",
+        "title": "Porządki w stajni",
+        "changes": [
+            "👝 Jajko, które trafi do sakwy, obejrzysz od razu przyciskiem pod wiadomością - bez wyjmowania. Stamtąd też je wyjmiesz, odłożysz do stajni albo porzucisz.",
+            "📥 Towarzysza przeniesiesz do stajni jednym przyciskiem pod **!towarzysz**.",
+            "📜 Okno towarzysza jest krótsze - Zwoje przywołania znajdziesz w **!przedmioty**."
+        ]
     }
 ]
