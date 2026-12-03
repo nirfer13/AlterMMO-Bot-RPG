@@ -21,6 +21,10 @@ który od razu pokazuje album."
   player who has a Klucz do wieży (``tower.start_tower``, 2026-11-26): "Użyj
   klucza" is his ``!klucz`` - a gameplay click with the tower's own answers
   (``hub.tower_clicked(use_key=True)``), not a display.
+* :func:`pouch_view` goes under the line "nowe jajko trafia do sakwy" (owner, 2026-12-03: "Gdy jajo trafia
+  do sakwy, to daj również przycisk sprawdź jajo z sakwy, żeby ktoś nie musiał go wyciągać"): "Sprawdź jajo z
+  sakwy" shows THAT egg where it lies (``pets.show_pouch_egg``); its id names the egg too
+  (``altermmo:show:pouch:<id>:<pet>``) - the Duża sakwa holds two;
 * :func:`with_panel` adds "Wróć do Panelu gry" under the closing message of a
   fight or an event (owner, 2026-12-01: "Na koniec walk, eventów dawaj również
   przycisk wróć do panelu gry, który automatycznie przescrolluje kanał do góry
@@ -69,6 +73,9 @@ ENTRY_ID = ui.PREFIX + "show:entry:{player_id}:{entry_id}"
 MISSIONS_LABEL = "Zlecenia"
 MISSIONS_EMOJI = "🧭"
 MISSIONS_ID = ui.PREFIX + "show:missions:{player_id}:{mission_id}"
+POUCH_LABEL = "Sprawdź jajo z sakwy"
+POUCH_EMOJI = "👝"
+POUCH_ID = ui.PREFIX + "show:pouch:{player_id}:{pet_id}"
 KEY_LABEL = "Użyj klucza"
 KEY_EMOJI = "🗝️"
 KEY_ID = ui.PREFIX + "tower:key:{player_id}"
@@ -118,6 +125,11 @@ async def _show(interaction: Any, player_id: int, what: str, entry_id: int | Non
 
         async def show(scene: Any) -> Any:
             return await album.show_entry(scene, int(entry_id or 0))
+    elif what == "pouch":
+        from . import pets
+
+        async def show(scene: Any) -> Any:
+            return await pets.show_pouch_egg(scene, scene.author, int(entry_id or 0))
     else:
         show = hub.show_pet if what == "pet" else hub.show_album
     try:
@@ -216,6 +228,23 @@ class EntryButton(discord.ui.DynamicItem[discord.ui.Button],
         await _clicked(interaction, self.player_id, "entry", self.entry_id)
 
 
+class PouchButton(discord.ui.DynamicItem[discord.ui.Button],
+                  template=r"altermmo:show:pouch:(?P<player>[0-9]{1,20}):(?P<pet>[0-9]{1,20})"):
+    """"Sprawdź jajo z sakwy": one egg in one player's egg pouch, shown where it lies."""
+
+    def __init__(self, player_id: int, pet_id: int) -> None:
+        self.player_id, self.pet_id = int(player_id), int(pet_id)
+        super().__init__(discord.ui.Button(label=POUCH_LABEL, emoji=POUCH_EMOJI, style=discord.ButtonStyle.secondary,
+                                           custom_id=POUCH_ID.format(player_id=self.player_id, pet_id=self.pet_id)))
+
+    @classmethod
+    async def from_custom_id(cls, interaction: Any, item: Any, match: re.Match[str], /) -> "PouchButton":
+        return cls(int(match["player"]), int(match["pet"]))
+
+    async def callback(self, interaction: Any) -> None:
+        await _clicked(interaction, self.player_id, "pouch", self.pet_id)
+
+
 class MissionsButton(discord.ui.DynamicItem[discord.ui.Button],
                      template=r"altermmo:show:missions:(?P<player>[0-9]{1,20}):(?P<mission>[0-9]{1,20})"):
     """"Zlecenia" under a "towarzysz wrócił" post: the player's mission board (that result counts as seen)."""
@@ -270,6 +299,11 @@ def album_view(player_id: Any, entry_id: int | None = None) -> discord.ui.View:
     if entry_id is None:
         return _view(AlbumButton(player))
     return _view(AlbumButton(player), EntryButton(player, int(entry_id)))
+
+
+def pouch_view(player_id: Any, pet_id: int) -> discord.ui.View:
+    """The "Sprawdź jajo z sakwy" button of ``player_id`` (a member or an id) for the egg ``pet_id`` in his pouch."""
+    return _view(PouchButton(int(getattr(player_id, "id", player_id)), int(pet_id)))
 
 
 def missions_view(player_id: Any, mission_id: int) -> discord.ui.View:
@@ -341,7 +375,7 @@ def panel_view(bot: Any, channel: Any = None) -> discord.ui.View | None:
 def register(bot: Any) -> bool:
     """Make the shortcut buttons of messages posted before a restart work.  Call once; never raises."""
     try:
-        bot.add_dynamic_items(PetButton, AlbumButton, EntryButton, MissionsButton, KeyButton)
+        bot.add_dynamic_items(PetButton, AlbumButton, EntryButton, PouchButton, MissionsButton, KeyButton)
         return True
     except Exception:  # noqa: BLE001 - the buttons of old messages stay dead, nothing else
         log.exception("Could not register the shortcut buttons.")

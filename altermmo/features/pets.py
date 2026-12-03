@@ -1531,7 +1531,7 @@ def _class_look(pet: Any) -> tuple[int, str]:
 
 
 def _pet_embed(player_id: int, pet: Any, items: Any, *, cosmetics: bool = True,
-               away: tuple[datetime, str] | None = None) -> discord.Embed:
+               away: tuple[datetime, str] | None = None, pouch: bool = False) -> discord.Embed:
     """The pet's embed.  ``cosmetics``: whether its ornaments are shown (the owner supports).
 
     ``away``: the pet is on a companion mission - ``(when it is back, the
@@ -1544,9 +1544,15 @@ def _pet_embed(player_id: int, pet: Any, items: Any, *, cosmetics: bool = True,
     and the mission board show them.  A
     hatched mythic pet has the line of its power (:data:`MSG_ABILITY_LINES`)
     after its aura's.
+
+    ``pouch``: an egg in the player's egg pouch (:func:`show_pouch_egg`) - it says where it lies and
+    how to take it out instead of the scrolls (``items`` is not read then).
     """
-    scroll_desc = (f"\n**📜 ZWOJE:**\nZwoje odrodzenia: {_int(items['reroll_scroll'])}\n" +
-                   f"Fragmenty zwojów: {_int(items['reroll_scroll_shard'])}")
+    if pouch:
+        scroll_desc = "\n" + MSG_SHOWN_IN_POUCH
+    else:
+        scroll_desc = (f"\n**📜 ZWOJE:**\nZwoje odrodzenia: {_int(items['reroll_scroll'])}\n" +
+                       f"Fragmenty zwojów: {_int(items['reroll_scroll_shard'])}")
 
     color, words = _class_look(pet)
     add_desc = f"\n\n{words}" if words else ""
@@ -1566,9 +1572,10 @@ def _pet_embed(player_id: int, pet: Any, items: Any, *, cosmetics: bool = True,
     name, level = pet["pet_name"], _int(pet["pet_lvl"])
     if level == 0:
         title = f'Jajko {name}' if name != DEFAULT_NAME else 'Jajko'
-        description = ("Oto Twój towarzysz, <@" + str(player_id) + ">. Opiekuj się nim, a być może "
-                       "kiedyś coś z niego wyrośnie...\n" + ("\n" + cosmetic_lines if cosmetic_lines else "")
-                       + scroll_desc + add_desc)
+        opening = (MSG_POUCH_EGG_OPENING.format(player_id=player_id) if pouch else
+                   "Oto Twój towarzysz, <@" + str(player_id) + ">. Opiekuj się nim, a być może "
+                   "kiedyś coś z niego wyrośnie...\n")
+        description = (opening + ("\n" + cosmetic_lines if cosmetic_lines else "") + scroll_desc + add_desc)
     else:
         polish_type = POLISH_TYPES.get(pet["type"], "")
         title = f'{polish_type} {name}' if name != DEFAULT_NAME else f'{polish_type}'
@@ -1623,13 +1630,13 @@ async def _load_shown_pet(bot: "AlterBot", player_id: int) -> tuple[str, Any, An
 
 
 def _shown_embed(player_id: int, pet: Any, items: Any, *, cosmetics: bool = True,
-                 away: tuple[datetime, str] | None = None) -> tuple[discord.Embed, Path | None]:
+                 away: tuple[datetime, str] | None = None, pouch: bool = False) -> tuple[discord.Embed, Path | None]:
     """The pet's embed and its source picture (None: no picture; the embed then has no image).
 
     The picture is the plain illustration; :func:`_shown` turns it into the card.
     ``away``: see :func:`_pet_embed`.
     """
-    embed = _pet_embed(player_id, pet, items, cosmetics=cosmetics, away=away)
+    embed = _pet_embed(player_id, pet, items, cosmetics=cosmetics, away=away, pouch=pouch)
     image = _pet_image(pet)
     if image is None or not image.is_file():
         log.warning("Pet %s (%s, %s, level %s, variant %s) has no picture (%s); showing it without one.",
@@ -1727,7 +1734,7 @@ async def _shown_away(bot: "AlterBot", player_id: int, pet: Any) -> tuple[dateti
 
 async def _shown(bot: "AlterBot", guild: Any, player: Any, pet: Any, items: Any, *,
                  wait: waiting.Waiting | None = None,
-                 away: tuple[datetime, str] | None = None) -> tuple[discord.Embed, Path | None]:
+                 away: tuple[datetime, str] | None = None, pouch: bool = False) -> tuple[discord.Embed, Path | None]:
     """The pet's embed and the file to send with it (its card, see :func:`_pet_card`).
 
     ``player``: the pet's owner (a member or a bare id) - a rarer frame, his
@@ -1738,7 +1745,7 @@ async def _shown(bot: "AlterBot", guild: Any, player: Any, pet: Any, items: Any,
     """
     # Only a pet (or an egg) with something to show needs the answer (a bare id costs a lookup).
     cosmetics = ornaments_of(pet).any and await _is_supporter(bot, player)
-    embed, source = _shown_embed(_pid(player), pet, items, cosmetics=cosmetics, away=away)
+    embed, source = _shown_embed(_pid(player), pet, items, cosmetics=cosmetics, away=away, pouch=pouch)
     if until := await shrineperks.injured_until(bot, pet["pet_id"]):  # (a lost boss fight's perk)
         embed.description = (embed.description or "") + shrineperks.MSG_SHOWN_INJURED.format(when=ui.when(until))
     image = await _pet_card(bot, guild, pet, source, cosmetics=cosmetics, wait=wait,
@@ -1812,6 +1819,41 @@ async def show_pet(scene: "Scene", player: Any, *, buttons: bool = True) -> bool
         except BaseException:
             panel.stop()
             raise
+    return True
+
+
+#: "Sprawdź jajo z sakwy" (``shortcuts.pouch_view``, owner 2026-12-03): the egg where it lies - no need to take it out.
+MSG_POUCH_EGG_OPENING = "Oto jajko z Twojej sakwy, <@{player_id}>. Czeka tam, aż je wyjmiesz...\n"
+MSG_SHOWN_IN_POUCH = ("👝 **W sakwie:** tu jajko nie rośnie - wyjmiesz je komendą **!wyjmijjajko** albo z listy pod "
+                      "**!stajnia**.")
+#: The button of an egg that has left the pouch since (taken out, sacrificed ...) and is not at his side either.
+MSG_POUCH_EGG_GONE = "Tego jajka nie ma już w Twojej sakwie, <@{player_id}>."
+
+
+async def show_pouch_egg(scene: "Scene", player: Any, pet_id: int) -> bool:
+    """Show the egg ``pet_id`` of ``player``'s egg pouch where it lies ("Sprawdź jajo z sakwy"); False when it is not there.
+
+    An egg taken out since is at his side: then it is shown as ``!towarzysz`` shows it (with its panel).
+    Anything else (sacrificed, stabled, somebody else's id): one line says it is gone.  No buttons on the
+    egg in the pouch - nothing of the pet panel applies to it.
+    """
+    bot = scene.bot
+    player_id, pet_id = _pid(player), int(pet_id)
+    owner = await _owner(bot.db, player_id, _owner_columns(*await _owner_shape(bot)))
+    if owner is not None and pet_id > 0 and _int(owner["pet_id"]) == pet_id:
+        return await show_pet(scene, player)
+    if pet_id <= 0 or pet_id not in {egg for _column, egg in _pouch(owner).eggs}:
+        await scene.send(MSG_POUCH_EGG_GONE.format(player_id=player_id))
+        return False
+    pet = await _pet(bot.db, pet_id)
+    if pet is None:
+        log.warning("Player %s has pet %s in the egg pouch, which has no row in PETS.", player_id, pet_id)
+        await scene.send(MSG_NO_PET_DATA)
+        return False
+    async with waiting.notice(scene.channel) as wait:
+        embed, image = await _shown(bot, getattr(scene.channel, "guild", None), player, pet, owner, wait=wait,
+                                    pouch=True)
+        await scene.send(embed=embed, **({} if image is None else {"file_path": image}))
     return True
 
 
@@ -2136,7 +2178,8 @@ async def assign_pet(scene: "Scene", player: Any, *, cosmetic_rerolls: int = 0,
              f" (into the egg pouch, {pouch.free_column})" if pouch is not None else "")
     if pouch is not None:
         await _say_safely(scene, MSG_EGG_TO_POUCH.format(player_id=player_id) if pouch.size <= 1 else
-                          MSG_EGG_TO_BIG_POUCH.format(player_id=player_id, filled=len(pouch.eggs) + 1))
+                          MSG_EGG_TO_BIG_POUCH.format(player_id=player_id, filled=len(pouch.eggs) + 1),
+                          view=_pouch_button(player_id, pet_id))
     # A mythic pet (with Holo / the rarest seal) and, for a supporter, his album's note; never raises.
     await after_new_egg(scene, player, player_id, pet_id, egg, cosmetics, frames, announce=True, notes=album_note)
     return INTO_POUCH if pouch is not None else True
@@ -2191,10 +2234,17 @@ async def _album_note(scene: "Scene", player: Any, egg: dict[str, Any], *, into:
         log.exception("Player %s: the album note about the new egg failed.", getattr(player, "id", player))
 
 
-async def _say_safely(scene: "Scene", text: str) -> None:
-    """Post ``text``; a failure is only logged (what it reports has happened already)."""
+def _pouch_button(player_id: int, pet_id: int) -> Any:
+    """The "Sprawdź jajo z sakwy" button under the line that an egg went into the pouch (owner, 2026-12-03)."""
+    from . import shortcuts  # (lazily, as everywhere: the shortcuts reach the hub)
+
+    return shortcuts.pouch_view(player_id, pet_id)
+
+
+async def _say_safely(scene: "Scene", text: str, *, view: Any = None) -> None:
+    """Post ``text`` (with ``view``, when given); a failure is only logged (what it reports has happened already)."""
     try:
-        await scene.send(text)
+        await scene.send(text, **({} if view is None else {"view": view}))
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001
@@ -4165,7 +4215,8 @@ async def give_mythic_egg(scene: "Scene", member: Any, species: PetType | str) -
         return False
     log.info("Player %s got a mythic %s egg (%s, pet %s).", player_id, pet_type.value, placed.status, placed.pet_id)
     if placed.status == EGG_IN_POUCH:
-        await _say_safely(scene, MSG_EGG_TO_POUCH.format(player_id=player_id))
+        await _say_safely(scene, MSG_EGG_TO_POUCH.format(player_id=player_id),
+                          view=_pouch_button(player_id, placed.pet_id))
     elif placed.status == EGG_IN_STABLE:
         await _say_safely(scene, MSG_MYTHIC_TO_STABLE.format(player_id=player_id, place=placed.place))
     return True
