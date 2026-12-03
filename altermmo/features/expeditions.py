@@ -26,6 +26,13 @@ różnych wariantów i prompty do generowania obrazków pod nie."
   (the forest weighed 1 of 12 then; the hunting slot weighs 3 of 14 now and the
   forest is 3/8 of it).
 * ``!SpawnEvent hunting <id>`` calls one place (``las`` the forest).
+* **The special monster of a place** (owner, 2026-12-03: "Do każdej lokacji jest też jeden wyjątkowy
+  potwór"): a variant's optional ``monster`` (:class:`SpecialMonster`: name, line, ``chance_percent``,
+  ``rarity``).  It comes only once its picture ``assets/events/expeditions/<id>/2.png`` is there; then, in
+  that place's hunt, one draw with its chance replaces the ordinary monster (its picture, name and line;
+  its rarity - by default 2, unikalny); its loot is drawn from ``items.special_source(<id>)``, so drops of
+  its own can be added later (a part of "world").  A broken ``monster`` leaves only the monster out.
+  ``!SpawnEvent hunting <id>!`` (a trailing "!") brings it for sure.
 """
 
 from __future__ import annotations
@@ -57,6 +64,16 @@ MAX_BUTTON = 40
 MAX_TITLE = 200
 MAX_TEXT = 1000
 KEYS = frozenset({"id", "weight", "title", "description", "button", "emoji", "entered", "nobody", "color"})
+#: Keys a variant may have (:class:`SpecialMonster`).
+OPTIONAL_KEYS = frozenset({"monster"})
+MONSTER_KEYS = frozenset({"name", "line", "chance_percent", "rarity"})
+#: The special monster's defaults: 15 % of its place's hunts, rarity 2 (unikalny: 9-12 words, the epic loot).
+MONSTER_CHANCE = 15.0
+MONSTER_RARITY = 2
+MONSTER_RARITIES = (0, 1, 2)
+MAX_MONSTER_NAME = 60
+#: The special monster's picture: ``2.*`` in its place's folder (0 the entry, 1 nobody went in).
+MONSTER_PICTURE = 2
 #: A server's own emoji (``<:name:id>``, animated ``<a:name:id>``) - anything else must be a short Unicode emoji:
 #: Discord refuses the whole panel for a button with a bad one, at every draw (review 2026-12-03).
 CUSTOM_EMOJI = re.compile(r"<a?:\w{2,32}:\d{15,21}>")
@@ -64,6 +81,39 @@ MAX_EMOJI = 12
 
 LOG_BROKEN = ("Warianty wyprawy (`config/expeditions.json`): {error} - ten wariant się nie losuje, dopóki plik nie "
               "zostanie poprawiony (Mroczny las działa jak zawsze).")
+
+
+def _picture_in(folder: Path, number: int) -> Path | None:
+    """The picture ``number`` (``0.png``, ``1.jpg`` ...) of ``folder``, None when there is none."""
+    try:
+        found = sorted(path for path in folder.iterdir()
+                       if path.stem == str(number) and path.suffix.lower() in PICTURE_SUFFIXES
+                       and path.is_file() and path.stat().st_size > 0)
+    except OSError:  # no such folder (yet)
+        return None
+    return found[0] if found else None
+
+
+@dataclass(frozen=True)
+class SpecialMonster:
+    """The special monster of an expedition place (``monster`` of its variant)."""
+    place_id: str
+    name: str
+    line: str
+    #: Percent of its place's hunts it comes in (one draw), 0-100.
+    chance: float
+    #: The rarity it is fought as (0-2: words, time, loot table).
+    rarity: int
+    #: Its place's folder; its picture is ``2.*`` there.
+    folder: Path
+
+    def picture(self) -> Path | None:
+        """Its picture (None: not supplied yet - then it never comes)."""
+        return _picture_in(self.folder, MONSTER_PICTURE)
+
+    @property
+    def active(self) -> bool:
+        return self.chance > 0 and self.picture() is not None
 
 
 @dataclass(frozen=True)
@@ -80,20 +130,21 @@ class Place:
     weight: float
     #: The folder of its pictures: ``0.*`` the entry (required), ``1.*`` nobody went in (optional).
     folder: Path
+    #: Its special monster (None: none - the forest, a variant without one or with a broken one).
+    monster: SpecialMonster | None = None
 
     @property
     def is_forest(self) -> bool:
         return self.id == FOREST_ID
 
     def picture(self, number: int) -> Path | None:
-        """Its picture ``number`` (``0``: the entry, ``1``: nobody went in), None when there is none."""
-        try:
-            found = sorted(path for path in self.folder.iterdir()
-                           if path.stem == str(number) and path.suffix.lower() in PICTURE_SUFFIXES
-                           and path.is_file() and path.stat().st_size > 0)
-        except OSError:  # no such folder (yet)
-            return None
-        return found[0] if found else None
+        """Its picture ``number`` (``0``: the entry, ``1``: nobody went in, ``2``: its monster), None when there is none."""
+        return _picture_in(self.folder, number)
+
+    @property
+    def active_monster(self) -> SpecialMonster | None:
+        """Its special monster when it can come now (its picture is there), else None."""
+        return self.monster if self.monster is not None and self.monster.active else None
 
 
 def forest(weight: float = 3.0) -> Place:
@@ -105,12 +156,42 @@ def forest(weight: float = 3.0) -> Place:
                  nobody=events.MSG_HUNTING_NOBODY, color=0x003616, weight=weight, folder=FOREST_PICTURES)
 
 
-def _variant(raw: Any, index: int, seen: set[str]) -> Place:
-    """One variant of the file, checked strictly (ValueError with a Polish reason)."""
+def _monster(raw: Any, place_id: str, folder: Path) -> SpecialMonster:
+    """The ``monster`` of the variant ``place_id``, checked strictly (ValueError with a Polish reason)."""
+    where = f"potwór wariantu `{place_id}`"
+    if not isinstance(raw, dict):
+        raise ValueError(f"{where} musi być obiektem")
+    unknown = sorted(map(str, set(raw) - MONSTER_KEYS - {key for key in raw if str(key).startswith("_")}))
+    if unknown:
+        raise ValueError(f"{where}: nieznane pola {', '.join(unknown)}")
+    missing = sorted(MONSTER_KEYS - {"chance_percent", "rarity"} - set(raw))
+    if missing:
+        raise ValueError(f"{where}: brak pól {', '.join(missing)}")
+    name, line = raw["name"], raw["line"]
+    if not isinstance(name, str) or not name.strip() or len(name) > MAX_MONSTER_NAME:
+        raise ValueError(f"{where}: `name` musi być niepustym tekstem (do {MAX_MONSTER_NAME} znaków)")
+    if not isinstance(line, str) or not line.strip() or len(line) > MAX_TEXT:
+        raise ValueError(f"{where}: `line` musi być niepustym tekstem (do {MAX_TEXT} znaków)")
+    chance = raw.get("chance_percent", MONSTER_CHANCE)
+    if isinstance(chance, bool) or not isinstance(chance, (int, float)) or not 0 <= chance <= 100:
+        raise ValueError(f"{where}: `chance_percent` to liczba od 0 do 100")
+    rarity = raw.get("rarity", MONSTER_RARITY)
+    if isinstance(rarity, bool) or rarity not in MONSTER_RARITIES:
+        raise ValueError(f"{where}: `rarity` to 0, 1 albo 2")
+    return SpecialMonster(place_id=place_id, name=name.strip(), line=line.strip(), chance=float(chance),
+                          rarity=int(rarity), folder=folder)
+
+
+def _variant(raw: Any, index: int, seen: set[str], problems: list[str] | None = None) -> Place:
+    """One variant of the file, checked strictly (ValueError with a Polish reason).
+
+    A broken ``monster`` is no reason to leave the place out: its problem goes to ``problems`` and the
+    place comes without its monster.
+    """
     where = f"wariant nr {index}"
     if not isinstance(raw, dict):
         raise ValueError(f"{where} musi być obiektem")
-    unknown = sorted(set(raw) - KEYS - {key for key in raw if str(key).startswith("_")})
+    unknown = sorted(map(str, set(raw) - KEYS - OPTIONAL_KEYS - {key for key in raw if str(key).startswith("_")}))
     if unknown:
         raise ValueError(f"{where}: nieznane pola {', '.join(map(str, unknown))}")
     missing = sorted(KEYS - set(raw))
@@ -144,7 +225,15 @@ def _variant(raw: Any, index: int, seen: set[str]) -> Place:
         value = None
     if value is None or not 0 <= value <= 0xFFFFFF:
         raise ValueError(f"{where}: `color` to kolor jak \"0x7a3a12\"")
-    return Place(id=place_id, weight=float(weight), color=value, folder=PICTURES_DIR / place_id, **texts)
+    folder = PICTURES_DIR / place_id
+    monster = None
+    if "monster" in raw:
+        try:
+            monster = _monster(raw["monster"], place_id, folder)
+        except ValueError as exc:
+            if problems is not None:
+                problems.append(str(exc))
+    return Place(id=place_id, weight=float(weight), color=value, folder=folder, monster=monster, **texts)
 
 
 def is_emoji(text: str) -> bool:
@@ -175,7 +264,7 @@ def load(path: Path | None = None) -> tuple[float, list[Place], list[str]]:
     seen: set[str] = set()
     for index, item in enumerate(raw["variants"], start=1):
         try:
-            place = _variant(item, index, seen)
+            place = _variant(item, index, seen, problems)
         except ValueError as exc:
             problems.append(str(exc))
             continue
@@ -198,6 +287,20 @@ def choose(candidates: Sequence[Place], wanted: str | None = None) -> Place | No
     if len(drawable) <= 1:
         return drawable[0] if drawable else candidates[0]
     return random.choices(drawable, weights=[place.weight for place in drawable])[0]
+
+
+def rolls_monster(place: Place, *, forced: bool = False) -> SpecialMonster | None:
+    """The special monster that comes to ``place``'s hunt now, or None (the ordinary one).
+
+    One ``random.random()`` only when the place has an active monster (:attr:`Place.active_monster`) - every
+    other place draws exactly what it always did.  ``forced``: it comes for sure (``!SpawnEvent hunting <id>!``).
+    """
+    monster = place.active_monster
+    if monster is None:
+        return None
+    if forced:
+        return monster
+    return monster if random.random() * 100 < monster.chance else None
 
 
 async def report_broken(bot: "AlterBot", problems: Sequence[str]) -> None:

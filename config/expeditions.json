@@ -1,5 +1,5 @@
 {
-    "_opis": "Warianty wydarzenia Mroczny las (features/expeditions.py): ta sama darmowa walka z potworem, tylko w innym miejscu. Gdy wylosuje sie Mroczny las, bot losuje miejsce: sam las (waga forest_weight) albo jeden z wariantow (waga weight). Wariant losuje sie dopiero, gdy w assets/events/expeditions/<id>/ jest obrazek wejscia 0.png (albo .jpg/.gif/.webp); 1.png to obrazek, gdy nikt nie wszedl (opcjonalny). Martwa Galazka wypada tylko w lesie. Pola: id (male litery bez polskich znakow), title, description, button (napis na przycisku), emoji (przycisku), entered (linijka po wejsciu, z {mention}), nobody (gdy nikt nie wszedl), color (kolor ramki, np. 0x7a3a12). Plik jest czytany przy kazdym wydarzeniu - restart nie jest potrzebny. Blad w wariancie = ten wariant sie nie losuje, a wlasciciel dostaje wiadomosc na kanale logow. !SpawnEvent hunting <id> wywoluje wybrane miejsce (las = Mroczny las).",
+    "_opis": "Warianty wydarzenia Mroczny las (features/expeditions.py): ta sama darmowa walka z potworem, tylko w innym miejscu. Gdy wylosuje sie Mroczny las, bot losuje miejsce: sam las (waga forest_weight) albo jeden z wariantow (waga weight). Wariant losuje sie dopiero, gdy w assets/events/expeditions/<id>/ jest obrazek wejscia 0.png (albo .jpg/.gif/.webp); 1.png to obrazek, gdy nikt nie wszedl (opcjonalny). Martwa Galazka wypada tylko w lesie. Pola: id (male litery bez polskich znakow), title, description, button (napis na przycisku), emoji (przycisku), entered (linijka po wejsciu, z {mention}), nobody (gdy nikt nie wszedl), color (kolor ramki, np. 0x7a3a12). Plik jest czytany przy kazdym wydarzeniu - restart nie jest potrzebny. Blad w wariancie = ten wariant sie nie losuje, a wlasciciel dostaje wiadomosc na kanale logow. !SpawnEvent hunting <id> wywoluje wybrane miejsce (las = Mroczny las). Opcjonalne pole monster = wyjatkowy potwor miejsca: name (nazwa), line (linijka pod nazwa), chance_percent (szansa w polowaniu tego miejsca, domyslnie 15), rarity (0 zwykly, 1 rzadki, 2 unikalny - domyslnie 2: slowa, czas i drop jak u unikalnego). Potwor pojawia sie dopiero, gdy w assets/events/expeditions/<id>/ jest jego obrazek 2.png. Blad w polu monster = wariant bez potwora (wlasciciel dostaje wiadomosc). !SpawnEvent hunting <id>! (z wykrzyknikiem) wywoluje miejsce razem z jego potworem.",
     "forest_weight": 3,
     "variants": [
         {
@@ -11,7 +11,13 @@
             "emoji": "⛓️",
             "entered": "⛓️ Do lochu schodzi {mention}!",
             "nobody": "*Loch pozostaje pogrążony w ciszy...*",
-            "color": "0x7a3a12"
+            "color": "0x7a3a12",
+            "monster": {
+                "name": "Klucznik",
+                "line": "*Brzęk kluczy w ciemności... Ktoś właśnie zamknął za Wami kratę.*",
+                "chance_percent": 15,
+                "rarity": 2
+            }
         },
         {
             "id": "twierdza",
@@ -22,7 +28,13 @@
             "emoji": "🏰",
             "entered": "🏰 Do twierdzy wkracza {mention}!",
             "nobody": "*Twierdza pozostaje niezdobyta...*",
-            "color": "0x5c1a1a"
+            "color": "0x5c1a1a",
+            "monster": {
+                "name": "Kamienny gryf",
+                "line": "*Z blanków zrywa się coś, co przed chwilą było posągiem.*",
+                "chance_percent": 15,
+                "rarity": 2
+            }
         },
         {
             "id": "swiatynia",
@@ -33,7 +45,13 @@
             "emoji": "🏛️",
             "entered": "🏛️ Do świątyni wchodzi {mention}!",
             "nobody": "*Piaski znów zasypują świątynię...*",
-            "color": "0xc28a3a"
+            "color": "0xc28a3a",
+            "monster": {
+                "name": "Wąż piasków",
+                "line": "*Piasek na schodach zaczyna się poruszać...*",
+                "chance_percent": 15,
+                "rarity": 2
+            }
         },
         {
             "id": "grota",
@@ -44,7 +62,13 @@
             "emoji": "❄️",
             "entered": "❄️ Do groty wchodzi {mention}!",
             "nobody": "*Lodowa grota nadal skrywa swoje sekrety...*",
-            "color": "0x7fb8d9"
+            "color": "0x7fb8d9",
+            "monster": {
+                "name": "Mroźny rosomak",
+                "line": "*Z lodowej szczeliny błyskają dwa zimne ślepia.*",
+                "chance_percent": 15,
+                "rarity": 2
+            }
         },
         {
             "id": "bagna",
@@ -55,7 +79,13 @@
             "emoji": "🐸",
             "entered": "🐸 Na bagna wchodzi {mention}!",
             "nobody": "*Mgła znów zasnuwa bagna...*",
-            "color": "0x4f6b2a"
+            "color": "0x4f6b2a",
+            "monster": {
+                "name": "Ropuch z ognikiem",
+                "line": "*Ognik nad wodą to nie ognik... to przynęta.*",
+                "chance_percent": 15,
+                "rarity": 2
+            }
         }
     ]
 }

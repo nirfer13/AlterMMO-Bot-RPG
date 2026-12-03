@@ -302,6 +302,35 @@ SOURCE_FOREST = "forest"        # the monsters of the Mroczny las event (2026-11
 SOURCES: tuple[str, ...] = (SOURCE_BOSS, SOURCE_SUMMONED, SOURCE_DUEL, SOURCE_TOWER, SOURCE_WORLD, SOURCE_FOREST)
 #: Sources that are a part of another one (the rows of that one drop there too).
 _PART_OF: Mapping[str, str] = {SOURCE_FOREST: SOURCE_WORLD}
+#: The special monster of an expedition's place (owner, 2026-12-03: "Do każdej lokacji jest też jeden wyjątkowy
+#: potwór"; ``features/expeditions.py``): ``special:<place id>``, a part of "world" (the forest's would be a part of
+#: "forest") - a row with ``"sources": ["special:loch"]`` drops only from the Klucznik, a "world" row there too.
+#: Not in :data:`SOURCES` (they are made from the places' ids): :func:`is_source` knows them.
+SOURCE_SPECIAL_PREFIX = "special:"
+
+
+def special_source(place_id: str) -> str:
+    """The loot source of the special monster of the expedition place ``place_id``."""
+    return SOURCE_SPECIAL_PREFIX + str(place_id)
+
+
+def is_source(name: Any) -> bool:
+    """Whether ``name`` is a loot source: one of :data:`SOURCES` or a special monster's (:func:`special_source`)."""
+    if not isinstance(name, str):
+        return False
+    if name.startswith(SOURCE_SPECIAL_PREFIX):
+        rest = name[len(SOURCE_SPECIAL_PREFIX):]
+        return bool(rest) and rest.isascii() and rest.isalnum() and rest == rest.lower()
+    return name in SOURCES
+
+
+def _parent(source: str) -> str | None:
+    """The source ``source`` is a part of (None: none): the forest of "world", a special monster of its place."""
+    if source.startswith(SOURCE_SPECIAL_PREFIX):
+        from . import expeditions  # (lazily: the expeditions import the events)
+
+        return SOURCE_FOREST if source == special_source(expeditions.FOREST_ID) else SOURCE_WORLD
+    return _PART_OF.get(source)
 
 #: Where the loot being drawn now comes from; None: the loot function's own default
 #: (``boss.rand_loot``: :data:`SOURCE_BOSS`, ``daily.rand_loot``: :data:`SOURCE_WORLD`).
@@ -332,7 +361,14 @@ def drops_here(loot: Mapping[str, Any], source: str) -> bool:
         return True
     if isinstance(sources, str):
         sources = (sources,)
-    return source in sources or _PART_OF.get(source) in sources
+    seen: set[str] = set()
+    current: str | None = source
+    while current is not None and current not in seen:  # (special:loch -> world; special:las -> forest -> world)
+        if current in sources:
+            return True
+        seen.add(current)
+        current = _parent(current)
+    return False
 
 
 def loot_weight(loot: Mapping[str, Any], boost: int, source: str) -> float:
