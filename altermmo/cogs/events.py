@@ -792,6 +792,10 @@ class EventsCog(commands.Cog, name="Events"):
             if which.endswith("!"):
                 which, monster = which[:-1], True
             places, problems = expeditions.places()
+            if not which:  # ("!" alone: a forced monster must name its place - review 2026-12-03)
+                await io.send(ctx.channel, MSG_UNKNOWN_PLACE.format(
+                    wanted="!", names=", ".join(f"`{place.id}`" for place in places)))
+                return
             await expeditions.report_broken(self.bot, problems)
             place = expeditions.choose(places, which)
             if place is None:

@@ -332,3 +332,19 @@ async def test_admin_sets_and_clears_the_effect(game_db):
     assert "nie ma przy sobie towarzysza" in said()
     await run(game, alter, "!DajEfekt kto mgla")
     assert said() == "Podaj gracza: **!DajEfekt @gracz mgla** (albo jego ID)."
+
+
+def test_a_missing_effect_column_gets_its_own_start_up_note():
+    """(Review 2026-12-03) The owner is told - and not by the aura's or the album's note."""
+    from altermmo import bot as bot_module
+    from altermmo import schema
+
+    pets_only = bot_module.new_columns_note(["x"], [schema.missing_column("pets", "effect")])
+    assert pets_only == bot_module.MSG_EFFECT_COLUMNS_FAILED.format(problems="x")
+    album_only = bot_module.new_columns_note(["x"], [schema.missing_column("pet_album", "effect")])
+    assert album_only == bot_module.MSG_ALBUM_EFFECT_COLUMNS_FAILED.format(problems="x")
+    assert "aur" not in album_only
+    # (A whole table that failed - the effect AND older columns - has the older, broader note: all or none.)
+    both = bot_module.new_columns_note(["x"], [schema.missing_column("pets", "effect"),
+                                               schema.missing_column("pets", "aura")])
+    assert both == bot_module.MSG_AURA_COLUMNS_FAILED.format(problems="x")

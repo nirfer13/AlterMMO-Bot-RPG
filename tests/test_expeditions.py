@@ -542,3 +542,18 @@ async def test_the_cog_passes_the_forced_monster(game, monkeypatch):
     cog._hunt_monster = False
     await cog._run(EventType.HUNTING)
     assert seen == [("loch", {"force_monster": True}), ("loch", {})]
+
+
+async def test_a_forced_monster_must_name_its_place(game, pictures, monkeypatch):
+    """(Review 2026-12-03) ``!SpawnEvent hunting !`` names no place: refused, nothing is drawn or started."""
+    cog = events_cog.EventsCog(game.bot)
+    ctx = SimpleNamespace(bot=game.bot, channel=game.channel, author=game.add_member("Admin"))
+    started = []
+
+    async def run_one_event(forced=None):
+        started.append(forced)
+        return forced
+
+    monkeypatch.setattr(cog, "run_one_event", run_one_event)
+    await cog._forced(ctx, EventType.HUNTING, "!")
+    assert started == [] and game.channel.contains("Nie znam miejsca `!`")

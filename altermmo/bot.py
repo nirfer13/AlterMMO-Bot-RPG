@@ -149,6 +149,17 @@ MSG_ALBUM_AURA_COLUMNS_FAILED = (
     "zaradnością nie da się zapisać w albumie, więc jego porzucenie jest ODRZUCANE (gracz dostaje komunikat, "
     "towarzysz zostaje u niego). Pozostali towarzysze trafiają do albumu normalnie - reszta gry działa "
     "normalnie. Bot spróbuje ponownie przy następnym starcie.")
+#: ``PETS`` lacks the monsters' egg effects column (2026-12-03): reported on its own, beside any other note.
+MSG_EFFECT_COLUMNS_FAILED = (
+    "Nie udało się dodać do bazy danych kolumny efektów potworów (Mgła cienia, Kaligrafia skryby): {problems}. "
+    "Efekty są WYŁĄCZONE - jajka ze Żniwiarza i Kronikarza wypadają bez nich, **!DajEfekt** nie działa - reszta "
+    "gry działa normalnie. Bot spróbuje ponownie przy następnym starcie.")
+#: ``PET_ALBUM`` lacks the effect column: a pet WITH an effect cannot be kept in the album.
+MSG_ALBUM_EFFECT_COLUMNS_FAILED = (
+    "Nie udało się dodać do bazy danych kolumny efektów potworów w albumie: {problems}. Towarzysza z efektem "
+    "(Mgła cienia, Kaligrafia skryby) nie da się zapisać w albumie, więc jego porzucenie jest ODRZUCANE (gracz "
+    "dostaje komunikat, towarzysz zostaje u niego). Pozostali towarzysze trafiają do albumu normalnie - reszta "
+    "gry działa normalnie. Bot spróbuje ponownie przy następnym starcie.")
 #: ``PETOWNER`` lacks the merchant's columns (stable places 5-10, the egg pouch; then also the missions');
 MSG_OWNER_COLUMNS_FAILED = (
     "Nie udało się dodać do bazy danych kolumn nowych w v2: {problems}. Miejsca w stajni 5-10, Sakwa na jajko, "
@@ -206,6 +217,10 @@ def new_columns_note(not_added: list[str], problems: list[str]) -> str | None:
         pets_note = MSG_FRAME_COLUMNS_FAILED.format(problems=details)
     elif any(("pets", column) in missing for column in aura_columns):
         pets_note = MSG_AURA_COLUMNS_FAILED.format(problems=details)
+    elif any(("pets", column) in missing for column in getattr(pets, "EFFECT_COLUMNS", ())):
+        # Only the monsters' effects column (2026-12-03, the newest): its own note - before, nothing told the
+        # owner and every Żniwiarz / Kronikarz egg lost its effect silently (review).
+        pets_note = MSG_EFFECT_COLUMNS_FAILED.format(problems=details)
     else:
         try:
             from .features import album
@@ -213,10 +228,13 @@ def new_columns_note(not_added: list[str], problems: list[str]) -> str | None:
             album = None
         if album is not None:
             table = album.TABLE.lower()
+            effect_columns = {(table, column.lower()) for column, _ in getattr(album, "LATER_EFFECT_COLUMNS", ())}
             if any((table, column.lower()) in missing for column, _ in album.LATER_COSMETIC_COLUMNS):
                 pets_note = MSG_ALBUM_COLUMNS_FAILED.format(problems=details)
-            elif any(name == table for name, _ in missing):
+            elif any(name == table and (name, column) not in effect_columns for name, column in missing):
                 pets_note = MSG_ALBUM_AURA_COLUMNS_FAILED.format(problems=details)
+            elif effect_columns & missing:  # (only the album's effect column: not the aura's note - review)
+                pets_note = MSG_ALBUM_EFFECT_COLUMNS_FAILED.format(problems=details)
     return " ".join(note for note in (pets_note, owner_note) if note) or None
 
 
