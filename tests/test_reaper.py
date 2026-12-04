@@ -759,7 +759,7 @@ async def test_a_won_fight_round_by_round_through_the_clicks_own_answers(game, r
     assert record["rounds"][1]["click"]["shown_by"] == "response"
     assert all(entry["click"]["next_after"] is not None and entry["click"]["next_by"] == "response"
                for entry in record["rounds"])
-    assert record["rounds"][2]["click"]["buttons"] == 25 and record["v"] == 2
+    assert record["rounds"][2]["click"]["buttons"] == 25 and record["v"] >= 2
     # The fight's own title (no 💀 right above "kliknij trupią główkę ☠️"); the appearance keeps "💀 Żniwiarz".
     assert message.embeds[0].title == "⚔️ Walka ze Żniwiarzem"
     assert game.channel.sent[0].embeds[0].title == "💀 Żniwiarz"

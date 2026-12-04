@@ -26,6 +26,11 @@ What is kept (in memory only, see the bounds below):
   device to Discord plus the constant offset of that device's clock, so only
   its excess over the same player's best says something (a lag on the way
   up); nothing decides by it yet - it is collected to be analysed;
+* **when the prompt reached the players' apps** (owner, 2026-12-04): the
+  moment the bot heard its own prompt come back over the gateway and how much
+  later than usual that was (:attr:`Round.fanout_excess`) - a late fan-out
+  lengthens the round (``challenge.round_bonus``) and the answer to a lag
+  complaint judges the bot's side by it;
 * **the archive** (:func:`configure_archive`): every fight, once it ended
   and its late answers are in, is written as one JSON line to
   ``logs/fights/fights-YYYY-MM-DD.jsonl`` by a background thread (a fight
@@ -105,7 +110,11 @@ ARCHIVE_PREFIX, ARCHIVE_SUFFIX = "fights-", ".jsonl"
 #: Version of the archive's records (a reader can tell old lines from new ones).
 #: 2 (2026-11-30): every round has ``"click"`` - the times of a button round (the Żniwiarz),
 #: null for a typed one; nothing else changed.
-ARCHIVE_VERSION = 2
+#: 3 (2026-12-04): every round has ``"echo_at"``, ``"fanout"``, ``"fanout_base"``, ``"fanout_excess"`` and
+#: ``"fanout_extra"`` - when the bot heard its own prompt come back over the gateway and how much later than
+#: usual that was (:attr:`Round.echo_at` and the rest); null / 0 when not known (and in older lines, which
+#: simply lack them: read them with ``.get``).  Nothing else changed.
+ARCHIVE_VERSION = 3
 #: Discord's epoch (2015-01-01 UTC) in milliseconds: a snowflake holds the ms since then.
 DISCORD_EPOCH_MS = 1_420_070_400_000
 #: A nonce whose time is further than this from Discord's timestamp is not a time (seconds).
@@ -321,6 +330,19 @@ class Round:
     prompt_at: datetime | None = None
     #: The bot's clock when sending the prompt returned, minus Discord's timestamp of it (seconds).
     prompt_lag: float | None = None
+    #: The bot's wall clock when Discord's gateway handed it its own prompt back (``challenge``: the same
+    #: fan-out the players' apps get); None when it did not come while the round listened.
+    echo_at: datetime | None = None
+    #: That arrival (by the bot's steady clock, ``challenge.steady_now``) minus :attr:`prompt_at` (seconds):
+    #: the fan-out delay plus the offset between the bot's clock and Discord's.
+    fanout: float | None = None
+    #: The usual :attr:`fanout` of the bot's recent prompts then (``challenge.fanout_baseline``); None: too few.
+    fanout_base: float | None = None
+    #: :attr:`fanout` minus :attr:`fanout_base`: how much later than usual the prompt reached the players'
+    #: apps (seconds); None when not known (no echo, or no baseline).
+    fanout_excess: float | None = None
+    #: The part of :attr:`stretch` added because of that late fan-out, over the slow-send rule (seconds).
+    fanout_extra: float = 0.0
     #: The arrival of the answer given in time (the late one is in :attr:`late`).
     arrival: Arrival | None = None
     #: A button round (:data:`KIND_REAPER`): its times; None for a typed round.
@@ -652,6 +674,13 @@ class _NoRound:
     def sent(self, prompt: Any, *, latency: float = 0.0, grace: float = 0.0, send_time: float = 0.0) -> None:
         pass
 
+    def stretched(self, extra: float) -> None:
+        pass
+
+    def fanned_out(self, echo_at: Any, *, raw: float | None, baseline: float | None, excess: float | None,
+                   extra: float = 0.0) -> None:
+        pass
+
     def late_in_grace(self, message: Any, elapsed: float) -> None:
         pass
 
@@ -703,6 +732,24 @@ class RoundEntry(_NoRound):
         """The round's limit grew by ``extra`` s because the prompt was sent slowly (the limit then holds both)."""
         self.entry.stretch = float(extra)
         self.entry.limit += float(extra)
+
+    @_never_raises()
+    def fanned_out(self, echo_at: Any, *, raw: float | None, baseline: float | None, excess: float | None,
+                   extra: float = 0.0) -> None:
+        """The prompt came back over the gateway at ``echo_at``; its fan-out was ``excess`` s later than usual.
+
+        ``raw`` / ``baseline``: ``challenge.fanout_raw`` / ``challenge.fanout_baseline``;
+        ``extra``: what the round's limit grew by because of it, on top of :meth:`stretched`.
+        """
+        entry = self.entry
+        entry.echo_at = echo_at if isinstance(echo_at, datetime) else None
+        entry.fanout = None if raw is None else float(raw)
+        entry.fanout_base = None if baseline is None else float(baseline)
+        entry.fanout_excess = None if excess is None else float(excess)
+        if extra > 0:
+            entry.fanout_extra = float(extra)
+            entry.stretch += float(extra)
+            entry.limit += float(extra)
 
     @_never_raises()
     def coached(self, message: Any, extra: float) -> None:
@@ -1191,8 +1238,10 @@ def _outcome_text(entry: Round) -> str:
 
 def _health_text(fight: Fight, entry: Round) -> str:
     stall = f", event loop late by {entry.stall:.2f} s" if entry.stall >= 0.05 else ""
+    fanout = (f", prompt fan-out {entry.fanout_excess:+.2f} s against the usual"
+              if getattr(entry, "fanout_excess", None) is not None else "")
     return (f"latency {entry.latency * 1000:.0f} ms, grace {entry.grace:.2f} s, connection "
-            f"{'DISTURBED' if entry.disturbed else 'steady'}{stall}, "
+            f"{'DISTURBED' if entry.disturbed else 'steady'}{stall}{fanout}, "
             f"{len(fight.disrupted_rounds())} disrupted round(s)")
 
 
@@ -1376,6 +1425,8 @@ def round_record(entry: Round) -> dict[str, Any]:
         "prompt_id": entry.prompt_id or None, "prompt_at": _iso(entry.prompt_at),
         "prompt_lag": _seconds(entry.prompt_lag), "send_time": _seconds(entry.send_time),
         "stretch": _seconds(entry.stretch),
+        "echo_at": _iso(entry.echo_at), "fanout": _seconds(entry.fanout), "fanout_base": _seconds(entry.fanout_base),
+        "fanout_excess": _seconds(entry.fanout_excess), "fanout_extra": _seconds(entry.fanout_extra),
         **({"coach_extra": _seconds(entry.coach_extra)} if entry.coach_extra else {}),
         "latency": _seconds(entry.latency), "grace": _seconds(entry.grace),
         "disturbed": entry.disturbed, "stall": _seconds(entry.stall),

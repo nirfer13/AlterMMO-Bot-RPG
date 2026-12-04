@@ -1398,3 +1398,80 @@ async def test_walka_is_not_posted_between_the_prompts_of_a_fight(game, cog):
     await running
     await asked
     assert game.channel.sent[-1].content.startswith("Ostatnia zapisana walka gracza **Ala**")
+
+
+# -- the prompt's fan-out decides "trouble on the bot's side" (owner, 2026-12-04) ------------------
+
+def afrus_hunt(game, player, *, excess, send_time=1.17, stretch=0.0) -> Recorded:
+    """Rounds 1-3 answered (1.21, 1.48, 1.30 s), round 4 ("czaruj", 3 s) timed out; its fan-out ``excess``."""
+    recorded = Recorded(game, fightlog.KIND_HUNT, [player], detail=2)
+    recorded.answer(1, player, "atak", 3.0, 1.21)
+    recorded.answer(2, player, "blok", 3.0, 1.48)
+    recorded.answer(3, player, "unik", 3.0, 1.30)
+    entry = recorded.timeout(4, player, "czaruj", 3.0 + stretch)
+    entry.send_time, entry.stretch = send_time, stretch
+    if excess is not None:
+        entry.echo_at, entry.fanout, entry.fanout_base, entry.fanout_excess = entry.prompt_at, excess - 0.4, -0.4, excess
+        entry.fanout_extra = max(0.0, stretch - challenge.slow_send_bonus(send_time))
+    fightlog.lost(game.channel, timed_out=True)
+    return recorded
+
+
+async def test_a_late_fan_out_is_admitted_with_the_time_added(game, cog):
+    player = game.add_member("Afrus")
+    recorded = afrus_hunt(game, player, excess=0.55, stretch=0.45)
+    await recorded.late(4, player, "czaruj", 3.90)
+    trouble = ("Discord pokazał moje pytanie w decydującej turze z opóźnieniem 0.55 s (względem innych pytań) - "
+               "doliczyłem do limitu 0.45 s")
+    assert fightreport.troubles(recorded.fight) == [trouble]
+    reply = await complain(game, player)
+    assert f" W tej walce bot miał jednak problemy: {trouble}. Pomiar opiera się" in reply.content
+    assert "rozesłał" not in reply.content
+    assert len(game.bot.owner_log) == 1 and trouble in game.bot.owner_log[0]
+
+
+async def test_a_prompt_handed_on_in_time_is_said_so_with_the_usual_answer_time(game, cog):
+    """Sending was slow (1.6 s: 0.6 s added), but Discord handed the word on in time: no trouble to admit."""
+    player = game.add_member("Afrus")
+    recorded = afrus_hunt(game, player, excess=0.04, send_time=1.6, stretch=0.6)
+    await recorded.late(4, player, "czaruj", 3.90)
+    assert fightreport.troubles(recorded.fight) == []
+    reply = await complain(game, player)
+    assert reply.content.endswith(
+        HOW + STEADY + " Discord rozesłał moje pytanie w decydującej turze na czas (bez opóźnienia względem innych "
+        "pytań); jego wysyłanie trwało jednak dłużej, więc i tak doliczyłem do limitu 0.60 s. Twoja odpowiedź "
+        "została utworzona **3.90 s** po nim, a Twoje poprawne odpowiedzi w tej walce przychodziły zwykle po "
+        "około **1.30 s**." + BLIND)
+    assert game.bot.owner_log == []
+
+
+async def test_in_time_without_an_answer_and_for_the_administrators(game, cog, monkeypatch):
+    monkeypatch.setattr(fightlog, "LATE_WATCH", 0.05)
+    player = game.add_member("Afrus")
+    recorded = afrus_hunt(game, player, excess=-0.02)
+    await wait_until(lambda: recorded.fight.decisive.late_state is LateState.NOTHING)
+    text = fightreport.explain(recorded.fight, subject_id=player.id)
+    assert (" Discord rozesłał moje pytanie w decydującej turze na czas (bez opóźnienia względem innych pytań)."
+            " Nie widzę natomiast") in text
+    assert "została utworzona" not in text.split("**Jak mierzę czas:**")[1]
+    # A late answer of a player named, not "you".
+    other = afrus_hunt(game, player, excess=0.0)
+    await other.late(4, player, "czaruj", 3.5)
+    text = fightreport.explain(other.fight, subject_id=player.id)
+    assert ("Odpowiedź gracza **Afrus** została utworzona **3.50 s** po nim, a poprawne odpowiedzi gracza "
+            "**Afrus** w tej walce przychodziły zwykle po około **1.30 s**.") in text
+
+
+async def test_without_the_fan_out_a_slow_send_is_judged_as_before(game):
+    player = game.add_member("Ala")
+    recorded = afrus_hunt(game, player, excess=None, send_time=1.6, stretch=0.6)
+    assert fightreport.troubles(recorded.fight) == [
+        "Discord potwierdził moje pytanie w decydującej turze dopiero po 1.60 s - mogło dotrzeć do Ciebie z "
+        "opóźnieniem, dlatego czas tej tury wydłużyłem o 0.60 s"]
+    assert "rozesłał" not in fightreport.explain(recorded.fight, player.id)
+
+
+def test_the_lost_line_tells_the_fan_out_when_known(game):
+    player = game.add_member("Ala")
+    recorded = afrus_hunt(game, player, excess=0.55, stretch=0.45)
+    assert ", prompt fan-out +0.55 s against the usual, 0 disrupted round(s)" in fightlog.lost_line(recorded.fight)

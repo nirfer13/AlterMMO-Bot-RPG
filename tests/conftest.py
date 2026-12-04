@@ -84,6 +84,7 @@ def _fast_rounds(monkeypatch):
     challenge._series_running.clear()
     challenge._fight_heard.clear()
     challenge._coached.clear()
+    challenge._fanouts.clear()  # (no baseline of the prompts' fan-out from an earlier test)
     guards._last_notice.clear()
     monkeypatch.setattr(timing, "PAUSE_SCALE", 0.0)
 
