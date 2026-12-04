@@ -1,4 +1,4 @@
-"""The traits that ask for attention (owner, 2026-12-04): Atencjusz.  (Gaduła: TO BE FILLED by its group.)
+"""The trait that asks for attention (owner, 2026-12-04): Atencjusz.  (Gaduła lives in :mod:`.edges`.)
 
 Atencjusz - the owner's words of 2026-12-04: "Ile czasu na kliknięcie atencjusza na pobaw się? Niech będzie
 15 minut. Jeśli portret zniknął, to bez kary."
@@ -8,11 +8,13 @@ Atencjusz - the owner's words of 2026-12-04: "Ile czasu na kliknięcie atencjusz
   channel with its owner mentioned and a "Pobaw się" button only he may click (:class:`PlayButton`: a
   discord.py dynamic item, the player is in its ``custom_id`` - it works after a restart, nothing per message
   is kept in memory).
-* ``click_minutes`` (15) to click.  Played: a "next fight note" ``played_slow`` (+10, :func:`core.add_note`)
-  and a happy line (the portrait's text is edited, its button taken off).  The time is up with the portrait
-  still on the channel: a note ``ignored_slow`` (-10) and a sulky line, the same way.  The portrait removed
-  by something else before that (an event or the boss cleared the channel, the start-up tidying, a
-  moderator): nothing at all - no penalty (the owner's rule).
+* ``click_minutes`` (15) to click (the portrait says until when: the hour and the relative time).  Played: a
+  "next fight note" ``played_slow`` (+10, :func:`core.add_note`) and a happy line (the portrait's text is
+  edited, its button taken off).  The time is up with the portrait still on the channel: a note
+  ``ignored_slow`` (-10) and a sulky line, the same way.  Both notes are PET-BOUND (``pet_id``: they work only
+  in a fight with this very pet at his side - else they wait).  The portrait removed by something else before
+  that (an event or the boss cleared the channel, the start-up tidying, a moderator): nothing at all - no
+  penalty (the owner's rule) - and the day's portrait is given back (:func:`core.unuse_daily`).
 * It is the trait of the present active pet (the owner: "Cecha działa tylko u towarzysza przy graczu"): only
   such a pet asks (:func:`core.present_pets` - at his side, hatched, not on a mission, not injured, not
   asleep), and when it is no longer at his side when the card is settled (stabled, sent on a mission,
@@ -22,9 +24,12 @@ When it may come (the owner: nothing ever posted into a running typed fight or e
 
 * only while the boss channel is FREE (:func:`may_post`): nobody holds the busy flag, no event at all (a
   passive one - a chest, the merchant, the mine - included), no boss from the "wind" on and the boss cycle
-  not about to take the channel, no typed fight (``challenge.fight_on``), the start-up tidying done.  The
-  post itself holds the busy flag for the moment of the send (``state.hold_busy``), so nothing can start
-  under it; the card is drawn before that (a Holo card can take seconds).
+  not about to take the channel, no typed fight (``challenge.fight_on``), the start-up tidying done, and the
+  next clearing of the channel (the events cog's ``closing_slot``: its next slot, the boss's quiet hour, the
+  tournament - as the mine asks it) not sooner than the portrait's ``click_minutes`` plus
+  :data:`CLEAR_GRACE` (a portrait wiped by the next event would only use up the day's).  The post itself
+  holds the busy flag for the moment of the send (``state.hold_busy``), so nothing can start under it; the
+  card is drawn before that (a Holo card can take seconds).
 * only for a player who played lately (``active_minutes``, 30: a game command or a game button on the boss
   channel, ``pace.activity``) - my decision of 2026-12-04, not the owner's: a portrait for somebody who is
   not there (at night) would only be a hidden -10.  0 = everybody the pace tracker knows.
@@ -34,7 +39,8 @@ When it may come (the owner: nothing ever posted into a running typed fight or e
 
 The pending portraits are kept in ``runtime.json`` (:data:`_PENDING_KEY`), so a restart forgets nothing: the
 button keeps working and the watcher settles them when their time is up.  A portrait whose time ran out while
-the bot was down is settled without a penalty (:data:`MSG_SLEPT`) - he could not click.  The card's text is
+the bot was down is settled without a penalty (:data:`MSG_SLEPT`) - he could not click; a click on it after
+the restart is answered the same way (:func:`_ran_out_offline`, one rule for both).  The card's text is
 edited only when no typed fight is on (the watcher waits for its end; a click is answered by Discord's own
 interaction answer, not by a new message).
 
@@ -50,7 +56,7 @@ import asyncio
 import logging
 import re
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -81,8 +87,11 @@ BUSY_OWNER = "trait:atencjusz"
 LATE_GRACE = 5.0
 #: A portrait that cannot be looked at (Discord did not answer) is tried this many times, then dropped (no penalty).
 SETTLE_TRIES = 3
+#: Seconds of room a portrait needs beyond its ``click_minutes`` before the channel's next clearing (:func:`may_post`).
+CLEAR_GRACE = 60.0
 
-#: ``runtime.json``: ``{"<player id>": {"message", "channel", "pet", "name", "until", "posted", "tries"}}``.
+#: ``runtime.json``: ``{"<player id>": {"message", "channel", "pet", "name", "until", "posted", "tries", "counted"}}``
+#: (``counted``: it is the day's portrait - not one of ``!SpawnAtencja``).
 _PENDING_KEY = "trait_attention"
 
 # -- what the players read --------------------------------------------------------------------------
@@ -90,9 +99,9 @@ _PENDING_KEY = "trait_attention"
 PLAY_LABEL = "Pobaw się"
 PLAY_EMOJI = "🎈"
 PLAY_ID = ui.PREFIX + "trait:play:{player_id}"
-#: The portrait's text (``when``: Discord's relative time of the end).
-MSG_CARD = ("🎈 <@{player_id}>, **{name}** domaga się uwagi! Kliknij **Pobaw się** {when}, zanim się "
-            "obrazi.")
+#: The portrait's text (``when_t``: Discord's hour of the end, ``when_r``: the same as a relative time).
+MSG_CARD = ("🎈 <@{player_id}>, **{name}** domaga się uwagi! Kliknij **Pobaw się** do {when_t} ({when_r}), "
+            "zanim się obrazi.")
 CARD_TITLE = "🎈 {name} chce się bawić!"
 #: One of these under the portrait (drawn with the traits' dice).
 CARD_LINES: tuple[str, ...] = (
@@ -187,11 +196,25 @@ def _put_back(bot: "AlterBot", player_id: int, entry: dict[str, Any]) -> None:
 
 # -- when it may come ---------------------------------------------------------------------------------
 
-def may_post(bot: "AlterBot") -> bool:
+def _room_before_clearing(bot: "AlterBot", seconds: float) -> bool:
+    """False when the channel's next clearing (the events cog's ``closing_slot``, as the mine asks it) comes
+    sooner than ``seconds`` from now; True without a cog or a known moment."""
+    try:
+        cog = bot.get_cog("Events")
+    except Exception:  # noqa: BLE001 - no cog: nobody clears the channel on a schedule
+        return True
+    slot = cog.closing_slot() if cog is not None and hasattr(cog, "closing_slot") else None
+    if slot is None:
+        return True
+    return (slot - clock.utcnow()).total_seconds() >= seconds
+
+
+def may_post(bot: "AlterBot", cfg: dict[str, Any] | None = None) -> bool:
     """True while the portrait may be posted on the boss channel (see the module's docstring).  Never raises.
 
     Free for an activity (``state.free_for_activity``: no busy holder, no event at all, no boss from the
-    "wind" on), no typed fight, the start-up tidying done and the boss cycle not taking the channel.
+    "wind" on), no typed fight, the start-up tidying done, the boss cycle not taking the channel and the
+    next clearing of the channel at least ``click_minutes`` + :data:`CLEAR_GRACE` away.
     """
     try:
         channel = bot.boss_channel
@@ -201,9 +224,9 @@ def may_post(bot: "AlterBot") -> bool:
         if not bot.state.free_for_activity or challenge.fight_on(channel):
             return False
         cycle = getattr(bot, "boss_cycle", None)
-        if cycle is None:
-            return True
-        return bool(getattr(cycle, "tidied", True)) and not cycle.wants_the_channel()
+        if cycle is not None and (not bool(getattr(cycle, "tidied", True)) or cycle.wants_the_channel()):
+            return False
+        return _room_before_clearing(bot, max(1.0, _numbers(cfg)["click_minutes"]) * 60 + CLEAR_GRACE)
     except Exception:  # noqa: BLE001 - when in doubt, not now
         log.exception("Atencjusz: could not tell whether the channel is free.")
         return False
@@ -260,7 +283,7 @@ async def summon(bot: "AlterBot", player: Any, *, force: bool = False) -> str:
         pet = await pets._pet(bot.db, pet_id)
         if pet is None:
             return NO_PET
-        if not may_post(bot):
+        if not may_post(bot, cfg):
             return NOT_FREE
         name = pets._called(pet)
         channel = bot.boss_channel
@@ -280,8 +303,10 @@ async def summon(bot: "AlterBot", player: Any, *, force: bool = False) -> str:
         if image is not None and Path(image).is_file():
             embed.set_image(url=f"attachment://{Path(image).name}")
             files = {"file_path": image}
-        content = MSG_CARD.format(player_id=player_id, name=name, when=ui.when(until))
-        if not may_post(bot):  # (again: drawing the card took a moment)
+        ends = datetime.fromtimestamp(until, timezone.utc)
+        content = MSG_CARD.format(player_id=player_id, name=name, when_t=ui.when(ends, "t"),
+                                  when_r=ui.when(ends, "R"))
+        if not may_post(bot, cfg):  # (again: drawing the card took a moment)
             return NOT_FREE
         try:
             with bot.state.hold_busy(BUSY_OWNER):
@@ -293,7 +318,8 @@ async def summon(bot: "AlterBot", player: Any, *, force: bool = False) -> str:
             return NOT_FREE
         pending = _pending(bot)
         pending[str(player_id)] = {"message": int(message.id), "channel": int(channel.id), "pet": int(pet_id),
-                                   "name": name, "until": until, "posted": time.time(), "tries": 0}
+                                   "name": name, "until": until, "posted": time.time(), "tries": 0,
+                                   "counted": not force}
         _save(bot, pending)
         if not force:
             core.use_daily(bot, DAILY_NAME, player_id, max(per_day, 1))
@@ -321,11 +347,11 @@ async def _outcome(bot: "AlterBot", player_id: int, entry: dict[str, Any], *, pl
                  entry.get("pet"), player_id)
         return "gone", MSG_GONE.format(name=name, player_id=player_id)
     numbers = _numbers()
-    if played:
-        core.add_note(bot, player_id, NOTE_SOURCE, numbers["played_slow"], LABEL_PLAYED)
+    if played:  # (pet-bound notes: they work only in a fight with this very pet at his side)
+        core.add_note(bot, player_id, NOTE_SOURCE, numbers["played_slow"], LABEL_PLAYED, pet_id=pet_id)
         log.info("Atencjusz: player %s played with pet %s.", player_id, pet_id)
         return "played", MSG_PLAYED.format(name=name, player_id=player_id, delta=_signed(numbers["played_slow"]))
-    core.add_note(bot, player_id, NOTE_SOURCE, numbers["ignored_slow"], LABEL_IGNORED)
+    core.add_note(bot, player_id, NOTE_SOURCE, numbers["ignored_slow"], LABEL_IGNORED, pet_id=pet_id)
     log.info("Atencjusz: player %s ignored pet %s.", player_id, pet_id)
     return "ignored", MSG_IGNORED.format(name=name, player_id=player_id, delta=_signed(numbers["ignored_slow"]))
 
@@ -334,7 +360,8 @@ async def clicked(interaction: Any, player_id: int) -> str:
     """"Pobaw się" was clicked: the owner plays (or comes too late), anybody else is refused.  Never raises.
 
     Returns what happened: ``not_yours``, ``over`` (the portrait was settled already: its button is taken
-    off), ``played``, ``late`` (after the time: counted as ignored), ``gone`` (the pet is not at his side).
+    off), ``played``, ``late`` (after the time: counted as ignored), ``slept`` (the time ran out while the bot
+    was down: no penalty, :func:`_ran_out_offline`), ``gone`` (the pet is not at his side).
     """
     try:
         if getattr(interaction.user, "id", None) != player_id:
@@ -348,7 +375,12 @@ async def clicked(interaction: Any, player_id: int) -> str:
             log.info("Atencjusz: a click of %s on a portrait that is settled already.", player_id)
             return "over"
         late = time.time() > float(entry.get("until", 0) or 0) + LATE_GRACE
-        status, text = await _outcome(bot, player_id, entry, played=not late)
+        if late and _ran_out_offline(bot, entry):
+            status, text = "slept", MSG_SLEPT.format(name=str(entry.get("name") or "Towarzysz"))
+            log.info("Atencjusz: a click of %s on a portrait that ran out while the bot was down; no penalty.",
+                     player_id)
+        else:
+            status, text = await _outcome(bot, player_id, entry, played=not late)
         await ui.update(interaction, content=text, view=None, allowed_mentions=discord.AllowedMentions.none())
         return "late" if status == "ignored" else status
     except asyncio.CancelledError:
@@ -359,9 +391,17 @@ async def clicked(interaction: Any, player_id: int) -> str:
         return "failed"
 
 
+def _ran_out_offline(bot: "AlterBot", entry: dict[str, Any]) -> bool:
+    """True when the portrait's time ran out while the bot was down (before this start of the watcher):
+    nobody could click it - no penalty, for the watcher (:func:`settle_due`) and a late click alike."""
+    started = float(getattr(bot, "_attention_started", 0.0) or 0.0)
+    return float(entry.get("until", 0) or 0) < started
+
+
 async def _expire(bot: "AlterBot", player_id: int, entry: dict[str, Any], *, offline: bool) -> str:
-    """The time of a claimed portrait is up: ``removed`` (no penalty), ``slept`` (the bot was down: no penalty),
-    ``ignored`` / ``gone`` (see :func:`_outcome`), ``retry`` (put back), ``lost`` (given up: no penalty)."""
+    """The time of a claimed portrait is up: ``removed`` (no penalty; the day's portrait is given back),
+    ``slept`` (the bot was down: no penalty), ``ignored`` / ``gone`` (see :func:`_outcome`), ``retry`` (put
+    back), ``lost`` (given up: no penalty)."""
     name = str(entry.get("name") or "Towarzysz")
     channel = bot.get_channel(int(entry.get("channel", 0) or 0))
     try:
@@ -372,6 +412,8 @@ async def _expire(bot: "AlterBot", player_id: int, entry: dict[str, Any], *, off
         raise
     except discord.NotFound:
         log.info("Atencjusz: the portrait of player %s was removed before its time was up; no penalty.", player_id)
+        if entry.get("counted") and core.unuse_daily(bot, DAILY_NAME, player_id):
+            log.info("Atencjusz: player %s gets the day's portrait back.", player_id)
         return "removed"
     except Exception as exc:  # noqa: BLE001 - Discord did not answer: later
         entry["tries"] = int(entry.get("tries", 0) or 0) + 1
@@ -394,7 +436,6 @@ async def _expire(bot: "AlterBot", player_id: int, entry: dict[str, Any], *, off
 async def settle_due(bot: "AlterBot", *, now: float | None = None) -> dict[int, str]:
     """Settle the portraits whose time is up (not while a typed fight is on: after it); ``{player id: status}``."""
     now = time.time() if now is None else now
-    started = float(getattr(bot, "_attention_started", 0.0) or 0.0)
     settled: dict[int, str] = {}
     for key, entry in _pending(bot).items():
         until = float(entry.get("until", 0) or 0)
@@ -407,7 +448,7 @@ async def settle_due(bot: "AlterBot", *, now: float | None = None) -> dict[int, 
         claimed = _claim(bot, player_id, entry.get("message"))
         if claimed is None:
             continue
-        settled[player_id] = await _expire(bot, player_id, claimed, offline=until < started)
+        settled[player_id] = await _expire(bot, player_id, claimed, offline=_ran_out_offline(bot, claimed))
     return settled
 
 
@@ -416,9 +457,9 @@ async def settle_due(bot: "AlterBot", *, now: float | None = None) -> dict[int, 
 async def tick(bot: "AlterBot") -> int:
     """One look: settle what is due, then perhaps one portrait; the id of the player whose portrait came (0: none)."""
     await settle_due(bot)
-    if not may_post(bot):
-        return 0
     cfg = core.config()
+    if not may_post(bot, cfg):
+        return 0
     numbers = _numbers(cfg)
     per_day = int(numbers["per_day"])
     if per_day <= 0:

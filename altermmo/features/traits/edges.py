@@ -12,14 +12,18 @@ They act right before the countdown or once the fight is decided - never inside 
   the wine (``features/wine.py``) - never says what it does.  Nothing in the owner's test of a deity.
 * **Pamiętliwy** - after a LOST fight ``pamietliwy.lost_slow`` (+10) in his next typed fight, after a WON one
   ``won_slow`` (-5): one "next fight note" (``core.add_note``, source ``pamietliwy``) - a new result
-  overwrites it.  The note is the player's (like a potion drunk for the next fight, it waits for his next
-  typed fight, whichever companion is at his side then).  The closing message says what he remembers.
+  overwrites it.  The note is PET-BOUND (the owner's rule "the trait works only for the companion at the
+  player's side", 2026-12-04): it carries the pet's PET_ID and works only in a typed fight where that very
+  pet is his present active pet; with another pet at his side (or it resting, injured, on a mission) it
+  waits - and a given-back attempt keeps it, as before.  The closing message says what he remembers.
 * **Leń** - after a fight it took part in (any result), ``len.rest_chance_percent`` (15) that it falls
   asleep for ``rest_hours`` (24): ``core.start_rest`` - an injury row, so it is out of play everywhere (no
   stats, no aura, no missions) - done at :meth:`core.TraitFight.close` (after the loot and the bond's shared
   day, which the sleep must not take).  The closing message says so (with the time it wakes up); the pet's
-  window says "💤 Śpi" (``core.shown_injury``).  "Wypoczęty": the first fight with it at the side after the
-  sleep ended (``fight.rest_ended``) gets ``rested_slow`` (+10).
+  window says "💤 Śpi" (``core.shown_injury``).  A pet the same lost fight injured already (the shrine's
+  perk) does not fall asleep: no line, and ``start_rest`` refuses it too (the injury stays "Ranny").
+  "Wypoczęty": the first fight with it at the side after the sleep ended (``fight.rest_ended``) gets
+  ``rested_slow`` (+10) - pet-bound like the Pamiętliwy's note, and given back with a given-back attempt.
 * **Gaduła** - flavour only: after a fight one ABSOLUTELY CRINGE line (the owner: "absolutnie cringe'owe i
   fatalne do słuchania") inside the closing message, at most ``gadula.per_day`` (1) a game day per player
   (``core.use_daily``).  The lines: :data:`GADULA_ANY` (any result), :data:`GADULA_WON`, :data:`GADULA_LOST`.
@@ -49,6 +53,8 @@ MIKSTUROHOLIK, PAMIETLIWY, LEN, GADULA = "miksturoholik", "pamietliwy", "len", "
 NOTE_PAMIETLIWY = "pamietliwy"
 #: The name of a pet whose row could not be read.
 PET_FALLBACK = "Towarzysz"
+#: A pet's name in a line is cut to this many characters (as ``pets._called``).
+NAME_LIMIT = 60
 
 # -- the texts ---------------------------------------------------------------------------------------
 
@@ -136,7 +142,10 @@ def _signed(value: float) -> str:
 
 
 def _escaped(text: Any) -> str:
-    return discord.utils.escape_markdown(str(text or "")) or PET_FALLBACK
+    """A pet's name for a public line: cut to :data:`NAME_LIMIT`, markdown and mentions escaped (the closing
+    message of a lost fight allows the mentions of the players it names)."""
+    name = str(text or "").strip()[:NAME_LIMIT]
+    return discord.utils.escape_mentions(discord.utils.escape_markdown(name)) or PET_FALLBACK
 
 
 _SQL_PET_NAMES = "SELECT PET_ID, PET_NAME FROM PETS WHERE PET_ID = ANY($1::numeric[])"
@@ -258,7 +267,8 @@ async def _pamietliwy(fight: core.TraitFight, outcome: core.FightOutcome) -> Non
             core.drop_note(fight.bot, player_id, NOTE_PAMIETLIWY)
             continue
         label = LABEL_REMEMBERS_WIN if won else LABEL_REMEMBERS_LOSS
-        if core.add_note(fight.bot, player_id, NOTE_PAMIETLIWY, delta, label):
+        pet_id = fight.pet_ids.get(player_id, 0)          # (pet-bound: works only with this pet at his side)
+        if core.add_note(fight.bot, player_id, NOTE_PAMIETLIWY, delta, label, pet_id=pet_id):
             text = MSG_REMEMBERS_WIN if won else MSG_REMEMBERS_LOSS
             outcome.lines.setdefault(player_id, []).append(text.format(pet=names[player_id], delta=_signed(delta)))
 
@@ -271,6 +281,11 @@ async def _len(fight: core.TraitFight, outcome: core.FightOutcome) -> None:
     sleepy = [core._pid(player) for player in fight.holders(LEN)
               if fight.pet_ids.get(core._pid(player), 0) > 0 and _hit(fight, LEN, "rest_chance_percent")]
     if not sleepy or not await shrineperks.table_ready(fight.bot):
+        return
+    # (A pet this lost fight injured already - the shrine's perk, before the closing message - stays "Ranny".)
+    sleepy = [player_id for player_id in sleepy
+              if await shrineperks.injured_until(fight.bot, fight.pet_ids[player_id]) is None]
+    if not sleepy:
         return
     hours = max(1, int(math.ceil(fight.number(LEN, "rest_hours"))))
     delta = fight.number(LEN, "rested_slow")

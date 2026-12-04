@@ -139,6 +139,9 @@ MSG_TRAINING_AWAY = ("Twój towarzysz jest na zleceniu - wróci {when} i dopiero
 #: The companion at his side is injured by the shrine's perk (features/shrineperks.py) until ``when``.
 MSG_TRAINING_INJURED = ("Twój towarzysz jest ranny - wraca do walki {when}, a do tego czasu nie może trenować "
                         "<:Sadge:936907659142111273> Możesz wyciągnąć ze stajni innego (**!stajnia**).")
+#: ... when it is a Leń's sleep (``features/traits``: the same out-of-play row, other words).
+MSG_TRAINING_ASLEEP = ("Twój towarzysz śpi - wraca do walki {when}, a do tego czasu nie może trenować "
+                       "<:Bedge:970576892874854400> Możesz wyciągnąć ze stajni innego (**!stajnia**).")
 MSG_TRAINING_NOBODY = "*Plac treningowy świeci pustkami...*"
 MSG_TRAINING_DROPPED = "🥚 Bez wyklutego towarzysza u boku nie ma treningu - tym razem odpadają: {players}."
 MSG_TRAINING_ALONE = ("Towarzysz **{pet}** ({mention}) nie ma dziś z kim trenować <:Sadge:936907659142111273> "
@@ -421,8 +424,11 @@ class _TrainingSignUp(events._SignUp):
         if until is not None:  # (on a companion mission: back at ``until``)
             return MSG_TRAINING_AWAY.format(when=ui.when(until))
         hurt = await shrineperks.injured_until(bot, pet["pet_id"]) if pet is not None else None
-        if hurt is not None:  # (out of play after a lost boss fight: back at ``hurt``)
-            return MSG_TRAINING_INJURED.format(when=ui.when(hurt))
+        if hurt is not None:  # (out of play after a lost boss fight - or a Leń's sleep: back at ``hurt``)
+            from . import traits  # (lazily)
+
+            asleep = traits.core.sleeps_until(bot, pet["pet_id"], hurt)
+            return (MSG_TRAINING_ASLEEP if asleep else MSG_TRAINING_INJURED).format(when=ui.when(hurt))
         if pet is None:
             return MSG_TRAINING_NO_PET
         if pets._int(pet["pet_lvl"]) < 1:

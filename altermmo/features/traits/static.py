@@ -37,7 +37,8 @@ log = logging.getLogger(__name__)
 PODROZNIK, HAZARDZISTA, SZPERACZ, ALCHEMIK, SKNERA = "podroznik", "hazardzista", "szperacz", "alchemik", "sknera"
 
 #: The pre-fight line when an Alchemik keeps a potion (``who``: the player, ``names``: the potions).
-MSG_ALCHEMIST_KEPT = "⚗️ Alchemik **{who}** coś pomieszał - mikstura ({names}) nie zużyła się i zostaje na następną walkę!"
+MSG_ALCHEMIST_KEPT = ("⚗️ **{who}**: towarzysz-alchemik coś pomieszał - mikstura ({names}) nie zużyła się i zostaje "
+                      "na następną walkę!")
 #: Added to the merchant's purchase line of a Sknera (``saved``: "1 zwój odrodzenia").
 MSG_STINGY_DEAL = " 💰 *Sknera utargował {saved}.*"
 

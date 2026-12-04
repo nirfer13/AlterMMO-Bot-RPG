@@ -1669,6 +1669,9 @@ MSG_NO_PET = ("Nie masz towarzysza, który mógłby wyruszyć, <@{player_id}> - 
 #: :data:`MSG_NO_PET` when a companion is injured (``features/shrineperks.py``: a lost boss fight's perk).
 MSG_NO_PET_INJURED = ("Twój towarzysz jest ranny, <@{player_id}> - wraca do sił {when} i dopiero wtedy wyruszy na "
                       "zlecenie <:Sadge:936907659142111273>")
+#: ... when it is a Leń's sleep (``features/traits``: the same out-of-play row, other words).
+MSG_NO_PET_ASLEEP = ("Twój towarzysz śpi, <@{player_id}> - wraca do walki {when} i dopiero wtedy wyruszy na "
+                     "zlecenie <:Bedge:970576892874854400>")
 MSG_PANEL_OLD = "Tablica zmieniła się w międzyczasie, <@{player_id}> - oto jej aktualny stan."
 MSG_SEND_CHANGED = ("Twoja stajnia zmieniła się od pokazania listy, <@{player_id}> - wybierz towarzysza jeszcze "
                     "raz.")
@@ -2186,7 +2189,8 @@ async def _no_pet_text(bot: "AlterBot", player_id: int) -> str:
     """:data:`MSG_NO_PET`, or :data:`MSG_NO_PET_INJURED` when a companion of his is injured (never raises)."""
     until = await shrineperks.injured_of(bot, player_id)
     if until is not None:
-        return MSG_NO_PET_INJURED.format(player_id=player_id, when=ui.when(until))
+        text = MSG_NO_PET_ASLEEP if traits.core.player_sleeps_until(bot, player_id, until) else MSG_NO_PET_INJURED
+        return text.format(player_id=player_id, when=ui.when(until))
     return MSG_NO_PET.format(player_id=player_id)
 
 

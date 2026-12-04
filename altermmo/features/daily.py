@@ -261,15 +261,23 @@ def fight_time_message(fight_time: timedelta, hp: int) -> str:
             f"Jedna tura zajęła średnio {round(turn_time.total_seconds(), 2):.2f} sekundy!")
 
 
+#: A lost hunt / floor pings only the players it names.
+_LOSS_MENTIONS = discord.AllowedMentions(everyone=False, roles=False, users=True)
+
+
 async def say_lost(scene: "Scene", text: str, *, view: Any = None) -> None:
     """Tell the channel a fight is lost; a message that cannot be sent changes nothing.
 
     (Only logged: the owner has no reward to hand out by hand after a lost fight.)
     ``view``: the buttons of the message - the fight's last one gets "Wróć do Panelu gry"
-    (``shortcuts.with_panel``).
+    (``shortcuts.with_panel``).  The text is kept within Discord's limit (whole lines: the traits' lines of
+    every hunter end it) and pings neither everyone nor a role (a pet's name is the players' own text).
     """
+    from . import traits  # (lazily)
+
     try:
-        await scene.send(text, **({"view": view} if view is not None else {}))
+        await scene.send(traits.core.fit(text), allowed_mentions=_LOSS_MENTIONS,
+                         **({"view": view} if view is not None else {}))
     except asyncio.CancelledError:
         raise
     except Exception:  # noqa: BLE001 - the fight stays lost

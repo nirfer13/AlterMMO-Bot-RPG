@@ -571,10 +571,14 @@ async def _say_lost(scene: "Scene", text: str, *, view: Any = None) -> None:
     """Tell the channel the fight is lost; a message that cannot be sent changes nothing.
 
     ``view``: the buttons of the message - the fight's last one gets "Wróć do Panelu gry"
-    (``shortcuts.with_panel``).
+    (``shortcuts.with_panel``).  The text is kept within Discord's limit, whole lines (the traits' lines of
+    every fighter end it: ``traits.core.fit``).
     """
+    from . import traits  # (lazily: traits builds on pets, pets on this module)
+
     try:
-        await scene.send(text, allowed_mentions=_LOSS_MENTIONS, **({"view": view} if view is not None else {}))
+        await scene.send(traits.core.fit(text), allowed_mentions=_LOSS_MENTIONS,
+                         **({"view": view} if view is not None else {}))
     except asyncio.CancelledError:
         raise
     except Exception:  # noqa: BLE001 - the fight stays lost (it used to become "interrupted": a second go)

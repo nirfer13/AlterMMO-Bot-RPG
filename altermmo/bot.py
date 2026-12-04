@@ -163,7 +163,7 @@ MSG_ALBUM_EFFECT_COLUMNS_FAILED = (
 #: ``PETS`` lacks the character trait's column (2026-12-04): reported on its own, beside any other note.
 MSG_TRAIT_COLUMNS_FAILED = (
     "Nie udało się dodać do bazy danych kolumny charakteru towarzyszy: {problems}. Charakter jest WYŁĄCZONY - "
-    "wyklute towarzysze nie dostają cechy, żadna cecha nie działa w walkach, **!DajCeche** nie działa - reszta "
+    "wykluci towarzysze nie dostają cechy, żadna cecha nie działa w walkach, **!DajCeche** nie działa - reszta "
     "gry działa normalnie. Bot spróbuje ponownie przy następnym starcie.")
 #: ``PET_ALBUM`` lacks the trait column: a pet WITH a trait (Neutralny too) cannot be kept in the album.
 MSG_ALBUM_TRAIT_COLUMNS_FAILED = (

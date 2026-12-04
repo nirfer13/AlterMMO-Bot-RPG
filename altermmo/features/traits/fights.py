@@ -3,14 +3,10 @@
 Done here: **Narwany** (the boss's contest window and its first word), **Prowodyr** / **Nieśmiały** (whom
 the words of a group fight are aimed at), **Towarzyski** (the party's mood) - see their sections below.
 
-Still to be filled: Pamiętliwy (``core.register_after`` + ``core.add_note``), Miksturoholik
-(``core.register_before(core.ORDER_DRINKS)``: ``items.take`` + ``potions.strengthened`` / ``wine.EXTRA_SLOW``
-applied to ``pets`` directly, a line in ``fight.lines``; respect ``fight.consume``), Leń
-(``core.register_after`` + ``core.start_rest``; the "wypoczęty" bonus from ``fight.rest_ended`` in a
-``core.register_before`` hook).
+The traits at the edges of a fight - Pamiętliwy, Miksturoholik, Leń (and Gaduła) - live in :mod:`.edges`.
 
-Import ``pets`` / ``items`` / ``potions`` / ``wine`` lazily, inside the functions (``pets`` imports this
-package).  Draw with ``core.RNG``, never the module ``random``.
+This module's rule: import ``pets`` / ``items`` / ``potions`` / ``wine`` / ``boss`` lazily, inside the
+functions (``pets`` imports this package); draw with ``core.RNG``, never the module ``random``.
 """
 
 from __future__ import annotations

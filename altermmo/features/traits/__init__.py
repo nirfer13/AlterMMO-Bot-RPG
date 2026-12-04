@@ -21,7 +21,7 @@ from . import core
 from .core import (ALL_TRAITS, BOSS_KINDS, KIND_BOSS, KIND_DEITY, KIND_GROUP, KIND_HUNT, KIND_TOWER, NEUTRAL,
                    SAFE_ITEMS, TRAIT_COLUMN, TRAIT_COLUMNS, TRAIT_DEFINITION, TRAITS, FightOutcome, SharedLoot,
                    Trait, TraitFight, active_trait, active_traits, add_note, add_slow, add_stat, clamp_slow,
-                   columns_available, config, contest_seconds, describe, fight_start, fight_start_one,
+                   columns_available, config, contest_seconds, describe, fight_start, fight_start_one, forget_rest,
                    hatched_note, is_resting, lines_for_drop, name_of, note_granted, notes_of, restore_tracked,
                    rewards, roll_trait, roster_tag, set_trait, settle_shared_loot, shared_loot, shown_injury,
                    start_rest, stored_trait, trait_of, tracking, window_line)
@@ -37,6 +37,7 @@ __all__ = [
     "SAFE_ITEMS", "TRAIT_COLUMN", "TRAIT_COLUMNS", "TRAIT_DEFINITION", "TRAITS", "FightOutcome", "SharedLoot",
     "Trait", "TraitFight", "active_trait", "active_traits", "add_note", "add_slow", "add_stat", "clamp_slow",
     "columns_available", "config", "contest_seconds", "core", "describe", "fight_start", "fight_start_one",
+    "forget_rest",
     "great_factor", "hatched_note", "is_resting", "lines_for_drop", "merchant_price", "mission_chance_delta",
     "mission_scroll_factor", "name_of", "note_granted", "notes_of", "restore_tracked", "roll_trait",
     "rewards", "roster_tag", "set_trait", "settle_shared_loot", "shared_loot", "shown_injury", "start_rest", "static",

@@ -328,3 +328,65 @@ async def test_a_won_boss_fight_carries_the_lines_in_its_drop_and_the_len_sleeps
             and "Boss Drop" in str(message.embeds[0].title or "")][-1]
     assert "💤 **Drzemek** ziewa przeciągle i zasypia" in drop.embeds[0].description
     assert core.is_resting(game_db.bot, 5)
+
+
+# -- review fixes (2026-12-04) -------------------------------------------------------------------------
+
+async def test_pamietliwy_s_note_is_bound_to_its_pet(game_db):
+    """The owner's rule "the trait works only for the companion at the player's side": the note waits for Słoń."""
+    bot, db, ala = game_db.bot, game_db.bot.db, game_db.add_member("Ala")
+    await with_pet(db, ala.id, 5, "pamietliwy", pet_name="Słoń")
+    from test_pets import add_pet
+
+    await add_pet(db, 6, pet_lvl=2, trait="")
+    _stats, fight = await start(game_db, ala)
+    await fight.finish(False)
+    assert core.note_pet(traits.notes_of(bot, ala.id)["pamietliwy"]) == 5
+    await db.execute("UPDATE PETOWNER SET PET_ID = 6, PET_ID_ALT1 = 5 WHERE PLAYER_ID = $1", ala.id)
+    stats, fight = await start(game_db, ala)
+    assert stats["SLOW_PERC"] == 20 and fight.notes == {}                     # (another pet: it waits)
+    await fight.finish(True)                                                  # (that pet is no Pamiętliwy)
+    assert traits.notes_of(bot, ala.id)["pamietliwy"]["slow"] == 10
+    await db.execute("UPDATE PETOWNER SET PET_ID = 5, PET_ID_ALT1 = 6 WHERE PLAYER_ID = $1", ala.id)
+    stats, _fight = await start(game_db, ala)
+    assert stats["SLOW_PERC"] == 30
+
+
+async def test_a_pet_s_name_in_an_after_fight_line_is_cut_and_escaped(game_db, dice):
+    """Review R11: the loss message allows the mentions of the players it names - a name must not ping."""
+    ala = game_db.add_member("Ala")
+    await with_pet(game_db.bot.db, ala.id, 5, "gadula", pet_name="@everyone **" + "x" * 100)
+    dice(0.0, pick=0)
+    _stats, fight = await start(game_db, ala)
+    await fight.finish(False)
+    import discord
+
+    (line,) = fight.lines_for(ala)
+    name = edges._escaped("@everyone **" + "x" * 100)
+    assert "@everyone" not in line and "@\u200beveryone" in line and name in line
+    assert name == discord.utils.escape_mentions(discord.utils.escape_markdown("@everyone **" + "x" * 48))
+    assert edges._escaped("") == edges.PET_FALLBACK and edges._escaped("<@&123456789012345678>") == "<@\u200b&123456789012345678>"
+
+
+async def test_a_len_injured_in_the_same_lost_fight_stays_injured(game_db, dice):
+    """Review R15: a Leń falling asleep in the fight that injured it took the injury over ("Śpi", a free +10)."""
+    bot = game_db.bot
+    ala, ola = game_db.add_member("Ala"), game_db.add_member("Ola")
+    await with_pet(bot.db, ala.id, 5, "len", level=2, pet_name="Drzemek")
+    await with_pet(bot.db, ola.id, 6, "len", level=2, pet_name="Śpioch")
+    dice(0.0)
+    # The shrine's perk injures it before the closing message (shrineperks.after_loss): no line, no sleep.
+    _stats, fight = await start(game_db, ala)
+    assert await shrineperks.injure(bot, ala.id) is not None
+    await fight.finish(False)
+    assert "zasypia" not in fight.closing_text()
+    await fight.close()
+    assert core.rest_marker(bot, 5) is None
+    # Injured between the line and the close: start_rest refuses it inside its transaction.
+    _stats, fight = await start(game_db, ola)
+    await fight.finish(False)
+    assert "Śpioch** ziewa przeciągle" in fight.closing_text()
+    _name, until = await shrineperks.injure(bot, ola.id)
+    await fight.close()
+    assert core.rest_marker(bot, 6) is None and traits.shown_injury(bot, 6, until) == ""
+    assert await traits.start_rest(bot, ola, 6, 24) is None

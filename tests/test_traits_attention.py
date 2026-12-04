@@ -8,8 +8,10 @@ an event.
 
 from __future__ import annotations
 
+import re
 import time
 from datetime import timedelta
+from types import SimpleNamespace
 
 import discord
 import pytest
@@ -107,7 +109,12 @@ async def test_a_portrait_for_a_present_atencjusz_once_a_day(ready):
     message = portrait(game)
     assert busy_while_sent == [attention.BUSY_OWNER] and not game.bot.state.busy    # (nothing starts under it)
     assert message.content.startswith(f"🎈 <@{ala.id}>, **Puszek** domaga się uwagi!")
-    assert "Kliknij **Pobaw się** <t:" in message.content
+    # The end as an hour and a relative time - both about 15 minutes from now (review R7/R10: an epoch
+    # passed as "seconds from now" showed a deadline decades away).
+    found = re.search(r"Kliknij \*\*Pobaw się\*\* do <t:(\d+):t> \(<t:(\d+):R>\), zanim się obrazi\.$",
+                      message.content)
+    assert found is not None and found[1] == found[2]
+    assert int(found[1]) == pytest.approx(time.time() + 15 * 60, abs=5)
     embed = message.embeds[0]
     assert embed.title == "🎈 Puszek chce się bawić!" and "Puszek" in embed.description
     assert embed.footer.text == ("Atencjusz • pobawisz się: +10% spowolnienia w następnej walce • "
@@ -306,3 +313,77 @@ async def test_spawn_atencja_posts_the_portrait_at_once(ready):
     assert core.daily_count(game.bot, attention.DAILY_NAME, ala) == 0       # (not counted as the day's)
     await run(game, alter, f"!SpawnAtencja <@{ala.id}>")
     assert "czeka na kliknięcie" in game.channel.messages[-1].content
+
+
+# -- review fixes (2026-12-04) -------------------------------------------------------------------------
+
+async def test_the_notes_of_the_portrait_are_bound_to_its_pet(ready):
+    """The owner's rule "the trait works only for the companion at the player's side": the +10 waits for Puszek."""
+    game = ready
+    ala = await atencjusz(game)
+    await attention.tick(game.bot)
+    await click(game, portrait(game), ala)
+    assert core.note_pet(core.notes_of(game.bot, ala)["atencjusz"]) == 5
+    await add_pet(game.bot.db, 6, pet_lvl=1, trait="")
+    await game.bot.db.execute("UPDATE PETOWNER SET PET_ID = 6, PET_ID_ALT1 = 5 WHERE PLAYER_ID = $1", ala.id)
+    pets = {ala.id: dict(PET)}
+    fight = await traits.fight_start(game.scene(), [ala], pets, kind=traits.KIND_HUNT)
+    assert pets[ala.id]["SLOW_PERC"] == 20 and fight.notes == {}              # (another pet: it waits)
+    assert list(core.notes_of(game.bot, ala)) == ["atencjusz"]
+    await game.bot.db.execute("UPDATE PETOWNER SET PET_ID = 5, PET_ID_ALT1 = 6 WHERE PLAYER_ID = $1", ala.id)
+    pets = {ala.id: dict(PET)}
+    await traits.fight_start(game.scene(), [ala], pets, kind=traits.KIND_HUNT)
+    assert pets[ala.id]["SLOW_PERC"] == 30 and core.notes_of(game.bot, ala) == {}
+
+
+def _next_clearing_in(game, minutes: float) -> None:
+    """The events cog says the channel is cleared (its next slot) in ``minutes``."""
+    cog = SimpleNamespace(closing_slot=lambda: clock.utcnow() + timedelta(minutes=minutes))
+    game.bot.get_cog = lambda name: cog if name == "Events" else None
+
+
+async def test_no_portrait_when_the_next_event_would_wipe_it(ready):
+    """Review R12: a portrait cleared by the next event within its 15 minutes only used up the day's."""
+    game = ready
+    ala = await atencjusz(game)
+    _next_clearing_in(game, 15)                                               # (15 min + the grace needed)
+    assert not attention.may_post(game.bot)
+    assert await attention.tick(game.bot) == 0
+    assert await attention.summon(game.bot, ala, force=True) == attention.NOT_FREE
+    assert not game.channel.sent and core.daily_count(game.bot, attention.DAILY_NAME, ala) == 0
+    _next_clearing_in(game, 17)
+    assert attention.may_post(game.bot) and await attention.tick(game.bot) == ala.id
+
+
+async def test_a_removed_portrait_gives_the_day_s_portrait_back(ready):
+    """Review R12: the portrait wiped before its time costs nothing - not even the day's portrait."""
+    game = ready
+    ala = await atencjusz(game)
+    assert await attention.tick(game.bot) == ala.id
+    assert core.daily_count(game.bot, attention.DAILY_NAME, ala) == 1
+    await game.channel.purge(limit=None)
+    run_out(game, ala)
+    assert await attention.settle_due(game.bot) == {ala.id: "removed"}
+    assert core.daily_count(game.bot, attention.DAILY_NAME, ala) == 0
+    assert await attention.tick(game.bot) == ala.id                          # (it may come again today)
+    # A forced portrait (!SpawnAtencja) was never counted: nothing is given back for it.
+    attention._claim(game.bot, ala.id)
+    assert await attention.summon(game.bot, ala, force=True) == attention.POSTED
+    await game.channel.purge(limit=None)
+    run_out(game, ala)
+    assert await attention.settle_due(game.bot) == {ala.id: "removed"}
+    assert core.daily_count(game.bot, attention.DAILY_NAME, ala) == 1
+    assert not core.unuse_daily(game.bot, "nic", ala)
+
+
+async def test_a_click_after_a_restart_on_a_portrait_that_ran_out_meanwhile_costs_nothing(ready):
+    """Review R13: the time ran out while the bot was down - the click gets the watcher's "slept", not -10."""
+    game = ready
+    ala = await atencjusz(game)
+    await attention.tick(game.bot)
+    message = portrait(game)
+    run_out(game, ala)
+    game.bot._attention_started = time.time()                              # (the bot came back after that)
+    status, _ = await click(game, message, ala)
+    assert status == "slept" and message.view is None and "bez kary" in message.content
+    assert not core.notes_of(game.bot, ala) and attention.pending_of(game.bot, ala) is None

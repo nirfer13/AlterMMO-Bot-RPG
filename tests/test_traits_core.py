@@ -545,7 +545,10 @@ async def test_alchemik_potions_give_less_and_one_may_stay(game_db, monkeypatch)
     one, fight = await traits.fight_start_one(game_db.scene(ala), ala, pet, kind=traits.KIND_HUNT, poured=poured)
     assert one["SLOW_PERC"] == 27 and one["CRIT_PERC"] == 7
     assert [kind.item for kind in potions.waiting(game_db.bot, ala.id)] == ["potion_slow"]
-    assert game_db.channel.contains("⚗️ Alchemik **Ala**") and fight.felt
+    # (the player is not the Alchemik - his companion is: review R2)
+    kept = static.MSG_ALCHEMIST_KEPT.format(who="Ala", names=potions.BY_ITEM["potion_slow"].short)
+    assert kept.startswith("⚗️ **Ala**: towarzysz-alchemik coś pomieszał - mikstura (")
+    assert game_db.channel.contains(kept) and not game_db.channel.contains("Alchemik **Ala**") and fight.felt
 
 
 async def test_alchemik_in_a_test_fight_keeps_nothing(game_db, monkeypatch):
@@ -739,3 +742,220 @@ async def test_another_player_sees_the_trait(game_db):
 def test_the_lobby_roster_names_the_trait():
     assert boss._trait_tag("kleptoman") == " - 🦝 Kleptoman" and boss._trait_tag("") == ""
     assert boss._trait_tag(traits.NEUTRAL) == ""
+
+
+# -- review fixes (2026-12-04) -------------------------------------------------------------------------
+
+def test_the_descriptions_sign_once_and_speak_of_the_owner():
+    """Review R6: "zignorujesz - -10%" and "Twojej sakwy" when somebody else looks (!towarzysz @gracz)."""
+    for trait_id in traits.ALL_TRAITS:
+        text = traits.describe(trait_id)
+        assert "- -" not in text and "--" not in text and "+-" not in text and "++" not in text, text
+        assert "{" not in text, text
+        lowered = text.lower()
+        assert not any(word in lowered for word in ("ciebie", "twoj", "twoje", "tobie", "pobawisz",
+                                                    "zignorujesz")), text
+    assert traits.describe("atencjusz") == ("Raz dziennie domaga się zabawy: zabawa daje jego właścicielowi +10% "
+                                            "spowolnienia w następnej walce, zignorowanie -10%.")
+    assert traits.describe("pamietliwy") == "Po przegranej +10% spowolnienia w następnej walce, po wygranej -5%."
+    assert traits.describe("towarzyski") == "W walce drużynowej +5% spowolnienia dla każdego, w pojedynkę -5%."
+    assert traits.describe("hazardzista").endswith("ale -8% szansy powodzenia.")
+    assert "z sakwy właściciela" in traits.describe("miksturoholik")
+    assert "do jego właściciela częściej" in traits.describe("prowodyr")
+
+
+def test_the_daily_counter_is_stored_as_its_comment_says(game):
+    """Review R9: ``{"<name>": {"<player id>": {"day": "<game day ISO>", "count": n}}}``."""
+    from altermmo.features import bond
+
+    assert core.use_daily(game.bot, "gadula", 7)
+    assert game.bot.store.runtime_get(core._DAILY_KEY) == {
+        "gadula": {"7": {"day": bond.game_day().isoformat(), "count": 1}}}
+    assert core.unuse_daily(game.bot, "gadula", 7) and core.daily_count(game.bot, "gadula", 7) == 0
+    assert not core.unuse_daily(game.bot, "gadula", 7)
+
+
+def test_the_trait_column_note_speaks_proper_polish():
+    """Review R17."""
+    assert "wykluci towarzysze nie dostają cechy" in bot_module.MSG_TRAIT_COLUMNS_FAILED
+    assert "wyklute towarzysze" not in bot_module.MSG_TRAIT_COLUMNS_FAILED
+
+
+async def test_a_pet_bound_note_waits_for_its_own_pet(game_db):
+    """The owner's rule: the Pamiętliwy's / Atencjusz's note works only with the pet that left it at his side."""
+    bot, db = game_db.bot, game_db.bot.db
+    ala = game_db.add_member("Ala")
+    await add_owner(db, ala.id, 6, pet_id_alt1=5)
+    await add_pet(db, 5, pet_lvl=2, trait="pamietliwy")
+    await add_pet(db, 6, pet_lvl=2, trait="")
+    traits.add_note(bot, ala.id, "pamietliwy", 10, "pamięta", pet_id=5)
+    traits.add_note(bot, ala.id, "gracza", 3, "gracza")                      # (no pet: any companion)
+    assert core.note_pet(traits.notes_of(bot, ala.id)["pamietliwy"]) == 5
+    assert core.note_pet(traits.notes_of(bot, ala.id)["gracza"]) == 0
+    stats, fight = await traits.fight_start_one(game_db.scene(ala), ala, dict(PET), kind=traits.KIND_HUNT)
+    assert stats["SLOW_PERC"] == 23 and list(fight.notes[ala.id]) == ["gracza"]
+    assert list(traits.notes_of(bot, ala.id)) == ["pamietliwy"]              # (another pet at his side: waits)
+    # Nobody at his side: it waits too; a given-back attempt changes nothing about it.
+    await db.execute("UPDATE PETOWNER SET PET_ID = 0 WHERE PLAYER_ID = $1", ala.id)
+    with traits.tracking():
+        stats, fight = await traits.fight_start_one(game_db.scene(ala), ala, dict(PET), kind=traits.KIND_HUNT)
+        assert stats["SLOW_PERC"] == 20 and fight.notes == {}
+        assert traits.restore_tracked(bot) == []
+    assert list(traits.notes_of(bot, ala.id)) == ["pamietliwy"]
+    # A test fight with its pet shows it and keeps it; then the real fight takes it, once.
+    await db.execute("UPDATE PETOWNER SET PET_ID = 5, PET_ID_ALT1 = 6 WHERE PLAYER_ID = $1", ala.id)
+    stats, _fight = await traits.fight_start_one(game_db.scene(ala), ala, dict(PET), kind=traits.KIND_DEITY,
+                                                 consume=False)
+    assert stats["SLOW_PERC"] == 30 and list(traits.notes_of(bot, ala.id)) == ["pamietliwy"]
+    with traits.tracking():
+        stats, _fight = await traits.fight_start_one(game_db.scene(ala), ala, dict(PET), kind=traits.KIND_HUNT)
+        assert stats["SLOW_PERC"] == 30 and traits.notes_of(bot, ala.id) == {}
+        assert traits.restore_tracked(bot) == [ala.id]                       # (given back with the attempt)
+    assert core.note_pet(traits.notes_of(bot, ala.id)["pamietliwy"]) == 5
+    stats, _fight = await traits.fight_start_one(game_db.scene(ala), ala, dict(PET), kind=traits.KIND_HUNT)
+    assert stats["SLOW_PERC"] == 30 and traits.notes_of(bot, ala.id) == {}
+
+
+async def test_a_given_back_hunt_and_tower_run_give_the_rested_len_back(game_db, monkeypatch):
+    """Review R0: the "wypoczęty" was taken by a hunt / tower run that was given back - and lost."""
+    game = game_db
+    ala = game.add_member("Ala")
+    await with_pet(game.bot.db, ala.id, 5, "len", level=2)
+    game.bot.store.runtime_set(core._REST_KEY, {"5": {"until": 1.0, "player": ala.id}})    # (ended)
+    seen: list[dict[int, int]] = []
+
+    async def mob_image(scene, rarity, note=None):
+        return False, None
+
+    async def broken_hunt(scene, rarity, is_player_boss, boss_player, progress=None):
+        fight = await traits.fight_start(scene, [ala], {ala.id: dict(PET)}, kind=traits.KIND_HUNT)
+        seen.append(dict(fight.rest_ended))
+        assert core.rest_marker(game.bot, 5) is None                          # (taken for this fight)
+        return None
+
+    monkeypatch.setattr(daily, "send_mob_image", mob_image)
+    monkeypatch.setattr(daily, "hunt_mobs", broken_hunt)
+    assert await daily.daily_hunt(game.scene(ala)) is None
+    assert seen == [{ala.id: 5}] and core.rest_marker(game.bot, 5) is not None
+    stats, fight = await traits.fight_start_one(game.scene(ala), ala, dict(PET), kind=traits.KIND_HUNT)
+    assert fight.rest_ended == {ala.id: 5} and stats["SLOW_PERC"] == 30       # (the next fight has it)
+    # The same for a tower run given back before its first rewarded floor.
+    game.bot.store.runtime_set(core._REST_KEY, {"5": {"until": 1.0, "player": ala.id}})
+
+    async def no_image(scene, level):
+        return None
+
+    async def broken_floor(scene, level, player, progress=None):
+        fight = await traits.fight_start(scene, [ala], {ala.id: dict(PET)}, kind=traits.KIND_TOWER)
+        seen.append(dict(fight.rest_ended))
+        return None
+
+    monkeypatch.setattr(tower, "tower_image", no_image)
+    monkeypatch.setattr(tower, "tower_fight", broken_floor)
+    assert await tower.explore_tower(game.scene(ala)) == 0
+    assert seen[-1] == {ala.id: 5}
+    _stats, fight = await traits.fight_start_one(game.scene(ala), ala, dict(PET), kind=traits.KIND_TOWER)
+    assert fight.rest_ended == {ala.id: 5}
+
+
+async def test_an_ended_sleep_of_a_pet_that_is_no_len_is_taken_without_a_word(game_db):
+    """Review R14: a reused PET_ID must not hand a new pet an unearned "wypoczęty"."""
+    bot = game_db.bot
+    ala = game_db.add_member("Ala")
+    await with_pet(bot.db, ala.id, 5, "szperacz")
+    bot.store.runtime_set(core._REST_KEY, {"5": {"until": 1.0, "player": ala.id}})
+    stats, fight = await traits.fight_start_one(game_db.scene(ala), ala, dict(PET), kind=traits.KIND_HUNT)
+    assert fight.rest_ended == {} and core.rest_marker(bot, 5) is None and stats["SLOW_PERC"] == 14
+
+
+async def test_a_sacrifice_forgets_the_len_s_sleep(game_db, monkeypatch):
+    """Review R14: the marker of a sacrificed Leń goes with its row (its id may be the next egg's)."""
+    from test_pets import confirms
+
+    bot = game_db.bot
+    ala = game_db.add_member("Ala")
+    await with_pet(bot.db, ala.id, 5, "len", level=2)
+    assert await traits.start_rest(bot, ala, 5, 24)
+    assert core.rest_marker(bot, 5) is not None
+
+    async def no_modifier(scene, msg=True, sacrefice=False):
+        return "points_boost"
+
+    monkeypatch.setattr(pets.modifiers, "random_modifiers", no_modifier)
+    confirms(game_db, ala)
+    assert await pets.discard_pet(game_db.scene(ala)) is True
+    assert core.rest_marker(bot, 5) is None
+    core.forget_rest(bot, 5)                                                  # (nothing left: no harm)
+
+
+async def test_another_player_without_a_pet_is_named_not_pinged(game_db, monkeypatch):
+    """Review R3: "!towarzysz @gracz" on a player without a pet pinged him with "Niestety jesteś sam"."""
+    await with_cog(game_db)
+    ala, ola = game_db.add_member("Ala"), game_db.add_member("Ola")
+    await add_owner(game_db.bot.db, ala.id, 0)
+    sent = []
+    send = game_db.channel.send
+
+    async def recording(*args, **kwargs):
+        sent.append(kwargs.get("allowed_mentions"))
+        return await send(*args, **kwargs)
+
+    monkeypatch.setattr(game_db.channel, "send", recording)
+    await run(game_db, ola, f"!towarzysz <@{ala.id}>")
+    assert game_db.channel.messages[-1].content == "**Ala** nie ma teraz przy sobie towarzysza."
+    assert sent[-1] is not None and sent[-1].users is False and sent[-1].everyone is False
+    zosia = game_db.add_member("Zosia")                                      # (no PETOWNER row at all)
+    await run(game_db, ola, f"!towarzysz <@{zosia.id}>")
+    assert game_db.channel.messages[-1].content == "**Zosia** nie ma teraz przy sobie towarzysza."
+    # His own !towarzysz keeps its words.
+    await run(game_db, ala, "!towarzysz")
+    assert game_db.channel.messages[-1].content.startswith(f"Niestety jesteś sam jak palec na tym świecie <@{ala.id}>")
+
+
+def test_a_closing_message_is_kept_within_discord_s_limit():
+    """Review R11: the traits' lines of every fighter end the loss message - whole lines, at most 2000."""
+    short = "Przegrana!\nlinia"
+    assert core.fit(short) == short
+    long = "Przegrana!" + "".join(f"\n🐘 **Słoń {number}** zapamięta tę porażkę." for number in range(200))
+    cut = core.fit(long)
+    assert len(cut) <= 2000 and long.startswith(cut) and long[len(cut)] == "\n"
+    assert core.fit("x" * 2500) == "x" * 2000
+
+
+async def test_a_lost_hunt_s_message_fits_and_pings_no_everyone(game, monkeypatch):
+    """Review R11: ``daily.say_lost`` - within 2000 characters, no @everyone / role pings."""
+    sent = []
+    send = game.channel.send
+
+    async def recording(*args, **kwargs):
+        sent.append(kwargs.get("allowed_mentions"))
+        return await send(*args, **kwargs)
+
+    monkeypatch.setattr(game.channel, "send", recording)
+    await daily.say_lost(game.scene(), "Przegrana!" + "\n🗣️ **@everyone** gada i gada" * 200)
+    text = game.channel.messages[-1].content
+    assert len(text) <= 2000 and text.startswith("Przegrana!")
+    assert sent[-1] is not None and sent[-1].everyone is False and sent[-1].roles is False
+
+
+async def test_a_sleeping_len_sleeps_in_the_refusals(game_db):
+    """Review R16: the missions and the training called a sleeping Leń "ranny"."""
+    from altermmo.core import ui
+
+    from fakes import FakeInteraction
+
+    bot = game_db.bot
+    ala = game_db.add_member("Ala")
+    await with_pet(bot.db, ala.id, 5, "len", level=2)
+    assert await traits.start_rest(bot, ala, 5, 24)
+    assert await missions.show_board(game_db.scene(ala)) is False
+    until = await shrineperks.injured_of(bot, ala.id)
+    assert game_db.channel.messages[-1].content == (
+        f"Twój towarzysz śpi, <@{ala.id}> - wraca do walki {ui.when(until)} i dopiero wtedy wyruszy na zlecenie "
+        "<:Bedge:970576892874854400>")
+    from altermmo.features import training
+
+    sign_up = type("SignUp", (), {"_clicked": set(), "scene": game_db.scene()})()
+    answer = await training._TrainingSignUp._allow(sign_up, FakeInteraction(bot, ala), "join")
+    assert answer == training.MSG_TRAINING_ASLEEP.format(when=ui.when(await shrineperks.injured_until(bot, 5)))
+    assert answer.startswith("Twój towarzysz śpi - wraca do walki <t:") and "ranny" not in answer

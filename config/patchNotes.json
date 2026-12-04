@@ -326,5 +326,13 @@
         "changes": [
             "🔥 Wspierający przy każdym poświęceniu mogą wybrać **Potwierdzam bez dodawania do albumu** - towarzysz albo jajko odejdzie wtedy bez śladu w **!album**."
         ]
+    },
+    {
+        "id": 32,
+        "date": "2026-12-04",
+        "title": "Charakter towarzysza",
+        "changes": [
+            "🎭 Nowo wykluci towarzysze mogą mieć własny charakter - czasem da o sobie znać w walce, na zleceniach, a nawet przy łupach. Sprawdzisz go w **!towarzysz**, także u innych: **!towarzysz @gracz**."
+        ]
     }
 ]

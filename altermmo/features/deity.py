@@ -485,8 +485,10 @@ async def _lost(scene: _Tracked, hunter: Any, deity: Deity, quote: Quote, dust: 
              (MSG_LOST_SLOW if timed_out else MSG_LOST_WRONG).format(text=quote.text, author=quote.author)]
     if test:
         lines.append(MSG_TEST_NOTE)
+    from . import traits  # (lazily; the traits' lines of the loss message stay within Discord's limit)
+
     try:
-        await scene.send("\n".join(lines) + shrine, allowed_mentions=_mentions(hunter))
+        await scene.send(traits.core.fit("\n".join(lines) + shrine), allowed_mentions=_mentions(hunter))
     except asyncio.CancelledError:
         raise
     except Exception:  # noqa: BLE001 - the fight stays lost

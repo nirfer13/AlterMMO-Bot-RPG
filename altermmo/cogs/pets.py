@@ -201,8 +201,8 @@ class PetsCog(commands.Cog, name="Pets"):
         # A mention or an id; anything else shows his own, as the extra words always did.)
         other_id = _player_id_of(gracz) if gracz else None
         other = await self.bot.member(other_id) if other_id and other_id != ctx.author.id else None
-        if other is not None:
-            await pets.show_pet(Scene.from_ctx(ctx), other, buttons=False)
+        if other is not None:  # (viewer: a player without a pet is named, not pinged with "jesteś sam")
+            await pets.show_pet(Scene.from_ctx(ctx), other, viewer=True)
             return
         await pets.show_pet(Scene.from_ctx(ctx), ctx.author)
 

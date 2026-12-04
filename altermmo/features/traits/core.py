@@ -82,49 +82,50 @@ class Trait:
     #: The Polish name, as the players read it.
     name: str
     emoji: str
-    #: One line - the upside and the drawback; ``{key}`` fields are the trait's numbers of the config
-    #: (:func:`describe`, Polish number format).
+    #: One line - the upside and the drawback, in the third person (other players read it too:
+    #: ``!towarzysz @gracz``); ``{key}`` fields are the trait's numbers of the config (:func:`describe`,
+    #: Polish number format), ``{s_key}`` the same number signed once with its percent ("+10%" / "-10%").
     description: str
 
 
 #: The 16 traits (owner, 2026-12-04; "Łakomczuch" and "Samotnik" were turned down).  Equal chances.
 TRAITS: dict[str, Trait] = {trait.id: trait for trait in (
     Trait("podroznik", "Podróżnik", "🧭",
-          "+{mission_bonus}% szansy powodzenia zleceń, ale w walce spowolnienie ×{slow_factor}."),
+          "{s_mission_bonus} szansy powodzenia zleceń, ale w walce spowolnienie ×{slow_factor}."),
     Trait("narwany", "Narwany", "💢",
-          "Gdy atakuje bossa, rywale mają tylko {contest_seconds} s na zgłoszenie - ale pierwsze słowo walki z "
-          "bossem trzeba wpisać w {first_word_seconds} s."),
+          "Gdy jego właściciel atakuje bossa, rywale mają tylko {contest_seconds} s na zgłoszenie - ale pierwsze "
+          "słowo walki z bossem trzeba wpisać w {first_word_seconds} s."),
     Trait("miksturoholik", "Miksturoholik", "🍾",
-          "Przed walką potrafi sam wypić miksturę albo wino z Twojej sakwy ({chance_percent}% szans)."),
+          "Przed walką potrafi sam wypić miksturę albo wino z sakwy właściciela ({chance_percent}% szans)."),
     Trait("prowodyr", "Prowodyr", "📣",
-          "W walkach drużynowych słowa trafiają do Ciebie częściej (×{weight})."),
+          "W walkach drużynowych słowa trafiają do jego właściciela częściej (×{weight})."),
     Trait("niesmialy", "Nieśmiały", "🙈",
-          "W walkach drużynowych słowa trafiają do Ciebie rzadziej (×{weight})."),
+          "W walkach drużynowych słowa trafiają do jego właściciela rzadziej (×{weight})."),
     Trait("atencjusz", "Atencjusz", "🎈",
-          "Raz dziennie domaga się zabawy: pobawisz się - +{played_slow}% spowolnienia w następnej walce, "
-          "zignorujesz - {ignored_slow}%."),
+          "Raz dziennie domaga się zabawy: zabawa daje jego właścicielowi {s_played_slow} spowolnienia w "
+          "następnej walce, zignorowanie {s_ignored_slow}."),
     Trait("len", "Leń", "💤",
           "Po walce czasem zasypia na {rest_hours} h ({rest_chance_percent}% szans), ale wyspany daje "
-          "+{rested_slow}% spowolnienia w pierwszej walce."),
+          "{s_rested_slow} spowolnienia w pierwszej walce."),
     Trait("kleptoman", "Kleptoman", "🦝",
           "Przy wspólnych nagrodach potrafi komuś podwędzić przedmiot ({steal_chance_percent}% szans) - "
           "ale bywa przyłapany."),
     Trait("hojny", "Hojny", "🎁",
           "Przy wspólnych nagrodach czasem odda komuś przedmiot ({give_chance_percent}% szans), ale w walkach "
-          "drużynowych +{drop_boost}% rzadszego dropu."),
+          "drużynowych {s_drop_boost} rzadszego dropu."),
     Trait("towarzyski", "Towarzyski", "🤝",
-          "W walce drużynowej +{group_slow}% spowolnienia dla każdego, w pojedynkę {solo_slow}%."),
+          "W walce drużynowej {s_group_slow} spowolnienia dla każdego, w pojedynkę {s_solo_slow}."),
     Trait("pamietliwy", "Pamiętliwy", "🐘",
-          "Po przegranej +{lost_slow}% spowolnienia w następnej walce, po wygranej {won_slow}%."),
+          "Po przegranej {s_lost_slow} spowolnienia w następnej walce, po wygranej {s_won_slow}."),
     Trait("hazardzista", "Hazardzista", "🎲",
-          "Wielki sukces w zleceniach ×{great_factor} częściej, ale {mission_bonus}% szansy powodzenia."),
+          "Wielki sukces w zleceniach ×{great_factor} częściej, ale {s_mission_bonus} szansy powodzenia."),
     Trait("szperacz", "Szperacz", "🔍",
-          "+{drop_boost}% rzadszego dropu w każdej walce, ale {slow}% spowolnienia."),
+          "{s_drop_boost} rzadszego dropu w każdej walce, ale {s_slow} spowolnienia."),
     Trait("alchemik", "Alchemik", "⚗️",
           "Wypita mikstura zostaje na następną walkę w {keep_chance_percent}% przypadków, ale daje "
-          "+{potion_bonus}% zamiast +10%."),
+          "{s_potion_bonus} zamiast +10%."),
     Trait("sknera", "Sknera", "💰",
-          "Wędrowny kupiec sprzedaje mu {merchant_discount_percent}% taniej, ale zwoje ze zleceń "
+          "Wędrowny kupiec sprzedaje jego właścicielowi {merchant_discount_percent}% taniej, ale zwoje ze zleceń "
           "×{mission_scroll_factor}."),
     Trait("gadula", "Gaduła", "🗣️",
           "Po walce raz dziennie rzuci jakimś tekstem. Lepiej nie słuchać."),
@@ -276,7 +277,9 @@ def describe(trait_id: str, cfg: Mapping[str, Any] | None = None) -> str:
         return ""
     cfg = config() if cfg is None else cfg
     section = cfg.get(trait_id) if isinstance(cfg.get(trait_id), dict) else DEFAULTS.get(trait_id, {})
-    values = {key: polish_number(value) for key, value in dict(section or {}).items() if _number(value) is not None}
+    numbers = {key: float(value) for key, value in dict(section or {}).items() if _number(value) is not None}
+    values = {key: polish_number(value) for key, value in numbers.items()}
+    values.update({f"s_{key}": _signed(value) for key, value in numbers.items()})
     try:
         return trait.description.format(**values)
     except (KeyError, IndexError, ValueError):
@@ -520,15 +523,26 @@ def add_stat(pet: MutableMapping[str, Any], stat: str, delta: float) -> None:
 # -- "next fight notes": slow waiting for the player's next typed fight ---------------------------
 #
 # A trait may leave a player a slow change for his NEXT typed fight (Atencjusz: played with / ignored;
-# Pamiętliwy: the last result; Leń: "wypoczęty").  One note per source - a new one of the same source
-# overwrites it.  They are kept in ``runtime.json`` (survive a restart) and taken at the start of his next
-# typed fight (:func:`fight_start`: the same sites and the same "given back with the attempt" rule as the
-# potions - :func:`tracking` / :func:`restore_tracked` beside ``potions.tracking`` / ``restore_tracked``).
+# Pamiętliwy: the last result).  One note per source - a new one of the same source overwrites it.  They are
+# kept in ``runtime.json`` (survive a restart) and taken at the start of his next typed fight
+# (:func:`fight_start`: the same sites and the same "given back with the attempt" rule as the potions -
+# :func:`tracking` / :func:`restore_tracked` beside ``potions.tracking`` / ``restore_tracked``).
+#
+# PET-BOUND (the owner's rule "the trait works only for the companion at the player's side", 2026-12-04): a
+# note left with ``pet_id`` (the Pamiętliwy's and the Atencjusz's - like the Leń's "wypoczęty") works and is
+# taken only in a fight where that very pet is the player's present active pet (:attr:`TraitFight.pet_ids`);
+# with another pet at his side - or none, or it is resting, injured, on a mission - it waits.  A note without
+# a pet (``pet_id`` 0) is the player's: his next typed fight, whoever is at his side.
 
-#: ``runtime.json``: ``{"<player id>": {"<source>": {"slow": n, "label": "...", "at": unix time}}}``.
+#: ``runtime.json``: ``{"<player id>": {"<source>": {"slow": n, "label": "...", "at": unix time, "pet": PET_ID}}}``
+#: (``pet`` only in a pet-bound note).
 _NOTES_KEY = "trait_notes"
 _TRACKED: contextvars.ContextVar[dict[int, dict[str, dict[str, Any]]] | None] = contextvars.ContextVar(
     "altermmo_trait_notes_taken", default=None)
+#: The Leń's sleep markers taken inside :func:`tracking` (``{PET_ID: marker}``): a given-back attempt gives
+#: the "wypoczęty" back too (:func:`take_ended_rest`, :func:`restore_tracked`).
+_TRACKED_RESTS: contextvars.ContextVar[dict[str, dict[str, Any]] | None] = contextvars.ContextVar(
+    "altermmo_trait_rests_taken", default=None)
 
 
 def _notes(bot: "AlterBot") -> dict[str, dict[str, dict[str, Any]]]:
@@ -539,19 +553,31 @@ def _notes(bot: "AlterBot") -> dict[str, dict[str, dict[str, Any]]]:
             for player, sources in value.items() if isinstance(sources, dict)}
 
 
-def add_note(bot: "AlterBot", player: Any, source: str, slow: float, label: str = "") -> bool:
+def note_pet(note: Mapping[str, Any]) -> int:
+    """The PET_ID a note is bound to; 0 for a note of the player (any pet).  Never raises."""
+    try:
+        return max(0, int(note.get("pet", 0) or 0))
+    except (TypeError, ValueError, AttributeError):
+        return 0
+
+
+def add_note(bot: "AlterBot", player: Any, source: str, slow: float, label: str = "", *, pet_id: Any = 0) -> bool:
     """Leave the player ``slow`` (percentage points, may be negative) for his next typed fight.
 
-    ``source``: who leaves it (``"atencjusz"``, ``"pamietliwy"``, ``"wypoczety"`` ...) - a new note of the
-    same source replaces the old one.  ``label``: the Polish words of the pre-fight line ("pobawił się z
-    towarzyszem").  True when it is stored.  Never raises.
+    ``source``: who leaves it (``"atencjusz"``, ``"pamietliwy"`` ...) - a new note of the same source replaces
+    the old one.  ``label``: the Polish words of the pre-fight line ("zabawa z towarzyszem").  ``pet_id``: the
+    pet it is bound to (works only in a fight with that pet at his side; 0: any).  True when it is stored.
+    Never raises.
     """
     try:
         notes = _notes(bot)
-        notes.setdefault(str(_pid(player)), {})[str(source)] = {"slow": float(slow), "label": str(label),
-                                                                "at": time.time()}
+        note: dict[str, Any] = {"slow": float(slow), "label": str(label), "at": time.time()}
+        if int(pet_id or 0) > 0:
+            note["pet"] = int(pet_id)
+        notes.setdefault(str(_pid(player)), {})[str(source)] = note
         bot.store.runtime_set(_NOTES_KEY, notes)
-        log.info("Traits: player %s gets %+g slow for the next fight (%s).", _pid(player), float(slow), source)
+        log.info("Traits: player %s gets %+g slow for the next fight (%s, pet %s).", _pid(player), float(slow),
+                 source, note.get("pet", "any"))
         return True
     except Exception:  # noqa: BLE001 - a note is a bonus
         log.exception("Traits: could not note %s for player %s.", source, player)
@@ -579,8 +605,14 @@ def drop_note(bot: "AlterBot", player: Any, source: str) -> None:
         log.exception("Traits: could not drop the note %s of %s.", source, player)
 
 
-def take_notes(bot: "AlterBot", players: Iterable[Any], *, consume: bool = True) -> dict[int, dict[str, dict[str, Any]]]:
-    """The notes of these players for the fight starting now; ``consume``: taken away (one fight).  Never raises."""
+def take_notes(bot: "AlterBot", players: Iterable[Any], *, consume: bool = True,
+               pet_ids: Mapping[int, int] | None = None) -> dict[int, dict[str, dict[str, Any]]]:
+    """The notes of these players for the fight starting now; ``consume``: taken away (one fight).  Never raises.
+
+    ``pet_ids``: ``{player id: PET_ID}`` of the present active pets of this fight - a pet-bound note
+    (:func:`note_pet`) is taken only when its pet is the one at his side; the others stay where they are.
+    """
+    pet_ids = dict(pet_ids or {})
     try:
         notes = _notes(bot)
         taken: dict[int, dict[str, dict[str, Any]]] = {}
@@ -589,12 +621,20 @@ def take_notes(bot: "AlterBot", players: Iterable[Any], *, consume: bool = True)
             mine = notes.get(str(player_id))
             if not mine:
                 continue
-            taken[player_id] = dict(mine)
+            present = int(pet_ids.get(player_id, 0) or 0)
+            usable = {source: note for source, note in mine.items()
+                      if note_pet(note) == 0 or (present > 0 and note_pet(note) == present)}
+            if not usable:
+                continue
+            taken[player_id] = dict(usable)
             if consume:
-                notes.pop(str(player_id), None)
+                for source in usable:
+                    mine.pop(source, None)
+                if not mine:
+                    notes.pop(str(player_id), None)
                 tracked = _TRACKED.get()
                 if tracked is not None:
-                    tracked.setdefault(player_id, {}).update(mine)
+                    tracked.setdefault(player_id, {}).update(usable)
         if taken and consume:
             bot.store.runtime_set(_NOTES_KEY, notes)
             log.info("Traits: the notes of %s work in this fight.", sorted(taken))
@@ -606,33 +646,50 @@ def take_notes(bot: "AlterBot", players: Iterable[Any], *, consume: bool = True)
 
 @contextlib.contextmanager
 def tracking() -> Iterator[None]:
-    """Remember the notes taken inside the block (a hunt, a tower run): :func:`restore_tracked` gives them back."""
+    """Remember the notes and the Leń's "wypoczęty" taken inside the block (a hunt, a tower run):
+    :func:`restore_tracked` gives them back."""
     token = _TRACKED.set({})
+    rests_token = _TRACKED_RESTS.set({})
     try:
         yield
     finally:
+        _TRACKED_RESTS.reset(rests_token)
         _TRACKED.reset(token)
 
 
 def restore_tracked(bot: "AlterBot") -> list[int]:
-    """The attempt is given back: the notes taken in it wait again (a newer note of a source is kept).  Never raises."""
+    """The attempt is given back: the notes and the sleep markers taken in it wait again (a newer note of a
+    source, a newer marker of a pet, is kept); the players they belong to.  Never raises."""
+    players: list[int] = []
     try:
         tracked = _TRACKED.get()
-        if not tracked:
-            return []
-        notes = _notes(bot)
-        for player_id, sources in tracked.items():
-            mine = notes.setdefault(str(player_id), {})
-            for source, note in sources.items():
-                mine.setdefault(source, note)
-        bot.store.runtime_set(_NOTES_KEY, notes)
-        players = list(tracked)
-        tracked.clear()
-        log.info("Traits: the notes given back with the attempt to %s.", players)
-        return players
+        if tracked:
+            notes = _notes(bot)
+            for player_id, sources in tracked.items():
+                mine = notes.setdefault(str(player_id), {})
+                for source, note in sources.items():
+                    mine.setdefault(source, note)
+            bot.store.runtime_set(_NOTES_KEY, notes)
+            players += list(tracked)
+            tracked.clear()
+            log.info("Traits: the notes given back with the attempt to %s.", players)
     except Exception:  # noqa: BLE001
         log.exception("Traits: could not give the notes back.")
-        return []
+    try:
+        taken_rests = _TRACKED_RESTS.get()
+        if taken_rests:
+            rests = _rests(bot)
+            for pet_id, marker in taken_rests.items():
+                rests.setdefault(str(pet_id), dict(marker))
+                owner = int(marker.get("player", 0) or 0)
+                if owner and owner not in players:
+                    players.append(owner)
+            bot.store.runtime_set(_REST_KEY, rests)
+            log.info("Traits: the rested Leń of pets %s given back with the attempt.", sorted(taken_rests))
+            taken_rests.clear()
+    except Exception:  # noqa: BLE001
+        log.exception("Traits: could not give the sleep markers back.")
+    return players
 
 
 # -- a Leń's sleep (out of play like an injured pet) ------------------------------------------------
@@ -641,7 +698,9 @@ def restore_tracked(bot: "AlterBot") -> list[int]:
 # restart changes nothing, and every "out of play" rule - no stats, no aura, no power, no mission, no
 # training, no bond day - is already there).  A marker in ``runtime.json`` tells it from a shrine's injury
 # (the window says "śpi", not "ranny") and lets the first fight after it know it ended
-# (:attr:`TraitFight.rest_ended`).
+# (:attr:`TraitFight.rest_ended`).  The marker is the pet's: a sacrifice forgets it (:func:`forget_rest` - a
+# reused PET_ID must not hand a new pet an unearned "wypoczęty"), and an ended one counts only while the pet
+# at his side is still a Leń.
 
 #: ``runtime.json``: ``{"<PET_ID>": {"until": unix time, "player": id}}``.
 _REST_KEY = "trait_rest"
@@ -675,7 +734,9 @@ def is_resting(bot: "AlterBot", pet_id: Any, *, now: float | None = None) -> boo
 async def start_rest(bot: "AlterBot", player: Any, pet_id: Any, hours: float) -> float | None:
     """The pet ``pet_id`` of the player sleeps ``hours`` from now (an injury row + the marker): until when.
 
-    None when it could not be done (the table is missing, the database failed - logged).  Never raises.
+    None when it could not be done (the table is missing, the database failed - logged) or when the pet is
+    out of play already (a shrine's injury of the same lost fight: asked inside the same transaction, the
+    injury stays what it is - "Ranny", not "Śpi").  Never raises.
     """
     from .. import shrineperks  # (lazily)
 
@@ -685,6 +746,10 @@ async def start_rest(bot: "AlterBot", player: Any, pet_id: Any, hours: float) ->
             return None
         whole = max(1, int(math.ceil(float(hours))))
         async with bot.db.transaction() as con:
+            if await con.fetchval(shrineperks._SQL_UNTIL + " FOR UPDATE", pet_id) is not None:
+                log.info("Traits: pet %s of player %s is out of play already; it does not fall asleep.", pet_id,
+                         player_id)
+                return None
             await con.fetchval(shrineperks._SQL_INJURE, pet_id, player_id, whole)
         until = time.time() + whole * 3600
         rests = _rests(bot)
@@ -702,7 +767,11 @@ async def start_rest(bot: "AlterBot", player: Any, pet_id: Any, hours: float) ->
 
 
 def take_ended_rest(bot: "AlterBot", player: Any, pet_id: Any, *, consume: bool = True) -> bool:
-    """True when the pet's sleep (of this player) has ended and not been told yet; ``consume``: forget it."""
+    """True when the pet's sleep (of this player) has ended and not been told yet; ``consume``: forget it.
+
+    Inside :func:`tracking` the marker taken is remembered: a given-back attempt puts it back
+    (:func:`restore_tracked`).
+    """
     try:
         rests = _rests(bot)
         marker = rests.get(str(int(pet_id)))
@@ -713,22 +782,56 @@ def take_ended_rest(bot: "AlterBot", player: Any, pet_id: Any, *, consume: bool 
         if consume:
             rests.pop(str(int(pet_id)), None)
             bot.store.runtime_set(_REST_KEY, rests)
+            tracked = _TRACKED_RESTS.get()
+            if tracked is not None:
+                tracked[str(int(pet_id))] = dict(marker)
         return True
     except Exception:  # noqa: BLE001
         log.exception("Traits: could not read the sleep of pet %s.", pet_id)
         return False
 
 
-def shown_injury(bot: "AlterBot", pet_id: Any, until: Any) -> str:
-    """The window's line of an out-of-play pet: the sleep's words when it sleeps, '' for a shrine's injury."""
+def forget_rest(bot: "AlterBot", pet_id: Any) -> None:
+    """The pet ``pet_id`` left ``PETS`` (a committed sacrifice): its sleep marker goes too.  Never raises.
+
+    A new pet takes ``MAX(PET_ID) + 1``: without this a new pet under a sacrificed Leń's id could be told
+    "wypoczęty" it never earned (the injury row goes with ``shrineperks.forget_in``).
+    """
+    try:
+        rests = _rests(bot)
+        if rests.pop(str(int(pet_id)), None) is not None:
+            bot.store.runtime_set(_REST_KEY, rests)
+            log.info("Traits: the sleep marker of the sacrificed pet %s is forgotten.", pet_id)
+    except Exception:  # noqa: BLE001
+        log.exception("Traits: could not forget the sleep of pet %s.", pet_id)
+
+
+def sleeps_until(bot: "AlterBot", pet_id: Any, until: Any) -> bool:
+    """True when the out-of-play ``until`` of the pet is its Leń's sleep (not a longer shrine's injury)."""
     marker = rest_marker(bot, pet_id)
-    if marker is None:
-        return ""
+    if marker is None or until is None:
+        return False
     try:
         stamp = until.timestamp() if hasattr(until, "timestamp") else float(until)
     except (TypeError, ValueError):
-        return ""
-    if float(marker.get("until", 0) or 0) + 120 < stamp:  # (a longer shrine's injury: that one is shown)
+        return False
+    return float(marker.get("until", 0) or 0) + 120 >= stamp  # (a longer shrine's injury: that one is shown)
+
+
+def player_sleeps_until(bot: "AlterBot", player: Any, until: Any) -> bool:
+    """True when ``until`` (the latest out-of-play moment of the player's pets, ``shrineperks.injured_of``) is
+    the sleep of one of his Leń pets - the refusals then say "śpi", not "ranny".  Never raises."""
+    try:
+        player_id = _pid(player)
+        return any(int(marker.get("player", 0) or 0) == player_id and sleeps_until(bot, pet_id, until)
+                   for pet_id, marker in _rests(bot).items())
+    except Exception:  # noqa: BLE001 - the injury's words then
+        return False
+
+
+def shown_injury(bot: "AlterBot", pet_id: Any, until: Any) -> str:
+    """The window's line of an out-of-play pet: the sleep's words when it sleeps, '' for a shrine's injury."""
+    if not sleeps_until(bot, pet_id, until):
         return ""
     from ...core import ui  # (lazily)
 
@@ -996,6 +1099,20 @@ class TraitFight:
         return ("\n" + "\n".join(lines)) if lines else ""
 
 
+#: Discord's limit of one message's text.
+MESSAGE_LIMIT = 2000
+
+
+def fit(text: str, limit: int = MESSAGE_LIMIT) -> str:
+    """``text`` cut to ``limit`` characters - at the last whole line that fits (the closing message of a lost
+    fight carries the traits' lines of every fighter); a single over-long line is cut hard."""
+    text = str(text)
+    if len(text) <= limit:
+        return text
+    cut = text.rfind("\n", 0, limit + 1)
+    return text[:cut] if cut > 0 else text[:limit]
+
+
 #: The pre-countdown line of the notes (``who``: the player, ``delta``: "+10%" / "-5%", ``why``: the labels).
 MSG_NOTES_FELT = "🎭 **{who}**: {delta} spowolnienia ({why})"
 #: Why, when a note has no label of its own.
@@ -1061,9 +1178,10 @@ async def fight_start(scene: "Scene", players: Sequence[Any], pets: MutableMappi
                        poured={int(key): list(value) for key, value in dict(poured or {}).items()})
     try:
         for player_id, pet_id in fight.pet_ids.items():
-            if take_ended_rest(bot, player_id, pet_id, consume=consume):
+            # (an ended marker of a pet that is no Leń - a reused PET_ID - is taken without a word)
+            if take_ended_rest(bot, player_id, pet_id, consume=consume) and fight.traits.get(player_id) == "len":
                 fight.rest_ended[player_id] = pet_id
-        fight.notes = take_notes(bot, players, consume=consume)
+        fight.notes = take_notes(bot, players, consume=consume, pet_ids=fight.pet_ids)
     except Exception:  # noqa: BLE001
         log.exception("Traits: could not read the stores before the fight.")
     for _order, func in list(_before):
@@ -1231,7 +1349,8 @@ async def settle_shared_loot(shared: SharedLoot | None) -> list[str]:
 
 # -- once per game day (Atencjusz, Gaduła ...) -----------------------------------------------------
 
-#: ``runtime.json``: ``{"<name>": {"<player id>": "<game day ISO>", ...}}``.
+#: ``runtime.json``: ``{"<name>": {"<player id>": {"day": "<game day ISO>", "count": n}, ...}}`` (only today's
+#: entries are kept).
 _DAILY_KEY = "trait_daily"
 
 
@@ -1270,6 +1389,32 @@ def use_daily(bot: "AlterBot", name: str, player: Any, per_day: int = 1) -> bool
         return True
     except Exception:  # noqa: BLE001
         log.exception("Traits: could not count %s for %s.", name, player)
+        return False
+
+
+def unuse_daily(bot: "AlterBot", name: str, player: Any) -> bool:
+    """Give one of today's uses of ``name`` back to the player (:func:`use_daily` undone: the Atencjusz's
+    portrait removed before its time).  True when one was given back.  Never raises."""
+    from .. import bond  # (lazily)
+
+    try:
+        today = bond.game_day().isoformat()
+        value = bot.store.runtime_get(_DAILY_KEY) or {}
+        value = dict(value) if isinstance(value, dict) else {}
+        section = dict(value.get(name) or {})
+        entry = section.get(str(_pid(player)))
+        if not isinstance(entry, dict) or entry.get("day") != today or int(entry.get("count", 0) or 0) <= 0:
+            return False
+        count = int(entry.get("count", 0) or 0) - 1
+        if count > 0:
+            section[str(_pid(player))] = {"day": today, "count": count}
+        else:
+            section.pop(str(_pid(player)), None)
+        value[name] = section
+        bot.store.runtime_set(_DAILY_KEY, value)
+        return True
+    except Exception:  # noqa: BLE001
+        log.exception("Traits: could not give %s back to %s.", name, player)
         return False
 
 

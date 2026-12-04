@@ -591,6 +591,15 @@ RANKING_IMAGE = ("https://www.altermmo.pl/wp-content/uploads/alter0000_Adventure
 _OK = "ok"
 
 
+#: ``!towarzysz @gracz`` on a player without a pet at his side (``name``: his name, markdown-escaped; nobody pinged).
+MSG_OTHER_ALONE = "**{name}** nie ma teraz przy sobie towarzysza."
+
+
+def _msg_other_alone(player: Any) -> str:
+    name = str(getattr(player, "display_name", None) or getattr(player, "name", None) or player)
+    return MSG_OTHER_ALONE.format(name=discord.utils.escape_mentions(discord.utils.escape_markdown(name[:60])))
+
+
 def _msg_alone(player_id: int) -> str:
     return ("Niestety jesteś sam jak palec na tym świecie <@" + str(player_id) + "> "
             "<:Sadge:936907659142111273> Spróbuj zawalczyć z potworami, a może i są inne sposoby "
@@ -1835,19 +1844,30 @@ async def card_of(bot: "AlterBot", guild: Any, player: Any, pet: Any, *, bond_le
     return await _pet_card(bot, guild, pet, _pet_image(pet), cosmetics=cosmetics, wait=wait, bond_level=level)
 
 
-async def show_pet(scene: "Scene", player: Any, *, buttons: bool = True) -> bool:
+async def show_pet(scene: "Scene", player: Any, *, buttons: bool = True, viewer: bool = False) -> bool:
     """Show the player's pet and his scrolls; False when he has no pet.
 
     The pet carries a :class:`PetPanel` for its owner unless ``buttons=False``.
     While a slow card is drawn the channel sees "🐾 Nadchodzi towarzysz..."
     (:mod:`altermmo.core.waiting`), taken away once the pet is posted.
+    ``viewer``: somebody else looks (``!towarzysz @gracz``) - no buttons, and a
+    player without a pet is named in the third person, never pinged
+    (:data:`MSG_OTHER_ALONE`).
     """
     bot = scene.bot
     player_id = _pid(player)
+    buttons = buttons and not viewer
+
+    async def alone() -> None:
+        if viewer:
+            await scene.send(_msg_other_alone(player), allowed_mentions=discord.AllowedMentions.none())
+        else:
+            await scene.send(_msg_alone(player_id))
+
     owner = await _owner(bot.db, player_id, _SHOW_COLUMNS)
     pet_id = _int(owner["pet_id"]) if owner is not None else 0
     if pet_id <= 0:
-        await scene.send(_msg_alone(player_id))
+        await alone()
         return False
 
     # Convert shards to full scrolls (ten for one), in one atomic statement.
@@ -1860,7 +1880,7 @@ async def show_pet(scene: "Scene", player: Any, *, buttons: bool = True) -> bool
 
     status, owner, pet = await _load_shown_pet(bot, player_id)
     if status == "alone":  # discarded / stabled in the meantime
-        await scene.send(_msg_alone(player_id))
+        await alone()
         return False
     if status != _OK:
         await scene.send(MSG_NO_PET_DATA)
@@ -3611,6 +3631,7 @@ async def discard_pet(scene: "Scene", *, expected_pet: int | None = None) -> boo
             return False
         log.info("Player %s discarded pet %s%s%s.", player_id, pet_id, f" (class {tier})" if tier else "",
                  "" if kept is None else f" (kept in the album as entry {kept})")
+        traits.forget_rest(bot, pet_id)  # (a Leń's sleep marker: its id may be the next egg's)
         await _sacrificed(scene, player, kept, answer=answer, tier=tier)
     return True
 
@@ -4342,6 +4363,8 @@ async def place_egg(scene: "Scene", player: Any, egg: dict[str, Any], where: str
     if not result.done:
         return result
     status = result.status
+    if result.gone:
+        traits.forget_rest(bot, result.gone)  # (a sacrificed Leń's sleep marker: its id may be the next egg's)
     # (A sacrificed egg is not reported as a stored one: its PET_ID is not in PETS - only the columns
     # it was stored with for that moment are remembered.)
     if result.pet_id or status == EGG_SACRIFICED:
@@ -5107,6 +5130,7 @@ async def discard_pouch_egg(scene: "Scene", pet_id: int) -> bool:
             return False
         log.info("Player %s discarded egg %s from the pouch%s%s.", player_id, pet_id,
                  f" (class {tier})" if tier else "", "" if kept is None else f" (kept as album entry {kept})")
+        traits.forget_rest(bot, pet_id)  # (a stale marker of a reused id goes with the row)
         await _sacrificed(scene, player, kept, answer=answer, tier=tier)
     return True
 
