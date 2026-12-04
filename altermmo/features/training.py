@@ -661,8 +661,15 @@ async def _say(scene: "Scene", text: str, **kwargs: Any) -> bool:
 
 
 async def _hand_out(scene: "Scene", winner: Fighter, finalist: Fighter, fought: Sequence[Fighter]) -> None:
-    """The rewards of a training that was fought - called once, when the winner is known."""
+    """The rewards of a training that was fought - called once, when the winner is known.
+
+    Every companion that fought is rewarded: a shared reward of the companions' character traits (owner,
+    2026-12-04: Kleptoman / Hojny, ``features/traits``) - settled before the winner's drop embed, the last one.
+    """
+    from . import traits  # (lazily, like the other rewards' sites)
+
     bot = scene.bot
+    rewarded = [fighter.member for fighter in fought if fighter.member.id != winner.member.id] + [winner.member]
     granted = [await _reward(bot, REWARD_SHARD, fighter.member,
                              pets.assign_shard(scene, FIGHTER_SHARDS, fighter.member.id))
                for fighter in fought]
@@ -670,9 +677,10 @@ async def _hand_out(scene: "Scene", winner: Fighter, finalist: Fighter, fought: 
                                  pets.assign_scroll(scene, FINALIST_SCROLLS, finalist.member.id)))
     await _say(scene, MSG_TRAINING_REWARDS.format(winner=winner.member.mention, finalist=finalist.member.mention),
                allowed_mentions=QUIET)
-    granted.append(await _reward(bot, REWARD_LOOT, winner.member,  # (the event's last message: panel=True)
-                                 daily.rand_loot(scene, WINNER_LOOT_RARITY, winner.member, WINNER_LOOT_BOOST,
-                                                 panel=True)))
+    with traits.rewards(scene, rewarded):
+        granted.append(await _reward(bot, REWARD_LOOT, winner.member,  # (the event's last message: panel=True)
+                                     daily.rand_loot(scene, WINNER_LOOT_RARITY, winner.member, WINNER_LOOT_BOOST,
+                                                     panel=True)))
     if not all(granted):
         await _say(scene, MSG_TRAINING_REWARD_FAILED)
 
