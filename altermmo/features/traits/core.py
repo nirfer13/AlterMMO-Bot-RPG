@@ -1261,7 +1261,8 @@ _SHARED: contextvars.ContextVar[SharedLoot | None] = contextvars.ContextVar("alt
 
 
 @contextlib.contextmanager
-def rewards(scene: Any, players: Sequence[Any], fight: TraitFight | None = None) -> Iterator[SharedLoot]:
+def rewards(scene: Any, players: Sequence[Any], fight: TraitFight | None = None, *,
+            without: Iterable[str] = ()) -> Iterator[SharedLoot]:
     """Around the rewards (the drops) of a fight or an event: what the traits put INSIDE the drop embeds.
 
     * each player's after-fight lines (``fight``: after :meth:`TraitFight.finish`) go into HIS drop embed;
@@ -1276,6 +1277,8 @@ def rewards(scene: Any, players: Sequence[Any], fight: TraitFight | None = None)
     (``chaos._finish``).
     """
     shared = SharedLoot(scene=scene, players=list(players), fight=fight)
+    # ``without``: traits that sit this reward out (the training: no Kleptoman - owner, 2026-12-04).
+    shared.data["without"] = frozenset(without)
     token = _SHARED.set(shared)
     try:
         yield shared

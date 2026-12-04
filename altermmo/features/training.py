@@ -683,7 +683,8 @@ async def _hand_out(scene: "Scene", winner: Fighter, finalist: Fighter, fought: 
                                  pets.assign_scroll(scene, FINALIST_SCROLLS, finalist.member.id)))
     await _say(scene, MSG_TRAINING_REWARDS.format(winner=winner.member.mention, finalist=finalist.member.mention),
                allowed_mentions=QUIET)
-    with traits.rewards(scene, rewarded):
+    # (Owner, 2026-12-04: "Przy treningu nie aktywuj kleptomana" - a Hojny still may give.)
+    with traits.rewards(scene, rewarded, without={traits.loot.KLEPTOMAN}):
         granted.append(await _reward(bot, REWARD_LOOT, winner.member,  # (the event's last message: panel=True)
                                      daily.rand_loot(scene, WINNER_LOOT_RARITY, winner.member, WINNER_LOOT_BOOST,
                                                      panel=True)))

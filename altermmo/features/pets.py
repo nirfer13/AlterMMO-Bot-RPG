@@ -2936,7 +2936,8 @@ async def level_up_pet(scene: "Scene", player_id: Any, *, album_note: list[str] 
     into = aura_note if aura_note is not None else album_note
     if into is not None:
         into.extend(note for note in map(auras.note, changes) if note)
-        into.extend(note for note in map(traits.hatched_note, hatched_traits) if note)
+        # (No line about the character trait rolled at hatching - owner, 2026-12-04: "Ktoś musi sprawdzić
+        # po prostu towarzysza, jaki to jest charakter" - it is seen in !towarzysz only.)
     if album_note is not None:
         await _level_note(scene, player, player_id, album_note)
     return True

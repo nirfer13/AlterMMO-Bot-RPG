@@ -161,7 +161,12 @@ async def _move(shared: core.SharedLoot, giver: Any, receiver: Any, key: str, wh
 
 @core.register_shared_loot(ORDER_KLEPTOMAN)
 async def _kleptoman(shared: core.SharedLoot) -> None:
-    """Each Kleptoman (in the order of the players): maybe a theft, maybe a wpadka."""
+    """Each Kleptoman (in the order of the players): maybe a theft, maybe a wpadka.
+
+    Not in a reward that leaves him out (``rewards(..., without=)``: the training - owner, 2026-12-04).
+    """
+    if KLEPTOMAN in shared.data.get("without", ()):
+        return
     for thief in _holders(shared, KLEPTOMAN):
         thief_id = core._pid(thief)
         victims = [player for player in shared.players

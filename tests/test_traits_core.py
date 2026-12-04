@@ -175,7 +175,8 @@ async def test_the_album_keeps_the_trait(game_db):
 
 # -- the roll at hatching ----------------------------------------------------------------------------
 
-async def test_an_egg_hatches_with_a_trait_and_the_drop_says_so(game_db, pet_traits):
+async def test_an_egg_hatches_with_a_trait_the_drop_does_not_tell(game_db, pet_traits):
+    """Owner, 2026-12-04: the drop does not say which trait hatched - "Ktoś musi sprawdzić po prostu towarzysza"."""
     pet_traits(chance_percent=100)
     ala = game_db.add_member("Ala")
     await with_pet(game_db.bot.db, ala.id, 5, level=0)
@@ -183,7 +184,7 @@ async def test_an_egg_hatches_with_a_trait_and_the_drop_says_so(game_db, pet_tra
     assert await pets.level_up_pet(game_db.scene(ala), ala, album_note=note)
     stored = (await pet_row(game_db.bot.db, 5))["trait"]
     assert stored in traits.TRAITS
-    assert traits.hatched_note(stored) in note
+    assert not any("charakter" in line.lower() or traits.name_of(stored) in line for line in note)
     # The next level rolls nothing: fixed for life.
     assert await pets.level_up_pet(game_db.scene(ala), ala)
     assert (await pet_row(game_db.bot.db, 5))["trait"] == stored
@@ -201,7 +202,7 @@ async def test_neutral_is_stored_and_a_chance_of_zero_stores_nothing(game_db, pe
     note: list[str] = []
     assert await pets.level_up_pet(game_db.scene(ola), ola, album_note=note)
     assert (await pet_row(game_db.bot.db, 6))["trait"] == traits.NEUTRAL
-    assert core.MSG_HATCHED_NEUTRAL in note
+    assert core.MSG_HATCHED_NEUTRAL not in note and not any("charakter" in line.lower() for line in note)
 
 
 async def test_the_roll_does_not_shift_the_level_s_draws(game_db, pet_traits):

@@ -313,3 +313,31 @@ def test_the_texts_fit_the_owner_s_tone():
 @pytest.mark.parametrize("key", sorted(core.SAFE_ITEMS))
 def test_every_safe_item_lives_in_the_item_store(key):
     assert key in items.BY_KEY and not items.BY_KEY[key].in_petowner
+
+
+async def test_no_kleptoman_in_the_training_but_a_hojny_still_gives(game, monkeypatch):
+    """Owner, 2026-12-04: "Przy treningu nie aktywuj kleptomana"."""
+    ala, ola = (training.Fighter(member=game.add_member(name), pet_id=index, name=name, species="Kot", level=1,
+                                 stats={}) for index, name in enumerate(("Ala", "Ola"), start=1))
+    seen = []
+
+    async def rand_loot(scene, rarity, hunter, boost, panel=False):
+        seen.append(core._SHARED.get().data.get("without"))
+        return ""
+
+    async def nothing(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(daily, "rand_loot", rand_loot)
+    monkeypatch.setattr(training.pets, "assign_shard", nothing)
+    monkeypatch.setattr(training.pets, "assign_scroll", nothing)
+    await training._hand_out(game.scene(ala.member), ola, ala, [ala, ola])
+    assert seen == [frozenset({"kleptoman"})]
+    called = []
+    monkeypatch.setattr(core.RNG, "random", lambda: called.append(1) or 0.0)
+    shared = core.SharedLoot(scene=game.scene(ala.member), players=[ala.member, ola.member])
+    shared.data["without"] = frozenset({"kleptoman"})
+    shared.traits = {ala.member.id: "kleptoman"}
+    shared.granted = {ola.member.id: ["bait"]}
+    await traits.loot._kleptoman(shared)
+    assert called == [] and shared.granted == {ola.member.id: ["bait"]}             # (no die, nothing moved)
