@@ -21,7 +21,17 @@ bot's own network latency, which matters a lot when a mythic boss allows 1.5 s.
   round, the outcome is ``DISRUPTED`` and the caller must not punish the player;
 * when Discord answered the bot's send of the prompt slowly, the prompt most
   likely reached the players late as well - Discord stamps it on arrival, so the
-  round's limit grows by the excess (:func:`slow_send_bonus`; owner, 2026-11-30).
+  round's limit grows by the excess (:func:`slow_send_bonus`; owner, 2026-11-30);
+* when Discord handed the prompt on to the players' apps later than usual - the
+  bot hears its own prompt come back over the gateway, the same fan-out the
+  players' apps get - the limit grows by that delay (:func:`fanout_excess`,
+  owner, 2026-12-04), never by less than the slow-send rule gives;
+* the timeout is declared at the round's nominal end - :data:`TOLERANCE` after
+  its limit, counted from the moment the send of the prompt returned - with no
+  extra second of listening (owner, 2026-12-04: "nie zdążyłeś" came after the
+  player's answer); only a missing echo of the prompt (:data:`ECHO_WAIT`) holds
+  it back.  An answer written in time that comes after the verdict is reported
+  to the owner by the fight journal (``fightlog.heard``).
 """
 
 from __future__ import annotations
@@ -30,9 +40,12 @@ import asyncio
 import contextlib
 import enum
 import logging
+import math
 import time
 import unicodedata
+from collections import deque
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any, Iterable, Iterator, Sequence
 
 import discord
@@ -260,9 +273,16 @@ def round_running(channel: Any) -> Iterator[None]:
 
 #: Extra reaction time granted on top of the timeout, to absorb the tiny clock
 #: differences between Discord's servers stamping the prompt and the answer.
+#: :func:`ask` also declares a timeout this long after the limit (counted from the
+#: moment the send of the prompt returned) - and not a moment later (owner, 2026-12-04).
 TOLERANCE = 0.25
-#: How long to keep listening locally after the nominal timeout, so that a
-#: valid answer that is merely *delivered* late still counts.
+#: How long the raid (``features/chaos.py``), the scribe's quiz and the Żniwiarz's clicks keep listening
+#: after the limit, so that a valid answer merely *delivered* late still counts.  :func:`ask` used it too
+#: until 2026-12-04: the owner's report - "someone sends the right command and only then 'nie zdążyłeś'
+#: appears" - and the archive (in 700 answered rounds not one answer came after the send's return + the
+#: limit + :data:`TOLERANCE`; in 11 of 15 timeouts the player's late answer came inside that extra second,
+#: which only delayed the verdict).  A typed round now ends at its limit; an answer written in time that
+#: still comes after the verdict is reported to the owner by the fight journal (``fightlog.heard``).
 MIN_GRACE = 1.0
 MAX_GRACE = 3.0
 #: Event-loop stall (seconds) above which a timeout is not trusted.
@@ -275,6 +295,53 @@ STALL_LIMIT = 0.5
 NORMAL_SEND = 1.0
 #: ... by at most this much (seconds).  Players cannot make the bot's send slow, so it cannot be abused.
 MAX_SLOW_SEND_BONUS = 10.0
+
+# -- when the prompt really reached the players' apps (owner, 2026-12-04) -------------------------
+#
+# afrus's hunt (2026-12-04 13:05, round 9): sending "czaruj" took 1.17 s - only 0.17 s over
+# NORMAL_SEND - but most of it came AFTER Discord had created the message (about 0.75-1.0 s against
+# the usual 0.1-0.4 s), i.e. the players' apps got the word late; he answered 3.90 s after its
+# creation (usually 2.0-2.5 s) and lost by 0.72 s.  The send time cannot tell "Discord was slow to
+# take the message" (harmless: the stamp is later too) from "Discord was slow to hand it on".
+#
+# So the round listens for the bot's own prompt coming back over the gateway (MESSAGE_CREATE - the
+# fan-out the players' apps get as well).  Its arrival by the bot's clock minus Discord's stamp of
+# the prompt is the fan-out delay plus the (unknown, but steady) offset between the two clocks;
+# compared with a low percentile of the same value for the bot's recent prompts the offset cancels
+# out: :func:`fanout_excess` is how much later than usual the prompt reached the apps.  The round's
+# limit grows by it (minus :data:`FANOUT_TOLERANCE`) when that is more than the slow-send rule gives.
+# The bot's clock is the monotonic one anchored to the wall clock once (:func:`steady_now`), so a
+# correction of the wall clock does not look like a late fan-out.
+
+#: The percentile of the recent raw fan-outs taken as "usual" (0.2: the 20th).
+FANOUT_PERCENTILE = 0.2
+#: How many recent prompts make the baseline ...
+FANOUT_SAMPLES = 30
+#: ... and how old they may be (seconds): the clocks' offset drifts slowly.
+FANOUT_WINDOW = 30 * 60.0
+#: With fewer samples in the window the fan-out is not judged (the slow-send rule alone applies).
+FANOUT_MIN_SAMPLES = 5
+#: This much of the excess is normal jitter and is not added (seconds).  The gateway's own jitter is small:
+#: the players' messages it brought in the archive (2026-11-26..12-04, the same path as the echo: Discord's
+#: stamp -> the bot's on_message) measured against this very baseline exceed it by more than 0.1 s in about
+#: 6% of the rounds (median 0.01 s, p90 0.07 s) - the send's acknowledgement (``prompt_lag``) is far noisier.
+FANOUT_TOLERANCE = 0.1
+#: A round whose time ran out before its prompt's echo came listens this much longer for the echo
+#: (seconds; scaled like the rounds' times) - only while echoes are known to come (a baseline exists).
+ECHO_WAIT = 2.0
+#: The echo is stamped when its listener runs: a bot busy elsewhere (its event loop held up) would make a
+#: prompt handed on in time look late.  A small timer (:class:`_LoopProbe`) wakes this often (seconds) ...
+LOOP_PROBE_STEP = 0.05
+#: ... and an echo heard while the loop ran later than this (seconds) is not judged - the delay may be the
+#: bot's own: the slow-send rule alone applies, and the echo does not join the baseline.
+LOOP_LAG_LIMIT = 0.1
+#: The probe's wake-ups this far back (seconds) still tell how late the loop was when an echo is heard.
+LOOP_LOOKBACK = 0.5
+#: ``time.time() - time.monotonic()`` when the module was loaded (see :func:`steady_now`).
+_ANCHOR = time.time() - time.monotonic()
+#: ``(monotonic time of the echo, raw fan-out)`` of the bot's recent prompts (:func:`note_fanout`).
+_fanouts: deque[tuple[float, float]] = deque(maxlen=FANOUT_SAMPLES)
+
 #: After this many disrupted rounds in a row a fight should give up
 #: (raise ``FightInterrupted`` / end the activity without punishing the player).
 MAX_CONSECUTIVE_DISRUPTIONS = 3
@@ -363,29 +430,236 @@ def matches_sentence(answer: Any, expected: Any) -> bool:
     return bool(key) and key == sentence_key(expected)
 
 
+#: Put on a round's queue when one of the bot's own messages came back on the channel (see :class:`_Echoes`).
+_ECHO = object()
+#: The most own messages a listener remembers (a round needs its prompt's, the raid each word message's).
+_ECHOES_KEPT = 20
+
+
+class _LoopProbe:
+    """How late the bot's event loop has been running lately (a timer re-armed every :data:`LOOP_PROBE_STEP` s).
+
+    A timer callback, not a task: no Discord call, nothing to await, nothing a
+    round could wait on.  Uses the loop's own clock.  Never raises.
+    """
+
+    def __init__(self) -> None:
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._handle: asyncio.TimerHandle | None = None
+        self._due: float | None = None
+        #: ``(loop time of a wake-up, how late it was)`` - only the late ones that matter (over half the limit).
+        self._late: deque[tuple[float, float]] = deque(maxlen=32)
+
+    def start(self) -> None:
+        try:
+            self._loop = asyncio.get_running_loop()
+            self._arm()
+        except Exception:  # noqa: BLE001 - no probe: every echo then counts as heard in time
+            log.debug("Could not start the event loop probe.", exc_info=True)
+            self._loop = None
+
+    def stop(self) -> None:
+        if self._handle is not None:
+            self._handle.cancel()
+            self._handle = None
+        self._loop = None
+
+    def _arm(self) -> None:
+        if self._loop is None:
+            return
+        self._due = self._loop.time() + LOOP_PROBE_STEP
+        self._handle = self._loop.call_later(LOOP_PROBE_STEP, self._tick)
+
+    def _tick(self) -> None:
+        try:
+            if self._loop is None or self._due is None:
+                return
+            now = self._loop.time()
+            if now - self._due > LOOP_LAG_LIMIT / 2:
+                self._late.append((now, now - self._due))
+            self._arm()
+        except Exception:  # noqa: BLE001
+            log.debug("The event loop probe stopped.", exc_info=True)
+
+    def lateness(self) -> float:
+        """How late the loop ran just now (seconds): the worst recent wake-up, or the overdue one still pending."""
+        if self._loop is None:
+            return 0.0
+        now = self._loop.time()
+        worst = max((late for at, late in self._late if now - at <= LOOP_LOOKBACK), default=0.0)
+        if self._due is not None:
+            worst = max(worst, now - self._due)  # (held up right now: the timer has not even run yet)
+        return max(0.0, worst)
+
+
+class _Echoes:
+    """The bot's own messages that came back over the gateway on the round's channel, while it listened.
+
+    ``heard``: message id -> ``(monotonic time, wall clock, how late the event loop ran then)`` of the
+    arrival (the newest :data:`_ECHOES_KEPT`; :meth:`take` removes one).  ``probe``: started and stopped
+    by :func:`_collect_messages`.
+    """
+
+    def __init__(self, user_id: Any, *, probe: bool = True) -> None:
+        self.user_id = user_id
+        self.heard: dict[int, tuple[float, datetime, float]] = {}
+        self.probe = _LoopProbe() if probe else None
+
+    def hear(self, message: Any) -> bool:
+        """True (and its arrival noted) when ``message`` is the bot's own.  Never raises."""
+        try:
+            if self.user_id is None or getattr(message.author, "id", None) != self.user_id:
+                return False
+            lag = self.probe.lateness() if self.probe is not None else 0.0
+            self.heard[int(message.id)] = (time.monotonic(), datetime.now(timezone.utc), lag)
+            while len(self.heard) > _ECHOES_KEPT:
+                del self.heard[next(iter(self.heard))]  # (the oldest)
+            return True
+        except Exception:  # noqa: BLE001 - the round must go on whatever an odd message holds
+            log.debug("Could not note the echo of a message.", exc_info=True)
+            return False
+
+    def take(self, message_id: Any) -> tuple[float, datetime, float] | None:
+        """The arrival of the echo of ``message_id`` (None: not heard), forgotten from now on."""
+        try:
+            return self.heard.pop(int(message_id), None)
+        except (TypeError, ValueError):
+            return None
+
+
 @contextlib.contextmanager
 def _collect_messages(bot: discord.Client, channel_id: int,
-                      author_ids: set[int] | None) -> Iterator[asyncio.Queue]:
-    """Queue every matching message for the duration of the block."""
+                      author_ids: set[int] | None, echoes: _Echoes | None = None) -> Iterator[asyncio.Queue]:
+    """Queue every matching message for the duration of the block.
+
+    ``echoes``: the bot's own messages on the channel are noted there and a
+    :data:`_ECHO` is queued instead (they are never an answer).
+    """
     queue: asyncio.Queue = asyncio.Queue()
 
     async def on_message(message: discord.Message) -> None:
-        if message.author.bot or message.channel.id != channel_id:
+        if message.channel.id != channel_id:
+            return
+        if echoes is not None and echoes.hear(message):
+            queue.put_nowait(_ECHO)
+            return
+        if message.author.bot:
             return
         if author_ids is not None and message.author.id not in author_ids:
             return
         queue.put_nowait(message)
 
     bot.add_listener(on_message, "on_message")
+    if echoes is not None and echoes.probe is not None:
+        echoes.probe.start()
     try:
         yield queue
     finally:
+        if echoes is not None and echoes.probe is not None:
+            echoes.probe.stop()
         bot.remove_listener(on_message, "on_message")
 
 
 def slow_send_bonus(send_time: float) -> float:
     """Seconds added to a round's limit because sending its prompt took ``send_time`` s (0 for a normal send)."""
     return min(MAX_SLOW_SEND_BONUS, max(0.0, float(send_time) - NORMAL_SEND))
+
+
+def steady_now() -> float:
+    """The bot's clock for the fan-out (epoch seconds): monotonic, so a wall-clock correction is no jump."""
+    return _ANCHOR + time.monotonic()
+
+
+def fanout_raw(created_at: Any, echo_monotonic: float) -> float | None:
+    """Echo arrival (:func:`steady_now` at ``echo_monotonic``) minus Discord's stamp of the prompt (seconds).
+
+    The fan-out delay plus the offset between the bot's clock and Discord's;
+    None when ``created_at`` is not a time.
+    """
+    if not isinstance(created_at, datetime):
+        return None
+    stamp = created_at if created_at.tzinfo is not None else created_at.replace(tzinfo=timezone.utc)
+    return _ANCHOR + float(echo_monotonic) - stamp.timestamp()
+
+
+def _percentile(values: Sequence[float], share: float) -> float:
+    """The ``share`` percentile of sorted ``values``, interpolated linearly (``statistics.quantiles`` inclusive)."""
+    position = max(0.0, min(1.0, share)) * (len(values) - 1)
+    low = math.floor(position)
+    high = min(low + 1, len(values) - 1)
+    return values[low] + (values[high] - values[low]) * (position - low)
+
+
+def fanout_baseline(now: float | None = None) -> float | None:
+    """The usual raw fan-out of the bot's recent prompts (None: fewer than :data:`FANOUT_MIN_SAMPLES` of them).
+
+    The :data:`FANOUT_PERCENTILE` of the last :data:`FANOUT_SAMPLES` within
+    :data:`FANOUT_WINDOW` s (``now``: ``time.monotonic()``).  A low percentile:
+    a late fan-out is the exception, the fastest ones show the clocks' offset.
+    """
+    now = time.monotonic() if now is None else now
+    values = sorted(raw for at, raw in _fanouts if now - at <= FANOUT_WINDOW)
+    if len(values) < max(1, FANOUT_MIN_SAMPLES):
+        return None
+    return _percentile(values, FANOUT_PERCENTILE)
+
+
+def note_fanout(raw: float, at: float | None = None) -> None:
+    """Add a prompt's raw fan-out (heard at ``at``, ``time.monotonic()``) to the baseline."""
+    _fanouts.append((time.monotonic() if at is None else float(at), float(raw)))
+
+
+def fanout_excess(raw: float | None, baseline: float | None) -> float | None:
+    """How much later than usual the prompt reached the players' apps (None: not known)."""
+    if raw is None or baseline is None:
+        return None
+    return float(raw) - float(baseline)
+
+
+def round_bonus(send_time: float, excess: float | None) -> float:
+    """Seconds a round's limit grows by: the slow-send rule, or the late fan-out when that gives more.
+
+    Never less than :func:`slow_send_bonus` (no player loses time compared
+    with that rule), at most :data:`MAX_SLOW_SEND_BONUS`.
+    """
+    bonus = slow_send_bonus(send_time)
+    if excess is not None:
+        bonus = max(bonus, min(MAX_SLOW_SEND_BONUS, float(excess) - FANOUT_TOLERANCE))
+    return bonus
+
+
+def judge_echo(prompt: Any, arrival: tuple[float, datetime, float], send_time: float, granted: float,
+               timeout: float, entry: Any = fightlog.NO_ROUND) -> float:
+    """The prompt's echo came: judge the fan-out, record it, return the seconds the round grows by now.
+
+    ``arrival``: from :meth:`_Echoes.take`; ``granted``: what the slow-send
+    rule already added (:func:`slow_send_bonus`).  An echo heard while the
+    bot's event loop ran late (:data:`LOOP_LAG_LIMIT`) is noted but not
+    judged: the delay may be the bot's own, not Discord's.  Every typed round
+    with a prompt of its own uses it (:func:`ask`, the raid's words).  Never
+    raises (0 on any trouble).
+    """
+    try:
+        echo_mono, echo_at, loop_lag = arrival
+        raw = fanout_raw(getattr(prompt, "created_at", None), echo_mono)
+        if loop_lag > LOOP_LAG_LIMIT:
+            log.info("The prompt's echo came while the event loop ran %.2f s late: its fan-out is not judged.",
+                     loop_lag)
+            entry.fanned_out(echo_at, raw=raw, baseline=None, excess=None, loop_lag=loop_lag)
+            return 0.0
+        baseline = fanout_baseline(echo_mono)
+        excess = fanout_excess(raw, baseline)
+        if raw is not None:
+            note_fanout(raw, echo_mono)
+        extra = max(0.0, round_bonus(send_time, excess) - granted)
+        entry.fanned_out(echo_at, raw=raw, baseline=baseline, excess=excess, extra=extra, loop_lag=loop_lag)
+        if extra > 0:
+            log.info("Late fan-out: Discord handed the prompt on %.2f s later than usual (its echo over the gateway, "
+                     "the event loop on time), the limit of %.2f s grows by %.2f s.", excess, timeout, extra)
+        return extra
+    except Exception:  # noqa: BLE001 - the round goes on with the slow-send rule
+        log.warning("Could not judge the fan-out of a prompt.", exc_info=True)
+        return 0.0
 
 
 def _reaction_time(prompt: discord.Message, answer: discord.Message) -> float:
@@ -447,15 +721,16 @@ async def _ask(bot: discord.Client, channel: discord.abc.Messageable, prompt_tex
     (:func:`coach`); the round then listens on, longer.
     """
     forgiven: set[int] = set()  # (the hinted messages: not an answer, also not from the history)
-    with _collect_messages(bot, channel_id, author_ids) as queue:
+    echoes = _Echoes(getattr(getattr(bot, "user", None), "id", None))
+    with _collect_messages(bot, channel_id, author_ids, echoes) as queue:
         started = time.monotonic()
         prompt = await io.send(channel, prompt_text, **send_kwargs)
         latency = getattr(bot, "latency", 0.0) or 0.0
         if latency != latency:  # NaN before the first heartbeat
             latency = 0.0
-        grace = min(MAX_GRACE, max(MIN_GRACE, 3 * latency))
         send_time = time.monotonic() - started
-        entry.sent(prompt, latency=latency, grace=grace, send_time=send_time)
+        # (the journal's "grace": how long the round listens after its limit - only the TOLERANCE now)
+        entry.sent(prompt, latency=latency, grace=TOLERANCE, send_time=send_time)
         # A slow send: the prompt probably reached the players late - their time grows by the excess.
         bonus = slow_send_bonus(send_time)
         if bonus > 0:
@@ -463,16 +738,58 @@ async def _ask(bot: discord.Client, channel: discord.abc.Messageable, prompt_tex
                      bonus)
             entry.stretched(bonus)
             timeout += bonus
-        deadline = time.monotonic() + timeout + grace
+        # The verdict comes at the nominal end of the round (owner, 2026-12-04): no extra second of listening
+        # - it only made "nie zdążyłeś" come after the player's (late) answer.  A late echo still adds
+        # ECHO_WAIT below; the journal listens on after the verdict (``entry.silent``).
+        deadline = time.monotonic() + timeout + TOLERANCE
+        echo_judged = False   # (the prompt's echo came and its fan-out was judged - once)
+        echo_waited = False   # (the round's time ran out before the echo: listened ECHO_WAIT s more - once)
+        echo_slack = 0.0      # (that ECHO_WAIT, on the deadline until the echo comes)
+
+        def take_echo() -> float:
+            """The seconds the round grows by now that its prompt's echo is here (0: not here / judged)."""
+            nonlocal echo_judged
+            arrival = None if echo_judged else echoes.take(getattr(prompt, "id", None))
+            if arrival is None:
+                return 0.0
+            echo_judged = True
+            return judge_echo(prompt, arrival, send_time, bonus, timeout, entry)
+
+        # A late fan-out: the players' apps got the prompt late - their time grows by the delay.
+        extra = take_echo()  # (the echo often comes before Discord answers the send)
+        timeout += extra
+        deadline += extra
 
         while True:
             remaining = deadline - time.monotonic()
+            if (remaining <= 0 and not echo_judged and not echo_waited
+                    and fanout_baseline() is not None):  # (echoes do come: this one is late)
+                echo_waited = True
+                echo_slack = _scaled(ECHO_WAIT)
+                deadline += echo_slack
+                remaining = deadline - time.monotonic()
             if remaining <= 0:
-                break
-            try:
-                message = await asyncio.wait_for(queue.get(), remaining)
-            except asyncio.TimeoutError:
-                break
+                if queue.empty():
+                    break
+                # (delivered in the same turn of the event loop as the timer's end: still looked at - an
+                # answer written in time is taken, a late echo can still stretch the round)
+                message = queue.get_nowait()
+            else:
+                try:
+                    message = await asyncio.wait_for(queue.get(), remaining)
+                except asyncio.TimeoutError:
+                    continue  # (the top of the loop ends it - or listens on for a late echo)
+            extra = take_echo()
+            if extra > 0:
+                timeout += extra
+                deadline += extra
+            if echo_judged and echo_slack:
+                # The awaited echo is here: the round lasts what its fan-out justifies, not ECHO_WAIT more
+                # (a deadline already passed ends it now - not counted as a stall of the bot).
+                deadline = max(deadline - echo_slack, time.monotonic())
+                echo_slack = 0.0
+            if message is _ECHO:
+                continue
             if message.id <= prompt.id:
                 continue  # written before the prompt existed - not an answer to it
             elapsed = _reaction_time(prompt, message)
@@ -494,12 +811,28 @@ async def _ask(bot: discord.Client, channel: discord.abc.Messageable, prompt_tex
             entry.late_in_grace(message, elapsed)
             break
         overshoot = time.monotonic() - deadline
-        # From here on this round hears nothing; the journal listens on for the answer that
-        # comes after the time (without a gap: no await since the last look at the queue).
+        # The round's own listening ends here; the journal listens on for the answer that comes after
+        # the time (without a gap: no await since the last look at the queue).
         entry.silent(net)
+        disrupted = net is not None and net.disrupted_since(started)
+        late = None
+        if not disrupted and overshoot <= STALL_LIMIT:
+            # Safety net: an answer the gateway never delivered may still be in history.  The last
+            # few messages are looked at, not only the newest one: a message of the bot (or of
+            # somebody who is not fighting) written after the answer must not hide it.
+            late = await _undelivered_answer(channel, prompt, author_ids, timeout, skip=forgiven)
+            if late is not None:
+                log.info("Recovered an undelivered answer from channel history.")
+            # The queue stays open through that read: an answer written in time that the gateway delivered
+            # while the history was read (the read missed it - Discord slow, the history failed, more than
+            # HISTORY_DEPTH messages after it) still counts - the verdict was not given yet.
+            heard = _heard_in_time(queue, prompt, timeout, forgiven)
+            if heard is not None and (late is None or heard.id < late.id):
+                log.info("An answer written in time came while the history was read: taken.")
+                late = heard
 
     # Nobody answered in time - make sure it was not our fault.
-    if net is not None and net.disrupted_since(started):
+    if disrupted:
         log.warning("Round disrupted: the gateway connection dropped while waiting.")
         entry.disrupted(gateway=True, stall=overshoot)
         await net.wait_connected(timeout=120)
@@ -509,12 +842,7 @@ async def _ask(bot: discord.Client, channel: discord.abc.Messageable, prompt_tex
         entry.disrupted(stall=overshoot)
         return RoundResult(Outcome.DISRUPTED, prompt, None, timeout)
 
-    # Safety net: an answer the gateway never delivered may still be in history.  The last
-    # few messages are looked at, not only the newest one: a message of the bot (or of
-    # somebody who is not fighting) written after the answer must not hide it.
-    late = await _undelivered_answer(channel, prompt, author_ids, timeout, skip=forgiven)
     if late is not None:
-        log.info("Recovered an undelivered answer from channel history.")
         entry.answered(late, max(_reaction_time(prompt, late), 0.0))
         return RoundResult(Outcome.ANSWERED, prompt, late, max(_reaction_time(prompt, late), 0.0))
 
@@ -524,6 +852,25 @@ async def _ask(bot: discord.Client, channel: discord.abc.Messageable, prompt_tex
 
 #: How many of the newest messages the safety net of :func:`ask` reads.
 HISTORY_DEPTH = 8
+
+
+def _heard_in_time(queue: asyncio.Queue, prompt: Any, timeout: float, skip: set[int]) -> Any:
+    """The FIRST fighter's message the round's queue still holds - when it was written in time (else None).
+
+    What the gateway delivered after the round's own listening ended, while it
+    read the channel's history (:func:`_undelivered_answer`).  Empties the queue.
+    ``skip``: the newcomer's forgiven messages (:func:`coach`).  Never raises.
+    """
+    answers = []
+    while not queue.empty():
+        message = queue.get_nowait()
+        if message is _ECHO or message.id <= prompt.id or message.id in skip:
+            continue
+        answers.append(message)
+    if not answers:
+        return None
+    first = min(answers, key=lambda message: message.id)
+    return first if _reaction_time(prompt, first) <= timeout + TOLERANCE else None
 
 
 async def _undelivered_answer(channel: Any, prompt: Any, author_ids: set[int] | None,

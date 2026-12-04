@@ -24,7 +24,9 @@ attacking a supply wagon by the forest (``assets/events/chaos/``).
   hearts a defender falls.  The fight ends when nobody is left fighting (or after a generous cap).
   Discord's lag punishes nobody: a word whose time ran out while the gateway was down or the bot stalled
   is simply replaced, and an answer the gateway never delivered is looked for in the channel's history
-  before a timeout is punished.
+  before a timeout is punished.  A word's time grows like every typed round's (``challenge.round_bonus``):
+  by a slow send, or by a late fan-out - the raid hears each of its messages come back over the gateway
+  (``challenge.judge_echo``, owner 2026-12-04) and waits a little for an echo that is late.
 * **The end**: every defender still standing gets loot (``daily.rand_loot``: table 2 without a lost
   heart, else table 1; the boost grows with the number who signed up, like the invasion's).  Nobody
   standing: the bandits get away with the wagon.  The last message carries "Wróć do Panelu gry".
@@ -150,6 +152,9 @@ class Defender:
     #: moment after which no answer can come any more (+ the grace for a late delivery).
     limit: float = 0.0
     deadline: float = 0.0
+    #: Seconds on :attr:`deadline` only while the echo of his word's message is awaited
+    #: (``challenge.ECHO_WAIT``; taken off when the echo comes).
+    slack: float = 0.0
 
     @property
     def standing(self) -> bool:
@@ -217,6 +222,10 @@ class _Fight:
         self.word_time = timing.timeout(WORD_TIME)
         #: The villagers' last words: kept off the defenders' next ones (no word on the channel twice).
         self.decoys: list[str] = []
+        #: The bot's own messages coming back over the gateway (``challenge.judge_echo``; owner 2026-12-04) ...
+        self.echoes = challenge._Echoes(getattr(getattr(self.bot, "user", None), "id", None))
+        #: ... and the word messages whose echo is not judged yet: message id -> (message, send time).
+        self.awaiting: dict[int, tuple[Any, float]] = {}
 
     # -- the words ----------------------------------------------------------------------------
 
@@ -268,11 +277,47 @@ class _Fight:
             latency = getattr(self.bot, "latency", 0.0) or 0.0
             latency = latency if latency == latency else 0.0  # (NaN before the first heartbeat)
             grace = min(challenge.MAX_GRACE, max(challenge.MIN_GRACE, 3 * latency))
+            shown = False
             for _text, defender in group:
                 if isinstance(defender, Defender):
-                    defender.shown_in, defender.sent_at = message, started
+                    shown = True
+                    defender.shown_in, defender.sent_at, defender.slack = message, started, 0.0
                     defender.limit = self.word_time + challenge.slow_send_bonus(send_time)
                     defender.deadline = time.monotonic() + defender.limit + grace
+            if shown:
+                self.awaiting[int(message.id)] = (message, send_time)
+                while len(self.awaiting) > challenge._ECHOES_KEPT:  # (echoes that never came: forgotten)
+                    del self.awaiting[next(iter(self.awaiting))]
+                self.echoed()  # (the echo often comes before Discord answers the send)
+
+    def echoed(self) -> None:
+        """Judge the fan-out of every word message whose echo is here: a late one lengthens its words' time."""
+        try:
+            for message_id in list(self.awaiting):
+                arrival = self.echoes.take(message_id)
+                if arrival is None:
+                    continue
+                message, send_time = self.awaiting.pop(message_id)
+                granted = challenge.slow_send_bonus(send_time)
+                extra = challenge.judge_echo(message, arrival, send_time, granted, self.word_time)
+                now = time.monotonic()
+                for defender in self.defenders:
+                    if defender.shown_in is not message:
+                        continue
+                    defender.limit += extra
+                    defender.deadline += extra
+                    if defender.slack:  # (it waited for this echo: no longer than the fan-out justifies)
+                        defender.deadline = max(defender.deadline - defender.slack, now)
+                        defender.slack = 0.0
+        except Exception:  # noqa: BLE001 - the raid goes on with the slow-send rule
+            log.warning("Chaos: could not judge the fan-out of a message.", exc_info=True)
+
+    def take(self, item: Any) -> None:
+        """One thing from the inbox: the echo of the bot's own message, or a defender's answer."""
+        if item is challenge._ECHO:
+            self.echoed()
+        else:
+            self.answer(item)
 
     # -- the answers ----------------------------------------------------------------------------
 
@@ -311,6 +356,11 @@ class _Fight:
         now = time.monotonic()
         over = [defender for defender in self.defenders
                 if defender.fighting and defender.shown_in is not None and now > defender.deadline]
+        waiting = [defender for defender in over if self._awaits_echo(defender)]
+        for defender in waiting:  # (his word's message came back late, if at all: listen a little longer)
+            defender.slack = challenge._scaled(challenge.ECHO_WAIT)
+            defender.deadline = now + defender.slack
+        over = [defender for defender in over if defender not in waiting]
         if not over:
             return False
         recovered = await self._undelivered(over)
@@ -324,6 +374,11 @@ class _Fight:
                 continue
             self._settle(defender, False)
         return True
+
+    def _awaits_echo(self, defender: Defender) -> bool:
+        """His time ran out, but his word's message has not come back yet while echoes do come (once)."""
+        return (not defender.slack and defender.shown_in is not None
+                and int(defender.shown_in.id) in self.awaiting and challenge.fanout_baseline() is not None)
 
     async def _undelivered(self, over: list[Defender]) -> dict[int, Any]:
         """The first message of each defender of ``over`` after his line, as the channel's history has it."""
@@ -350,7 +405,7 @@ class _Fight:
     async def run(self) -> None:
         channel = self.scene.channel
         ids = set(self.by_id)
-        with challenge.round_running(channel), challenge._collect_messages(self.bot, channel.id, ids) as inbox:
+        with challenge.round_running(channel),                 challenge._collect_messages(self.bot, channel.id, ids, self.echoes) as inbox:
             ends_at = time.monotonic() + timing.timeout(FIGHT_CAP)
             await self.post(MSG_FIRST.format(seconds=f"{WORD_TIME:g}"))
             next_post = time.monotonic() + TICK
@@ -363,13 +418,13 @@ class _Fight:
                 stalled = False
                 if wait > 0 and inbox.empty():
                     try:
-                        self.answer(await asyncio.wait_for(inbox.get(), wait))
+                        self.take(await asyncio.wait_for(inbox.get(), wait))
                     except asyncio.TimeoutError:
                         # (Over the wait alone: the bot's own sends and reads are no stall - review 2026-12-02.)
                         stalled = time.monotonic() - max(wake, before) > challenge.STALL_LIMIT
                 # Every answer already here is judged BEFORE any time runs out (review 2026-12-02).
                 while not inbox.empty():
-                    self.answer(inbox.get_nowait())
+                    self.take(inbox.get_nowait())
                 await self.timeouts(stalled=stalled)
                 if self._has_news() and time.monotonic() >= next_post:
                     await self.post()

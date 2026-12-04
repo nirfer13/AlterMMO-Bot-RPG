@@ -361,12 +361,13 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
         fightlog.lost(channel, timed_out=timed_out)
         challenge.fight_over(channel)  # (decided: the channel is free at once)
         # (Guarded: a lost floor stays lost when the message cannot be sent - it must not turn
-        # into "a technical problem" that gives the attempt back.  A lost floor ends the run: its
-        # last message gets "Wróć do Panelu gry" - boss._closing.)
+        # into "a technical problem" that gives the attempt back.  The loss first, before any
+        # bookkeeping - owner, 2026-12-04; a lost floor ends the run: the traits' lines and
+        # "Wróć do Panelu gry" - boss._closing - are put on it by an edit: lossmsg.)
+        loss = await daily.say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST)
         closing = await boss._closing(scene, [hunter])
         await trait_fight.finish(False)  # (the traits' lines go into the loss message)
-        await daily.say_lost(scene, (MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST)
-                             + trait_fight.closing_text(), view=closing)
+        await loss.close(trait_fight.closing_text(), view=closing)
         log.info("Tower: %s lost on floor %s (%s) in turn %s.", hunter, tower_level,
                  "timeout" if timed_out else "mistake", turn)
         # (a shared day with the pet at one's side: features/bond.py; credited by boss._closing)

@@ -63,7 +63,7 @@ from ..core import challenge, clock, fightlog, guards, io, timing, ui
 from ..core.challenge import Outcome
 from ..core.state import BossPhase
 from ..settings import ASSETS_DIR, CONFIG_DIR, says_command
-from . import achievements, bond, boss, database, items, modifiers, shortcuts
+from . import achievements, bond, boss, database, items, lossmsg, modifiers, shortcuts
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -265,23 +265,19 @@ def fight_time_message(fight_time: timedelta, hp: int) -> str:
 _LOSS_MENTIONS = discord.AllowedMentions(everyone=False, roles=False, users=True)
 
 
-async def say_lost(scene: "Scene", text: str, *, view: Any = None) -> None:
-    """Tell the channel a fight is lost; a message that cannot be sent changes nothing.
+async def say_lost(scene: "Scene", text: str, *, view: Any = None) -> "lossmsg.LossMessage":
+    """Tell the channel a fight is lost - at once, before its bookkeeping (owner, 2026-12-04: ``lossmsg``).
 
-    (Only logged: the owner has no reward to hand out by hand after a lost fight.)
-    ``view``: the buttons of the message - the fight's last one gets "Wróć do Panelu gry"
-    (``shortcuts.with_panel``).  The text is kept within Discord's limit (whole lines: the traits' lines of
-    every hunter end it) and pings neither everyone nor a role (a pet's name is the players' own text).
+    A message that cannot be sent changes nothing (only logged: the owner has
+    no reward to hand out by hand after a lost fight).  Returns the message's
+    handle: ``close(lines, view=closing)`` appends the traits' lines and puts
+    "Wróć do Panelu gry" under it once the bookkeeping is done.  ``view``: the
+    whole closing right away instead.  The text is kept within Discord's limit
+    (whole lines: the traits' lines of every hunter end it) and pings neither
+    everyone nor a role (a pet's name is the players' own text).
     """
-    from . import traits  # (lazily)
-
-    try:
-        await scene.send(traits.core.fit(text), allowed_mentions=_LOSS_MENTIONS,
-                         **({"view": view} if view is not None else {}))
-    except asyncio.CancelledError:
-        raise
-    except Exception:  # noqa: BLE001 - the fight stays lost
-        log.exception("Could not announce the lost fight.")
+    return await lossmsg.announce(scene, text, mentions=_LOSS_MENTIONS, view=view,
+                                  what="Could not announce the lost fight.", logger=log)
 
 
 async def guarded(bot: "AlterBot", what: str, awaitable: Awaitable[Any], default: Any = None,
@@ -1043,13 +1039,16 @@ async def hunt_mobs(scene: "Scene", rarity: int, is_player_boss: bool, player_bo
         challenge.fight_over(channel)  # (decided: the channel is free at once)
         if progress is not None:
             progress["decided"] = True
+        # The loss first, before any bookkeeping (owner, 2026-12-04: "nie zdążyłeś" came after the answer);
+        # the traits' lines and "Wróć do Panelu gry" are put on it by an edit at the end (lossmsg).
+        loss = await say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST)
         await items.settle_dust(bot, dust)  # (not under "progress": the Mroczny las passes none)
         closing = await boss._closing(scene, hunters)  # (the hunt's last message)
         await trait_fight.finish(False)  # (the traits' lines go into the loss message)
-        # (the bans before it: an Obol's notice must not come after "Wróć do Panelu gry")
+        # (the bans before the link: an Obol's notice must not come after "Wróć do Panelu gry" - lossmsg
+        # then puts the link under a message of its own after it)
         await _settle_lost_hunt(scene, hunters, rarity, mods["ban_loser"] > 0, is_player_boss, player_boss)
-        await say_lost(scene, (MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST) + trait_fight.closing_text(),
-                       view=closing)
+        await loss.close(trait_fight.closing_text(), view=closing)
         log.info("Hunt lost by %s (%s) in turn %s.", hunter, "timeout" if timed_out else "mistake", turn)
         # (a shared day with the pet at one's side: features/bond.py; credited by boss._closing)
         await bond.after_fight(scene, hunters, credited=True, view=shortcuts.panel_view(bot, channel))

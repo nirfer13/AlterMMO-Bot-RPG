@@ -23,8 +23,8 @@ import pytest
 from altermmo.cogs import events as events_cog
 from altermmo.core import timing
 from altermmo.core.state import EventType
-from altermmo.features import (bond, boss, daily, dungeon, events, godshards, hub, items, merchant, patrons, reaper,
-                               shortcuts, story, tower, training, xpsteal)
+from altermmo.features import (bond, boss, daily, dungeon, events, godshards, hub, items, lossmsg, merchant, patrons,
+                               reaper, shortcuts, story, tower, training, xpsteal)
 
 from test_boss import duel_setup, on_bot_message, team_answers
 from test_events import join_on, toast_answers
@@ -581,8 +581,17 @@ async def test_an_obols_notice_after_a_lost_hunt_comes_before_the_link(game_db, 
     monkeypatch.setattr(daily, "random_boss_hp", lambda rarity: 3)
     game_db.auto_answer(hunter, wrong_on_round=2)
     assert await daily.hunt_mobs(game_db.scene(hunter), 0, False, None) is False
-    assert closing(game_db, known).content == daily.MSG_MISTAKE_LOST
-    assert game_db.channel.contains("dostrzega **Obol ostatniego kursu**")
+    # The loss comes first (owner, 2026-12-04: before any bookkeeping), the Obol's notice after it - so the
+    # link goes under a short message of its own after the notice (lossmsg), not under the loss above it.
+    texts = [message.content for message in game_db.channel.bot_messages]
+    loss = texts.index(daily.MSG_MISTAKE_LOST)
+    notice = next(index for index, text in enumerate(texts) if "dostrzega **Obol ostatniego kursu**" in text)
+    assert loss < notice
+    if known:
+        assert closing(game_db, known).content == lossmsg.MSG_CLOSING and texts[-1] == lossmsg.MSG_CLOSING
+    else:
+        assert closing(game_db, known) is game_db.channel.bot_messages[notice]   # (no link: nothing more posted)
+        assert lossmsg.MSG_CLOSING not in texts
 
 
 # -- the endings a fight or an event reaches less often (review) ------------------------------------------

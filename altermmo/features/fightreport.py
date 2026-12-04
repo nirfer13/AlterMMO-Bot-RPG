@@ -44,6 +44,15 @@ that ended the fight - no layout follows it), says so when a click made in
 time reached the bot only after its round had ended (trouble on the bot's
 side), and otherwise keeps every rule above.
 
+When the bot heard its prompt come back over the gateway (``challenge``, owner,
+2026-12-04) it knows whether Discord handed the decisive prompt on to the
+players' apps late (:attr:`Round.fanout_excess`): the bot's side is judged by
+that, not by how long sending took - a late fan-out is admitted with the time
+added to the limit (:data:`TROUBLE_LATE_FANOUT`), a prompt handed on in time
+is said to be so, with the player's answer time against his usual one in that
+fight (:data:`ON_TIME`).  Without it (no echo, too few prompts to compare)
+the slow send is judged as before (:data:`TROUBLE_SLOW_PROMPT`).
+
 A fight interrupted without a disrupted round (the Żniwiarz's fight broken by
 an error, or its countdown that could not be posted) was not cut short by the
 connection: it gets no answer to a complaint and ``!walka`` does not say
@@ -122,6 +131,9 @@ MSG_WHY_UNKNOWN = ("**Dlaczego:** nie mam zapisu tury, która rozstrzygnęła t�
                    "powiedzieć nic więcej.")
 
 VERDICT_LATE = "{answer} przyszła po czasie."
+#: An answer written in time (Discord's stamps) that reached the bot only after the round's verdict
+#: (``fightlog.written_in_time``; since 2026-12-04 the round ends at its limit - the owner is told of it).
+VERDICT_DELIVERED_LATE = "{answer} była na czas, ale dotarła do mnie dopiero po końcu tury."
 VERDICT_NOTHING = "na to pytanie nie dotarła do mnie żadna odpowiedź."
 VERDICT_SILENT = "w czasie tury nie dotarła odpowiedź."
 VERDICT_WRONG = "pomyłka w słowie - czas nie miał tu znaczenia."
@@ -135,6 +147,9 @@ VERDICT_WRONG_PLAYER = "odpisał ktoś inny, niż był pytany."
 
 DETAIL_LATE = ("wiadomość („{text}”) została utworzona na Discordzie **{after}** po moim pytaniu, czyli "
                "**{over} po limicie** (zaliczam odpowiedzi utworzone do {tolerance} po limicie).")
+DETAIL_DELIVERED_LATE = ("wiadomość („{text}”) została utworzona na Discordzie **{after}** po moim pytaniu, "
+                         "czyli w limicie (zaliczam odpowiedzi utworzone do {tolerance} po nim), ale Discord "
+                         "doręczył mi ją dopiero po zakończeniu tury.")
 DETAIL_LATE_OTHER = ("{first} („{text}”) została utworzona na Discordzie **{after}** po moim pytaniu, czyli "
                      "**{over} po limicie**, i nie było to wymagane słowo.")
 DETAIL_LATE_OTHER_SENTENCE = DETAIL_LATE_OTHER.replace("wymagane słowo", "wymagane zdanie")
@@ -185,6 +200,12 @@ MSG_TROUBLE = (" W tej walce bot miał jednak problemy: {troubles}. Pomiar opier
                "być zasadne i przekazałem je właścicielowi.")
 MSG_TROUBLE_ADMIN = (" W tej walce bot miał jednak problemy: {troubles}. Pomiar opiera się na znacznikach "
                      "czasu Discorda, więc nie powinno to zmienić wyniku, ale nie da się tego wykluczyć.")
+#: With a late fan-out among the troubles: Discord's timestamps do not show that delay - the added time does.
+MSG_TROUBLE_FANOUT = (" W tej walce bot miał jednak problemy: {troubles}. Doliczony czas powinien wyrównać to "
+                      "opóźnienie, ale nie mogę wykluczyć, że nie wystarczył - zgłoszenie może być zasadne i "
+                      "przekazałem je właścicielowi.")
+MSG_TROUBLE_FANOUT_ADMIN = (" W tej walce bot miał jednak problemy: {troubles}. Doliczony czas powinien wyrównać "
+                            "to opóźnienie, ale nie da się wykluczyć, że nie wystarczył.")
 MSG_TECH = " Ping bota w tej walce: {low}-{high} ms; zakłócone tury: {disrupted}."
 
 TROUBLE_DISRUPTED_ONE = "tura {numbers} została zakłócona przez połączenie i powtórzona (nie liczyła się)"
@@ -195,8 +216,19 @@ TROUBLE_DROPPED = "połączenie z Discordem zostało zerwane w trakcie tury {num
 TROUBLE_STALL = "bot zaciął się w decydującej turze na {stall}"
 TROUBLE_SLOW_PROMPT = ("Discord potwierdził moje pytanie w decydującej turze dopiero po {send} - mogło dotrzeć do "
                        "Ciebie z opóźnieniem, dlatego czas tej tury wydłużyłem o {bonus}")
+#: The decisive prompt's fan-out was late (``Round.fanout_excess``): the delay and what the limit grew by.
+TROUBLE_LATE_FANOUT = ("Discord rozesłał moje pytanie w decydującej turze z opóźnieniem {delay} względem innych "
+                       "pytań - doliczyłem {bonus} do limitu tej tury")
 TROUBLE_WATCH = ("moje połączenie z Discordem zostało zerwane, kiedy po decydującej turze nasłuchiwałem "
                  "spóźnionej odpowiedzi - mogłem jej nie usłyszeć")
+
+#: The decisive prompt was handed on in time (its fan-out is known and not late): said plainly ...
+ON_TIME = " Discord rozesłał moje pytanie w decydującej turze na czas (bez opóźnienia względem innych pytań){bonus}."
+#: ... with the time added all the same because sending it was slow (``challenge.slow_send_bonus``) ...
+ON_TIME_BONUS = "; jego wysyłanie trwało jednak dłużej, więc i tak doliczyłem do limitu {bonus}"
+#: ... and when the right word came late: when it was created, against the player's usual time in the fight.
+ON_TIME_ANSWER = " {answer} została utworzona **{after}** po pojawieniu się pytania{usual}."
+ON_TIME_USUAL = ", a {answers} w tej walce przychodziły zwykle po około **{usual}**"
 
 MSG_INTERRUPTED = ("<@{player}> Ta walka (**{label}**) została przerwana przez problemy z połączeniem: kilka "
                    "tur z rzędu było zakłóconych i nie dało się ich uczciwie ocenić. Nikt jej nie przegrał.")
@@ -323,10 +355,11 @@ class _Voice:
     sender: str   # "od Ciebie"
     device: str   # "Twoim urządzeniem"
     reply: str    # genitive: "Twojej odpowiedzi"
+    answers: str = ""  # plural: "Twoje poprawne odpowiedzi"
 
 
 _YOU = _Voice("Twoja odpowiedź", "pierwsza Twoja wiadomość po tym pytaniu", "żadna Twoja wiadomość",
-              "od Ciebie", "Twoim urządzeniem", "Twojej odpowiedzi")
+              "od Ciebie", "Twoim urządzeniem", "Twojej odpowiedzi", "Twoje poprawne odpowiedzi")
 
 
 def _voice(entry: Round, viewer_id: int | None) -> _Voice:
@@ -335,7 +368,7 @@ def _voice(entry: Round, viewer_id: int | None) -> _Voice:
     name = _plain(entry.asked_name)
     return _Voice(f"odpowiedź gracza **{name}**", f"pierwsza wiadomość gracza **{name}** po tym pytaniu",
                   f"żadna wiadomość gracza **{name}**", f"od gracza **{name}**", "urządzeniem gracza",
-                  f"odpowiedzi gracza **{name}**")
+                  f"odpowiedzi gracza **{name}**", f"poprawne odpowiedzi gracza **{name}**")
 
 
 # -- what went wrong on the bot's side ---------------------------------------------------------
@@ -377,7 +410,10 @@ def troubles(fight: Fight) -> list[str]:
     if decisive is not None and decisive.stall >= STALL_NOTE:
         found.append(CLICKS_TROUBLE_STALL.format(stall=_sc(decisive.stall)) if clicks
                      else TROUBLE_STALL.format(stall=_s(decisive.stall)))
-    if decisive is not None and getattr(decisive, "stretch", 0.0) > 0:
+    if decisive is not None and not clicks and getattr(decisive, "fanout_excess", None) is not None:
+        if late_fanout(decisive):  # (known: the fan-out decides, not the send time)
+            found.append(TROUBLE_LATE_FANOUT.format(delay=_s(decisive.fanout_excess), bonus=_s(decisive.stretch)))
+    elif decisive is not None and getattr(decisive, "stretch", 0.0) > 0:
         found.append(CLICKS_TROUBLE_SLOW_SHOW.format(send=_sc(decisive.send_time), bonus=_sc(decisive.stretch))
                      if clicks else
                      TROUBLE_SLOW_PROMPT.format(send=_s(decisive.send_time), bonus=_s(decisive.stretch)))
@@ -389,6 +425,36 @@ def troubles(fight: Fight) -> list[str]:
     elif late:
         found.append(CLICKS_TROUBLE_DELIVERED_MANY.format(numbers=", ".join(late)))
     return found
+
+
+def late_fanout(entry: Round) -> bool:
+    """True when ``entry``'s prompt is known to have reached the players' apps late (more than the jitter)."""
+    excess = getattr(entry, "fanout_excess", None)
+    return excess is not None and excess > challenge.FANOUT_TOLERANCE
+
+
+def _usual(fight: Fight, entry: Round) -> float | None:
+    """The median time of the asked player's right answers in ``fight`` (not ``entry``); None without any."""
+    if entry.asked_id is None:
+        return None
+    times = sorted(item.elapsed for item in fight.rounds_of(entry.asked_id)
+                   if item is not entry and item.outcome is Outcome.CORRECT and item.elapsed is not None)
+    if not times:
+        return None
+    middle = len(times) // 2
+    return times[middle] if len(times) % 2 else (times[middle - 1] + times[middle]) / 2
+
+
+def _on_time(fight: Fight, entry: Round, voice: _Voice) -> str:
+    """The decisive prompt was handed on in time: said so, with the answer's time against the usual one."""
+    text = ON_TIME.format(bonus=ON_TIME_BONUS.format(bonus=_s(entry.stretch)) if entry.stretch > 0 else "")
+    late = entry.late
+    if late is not None and fightlog.answer_matches(entry, late.text):
+        usual = _usual(fight, entry)
+        answer = voice.answer[:1].upper() + voice.answer[1:]
+        text += ON_TIME_ANSWER.format(answer=answer, after=_s(late.after), usual="" if usual is None else
+                                      ON_TIME_USUAL.format(answers=voice.answers, usual=_s(usual)))
+    return text
 
 
 # -- the text ---------------------------------------------------------------------------------
@@ -408,6 +474,9 @@ def _detail(entry: Round, viewer_id: int | None) -> tuple[str, str]:
     late = entry.late
     if late is not None:
         numbers = {"text": _plain(late.text), "after": _s(late.after), "over": _s(late.after - entry.limit)}
+        if fightlog.answer_matches(entry, late.text) and fightlog.written_in_time(entry):
+            return (VERDICT_DELIVERED_LATE.format(answer=voice.answer),
+                    DETAIL_DELIVERED_LATE.format(tolerance=_s(challenge.TOLERANCE), **numbers))
         if fightlog.answer_matches(entry, late.text):
             return (VERDICT_LATE.format(answer=voice.answer),
                     DETAIL_LATE.format(tolerance=_s(challenge.TOLERANCE), **numbers))
@@ -561,12 +630,16 @@ def _how(fight: Fight, viewer_id: int | None, *, admin: bool) -> str:
     entry = fight.decisive
     text = MSG_HOW
     found = troubles(fight)
-    if found:
+    if found and entry is not None and late_fanout(entry):
+        text += (MSG_TROUBLE_FANOUT_ADMIN if admin else MSG_TROUBLE_FANOUT).format(troubles="; ".join(found))
+    elif found:
         text += (MSG_TROUBLE_ADMIN if admin else MSG_TROUBLE).format(troubles="; ".join(found))
     elif entry is not None:
         text += MSG_STEADY.format(ping=round(entry.latency * 1000))
     if entry is not None and entry.outcome is Outcome.TIMEOUT:
         voice = _voice(entry, viewer_id)
+        if getattr(entry, "fanout_excess", None) is not None and not late_fanout(entry):
+            text += _on_time(fight, entry, voice)
         if entry.late is not None:
             text += MSG_BLIND.format(device=voice.device, reply=voice.reply)
         else:

@@ -52,7 +52,8 @@ def _fast_rounds(monkeypatch):
     """Keep simulated gameplay fast.
 
     * no dramatic pauses (``timing.pause`` returns immediately),
-    * a short post-timeout listening window in fight rounds,
+    * a short post-timeout listening window in the raid's words (``MIN_GRACE``; the typed rounds of
+      ``challenge.ask`` end at their limit + ``TOLERANCE`` since 2026-12-04, in tests as in production),
     * no "Nadchodzi towarzysz..." notice (core/waiting.py) while a card is drawn,
       however slow the machine: its delay is out of reach unless a test sets it.
 
@@ -84,6 +85,7 @@ def _fast_rounds(monkeypatch):
     challenge._series_running.clear()
     challenge._fight_heard.clear()
     challenge._coached.clear()
+    challenge._fanouts.clear()  # (no baseline of the prompts' fan-out from an earlier test)
     guards._last_notice.clear()
     monkeypatch.setattr(timing, "PAUSE_SCALE", 0.0)
 

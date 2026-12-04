@@ -1853,20 +1853,38 @@ class BossCycle:
           scheduled boss its row in ``BOSS`` (the paused schedule of a
           summoned boss stays in the row - that boss is still to come).
         """
-        if self.bot.state.boss_phase not in (BossPhase.ENGAGED, BossPhase.FIGHTING):
-            return  # (not an encounter of the cycle)
-        if self._active_encounter != self._encounters:
-            return  # (a fight left over from before !ResetBoss: the boss standing now is another one)
-        if self._fight_task is not None and asyncio.current_task() is not self._fight_task:
-            return  # (the same, when somebody has attacked the new boss meanwhile)
-        self._decided = (self._encounters, result)
-        self._remember_summoned(None)
-        # The reset after the fight (shrine modifiers, the dead, the bans) runs in finish();
-        # should the bot stop before that, the next start makes up for it.
-        self._remember_pending_reset([getattr(loser, "id", loser) for loser in result.losers_to_ban])
-        if self._resume_phase is None:
-            await self._guarded("boss table after a decided fight", asyncio.wait_for(
-                self._database.update_boss_table(self.bot, 0, 0, False), timeout=DECIDED_WRITE_TIMEOUT))
+        write = self.decide(result)
+        if write is not None:
+            await write
+
+    def decide(self, result: FightResult) -> Awaitable[None] | None:
+        """:meth:`mark_decided` split in two: its local part now, the database write handed back.  Never raises.
+
+        Synchronous: when it returns, the encounter counts as decided and the
+        local notes a restart would bring the boss back from are cleared.  The
+        scheduled boss's ``BOSS`` row is cleared by the returned awaitable
+        (None: nothing to write) - a lost fight posts its loss message while it
+        runs (owner, 2026-12-04: "nie zdążyłeś" first) and awaits it before
+        any bookkeeping.  Must be called from the fight's own task.
+        """
+        try:
+            if self.bot.state.boss_phase not in (BossPhase.ENGAGED, BossPhase.FIGHTING):
+                return None  # (not an encounter of the cycle)
+            if self._active_encounter != self._encounters:
+                return None  # (a fight left over from before !ResetBoss: the boss standing now is another one)
+            if self._fight_task is not None and asyncio.current_task() is not self._fight_task:
+                return None  # (the same, when somebody has attacked the new boss meanwhile)
+            self._decided = (self._encounters, result)
+            self._remember_summoned(None)
+            # The reset after the fight (shrine modifiers, the dead, the bans) runs in finish();
+            # should the bot stop before that, the next start makes up for it.
+            self._remember_pending_reset([getattr(loser, "id", loser) for loser in result.losers_to_ban])
+            if self._resume_phase is None:
+                return self._guarded("boss table after a decided fight", asyncio.wait_for(
+                    self._database.update_boss_table(self.bot, 0, 0, False), timeout=DECIDED_WRITE_TIMEOUT))
+        except Exception:  # noqa: BLE001 - see "Never raises"
+            log.exception("Boss cycle: marking the fight as decided failed.")
+        return None
 
     def _remember_pending_reset(self, losers: list[Any] | None) -> None:
         """Note (None: forget) that a decided fight still owes its post-fight reset.  Never raises."""

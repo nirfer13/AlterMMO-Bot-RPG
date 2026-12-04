@@ -434,6 +434,63 @@ async def test_scheduled_boss_row_is_cleared_before_the_first_reward(game_db, mo
     assert bot.state.boss_phase is BossPhase.IDLE
 
 
+@pytest.mark.parametrize("how", ["single", "group"])
+async def test_a_slow_boss_row_write_does_not_hold_back_the_loss_message(game_db, monkeypatch, how):
+    """Owner, 2026-12-04: "nie zdążyłeś" first.  The decided mark's local part comes before the loss message,
+    the BOSS row write (up to DECIDED_WRITE_TIMEOUT s) runs while it is posted - and is done before the
+    bookkeeping (the dust)."""
+    from altermmo.features import items
+
+    game = game_db
+    bot = game.bot
+    if how == "group":
+        players = legendary_party(game, monkeypatch)
+        await scheduled_boss(game, monkeypatch, 3, hp=9)
+        team_answers(game, players, wrong_rounds={1, 2})      # the spare chance, then the loss
+    else:
+        players = [game.add_member("Ala")]
+        await scheduled_boss(game, monkeypatch, 1, hp=5)
+        game.auto_answer(players[0], wrong_on_round=2)
+    order: list[str] = []
+    real_write = database.update_boss_table
+
+    async def slow_write(bot_, rarity, delay, started):
+        if (rarity, delay, started) == (0, 0, False) and "write done" not in order:
+            order.append("write starts")
+            await asyncio.sleep(0.4)                               # (a slow database)
+            await real_write(bot_, rarity, delay, started)
+            order.append("write done")
+            return
+        await real_write(bot_, rarity, delay, started)
+
+    monkeypatch.setattr(database, "update_boss_table", slow_write)
+    real_send = game.channel.send
+
+    async def send(content=None, **kwargs):
+        if content and boss.MSG_MISTAKE_LOST in content and "loss" not in order:
+            order.append("loss")
+            # (the restart-safe local part of the mark is already done)
+            order.append(f"pending noted: {bot.store.runtime_get(PENDING) is not None}")
+        return await real_send(content, **kwargs)
+
+    game.channel.send = send
+    real_settle = items.settle_dust
+
+    async def settle_dust(bot_, dust):
+        order.append("dust")
+        return await real_settle(bot_, dust)
+
+    monkeypatch.setattr(items, "settle_dust", settle_dust)
+
+    await bot.boss_cycle.attack(game.scene(players[0], "!zaatakuj"))
+
+    assert "pending noted: True" in order
+    assert order.index("loss") < order.index("write done") < order.index("dust")
+    row = await database.read_boss_table(bot)
+    assert (row.rarity, row.respawn_started) == (0, False)
+    assert bot.state.boss_phase is BossPhase.IDLE
+
+
 async def test_summoned_boss_note_is_cleared_but_the_paused_schedule_stays(game_db, monkeypatch):
     game = game_db
     bot = game.bot
