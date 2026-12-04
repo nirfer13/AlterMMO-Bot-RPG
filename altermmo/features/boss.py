@@ -1364,8 +1364,11 @@ async def single_init(scene: "Scene", rarity: int) -> Any:
     step = LOBBY_STEP_DEBUG if bot.debug else LOBBY_STEP
     from . import traits
 
-    # (the attacker's companion may shorten it - Narwany: traits.contest_seconds, owner 2026-12-04)
-    window = timing.timeout(await traits.contest_seconds(bot, attacker, step * LOBBY_STEPS))
+    # (the attacker's companion may shorten it - Narwany: traits.contest_seconds, owner 2026-12-04; the
+    # lobby message then says so: traits.fights.contest_line)
+    full = step * LOBBY_STEPS
+    seconds = await traits.contest_seconds(bot, attacker, full)
+    window = timing.timeout(seconds)
 
     def objects(item: Any) -> bool:
         return _who(item).id != attacker.id and _is(item, "!zaatakuj", "object")
@@ -1382,7 +1385,8 @@ async def single_init(scene: "Scene", rarity: int) -> Any:
         async with ui.ClickView([ui.Choice("object", boss_cycle.ATTACK_LABEL, emoji=boss_cycle.ATTACK_EMOJI,
                                            style=discord.ButtonStyle.primary)], allow=allow) as view:
             with _lobby_door(bot, door):
-                await view.send(channel, MSG_SINGLE_LOBBY.format(user_id=attacker.id, deadline=ui.when(window)))
+                await view.send(channel, MSG_SINGLE_LOBBY.format(user_id=attacker.id, deadline=ui.when(window))
+                                + traits.fights.contest_line(full, seconds))
                 rival = await _next_message(inbox, objects, window)
             if rival is None:
                 await view.close(content=MSG_SINGLE_LOBBY_ALONE.format(user_id=attacker.id))
