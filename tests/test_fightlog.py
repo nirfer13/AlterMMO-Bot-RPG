@@ -1421,13 +1421,18 @@ async def test_a_late_fan_out_is_admitted_with_the_time_added(game, cog):
     player = game.add_member("Afrus")
     recorded = afrus_hunt(game, player, excess=0.55, stretch=0.45)
     await recorded.late(4, player, "czaruj", 3.90)
-    trouble = ("Discord pokazał moje pytanie w decydującej turze z opóźnieniem 0.55 s (względem innych pytań) - "
-               "doliczyłem do limitu 0.45 s")
+    trouble = ("Discord rozesłał moje pytanie w decydującej turze z opóźnieniem 0.55 s względem innych pytań - "
+               "doliczyłem 0.45 s do limitu tej tury")
     assert fightreport.troubles(recorded.fight) == [trouble]
     reply = await complain(game, player)
-    assert f" W tej walce bot miał jednak problemy: {trouble}. Pomiar opiera się" in reply.content
-    assert "rozesłał" not in reply.content
+    # (Discord's timestamps do not show a late fan-out: no "nie powinno to zmienić wyniku" after it.)
+    assert (f" W tej walce bot miał jednak problemy: {trouble}. Doliczony czas powinien wyrównać to opóźnienie, "
+            "ale nie mogę wykluczyć, że nie wystarczył - zgłoszenie może być zasadne i przekazałem je "
+            "właścicielowi.") in reply.content
+    assert "nie powinno to zmienić wyniku" not in reply.content and "na czas" not in reply.content
     assert len(game.bot.owner_log) == 1 and trouble in game.bot.owner_log[0]
+    admin = fightreport.explain(recorded.fight, subject_id=player.id)            # (the administrators' view)
+    assert f"{trouble}. Doliczony czas powinien wyrównać to opóźnienie, ale nie da się wykluczyć, że nie "            "wystarczył." in admin
 
 
 async def test_a_prompt_handed_on_in_time_is_said_so_with_the_usual_answer_time(game, cog):
@@ -1440,7 +1445,7 @@ async def test_a_prompt_handed_on_in_time_is_said_so_with_the_usual_answer_time(
     assert reply.content.endswith(
         HOW + STEADY + " Discord rozesłał moje pytanie w decydującej turze na czas (bez opóźnienia względem innych "
         "pytań); jego wysyłanie trwało jednak dłużej, więc i tak doliczyłem do limitu 0.60 s. Twoja odpowiedź "
-        "została utworzona **3.90 s** po nim, a Twoje poprawne odpowiedzi w tej walce przychodziły zwykle po "
+        "została utworzona **3.90 s** po pojawieniu się pytania, a Twoje poprawne odpowiedzi w tej walce przychodziły zwykle po "
         "około **1.30 s**." + BLIND)
     assert game.bot.owner_log == []
 
@@ -1458,7 +1463,7 @@ async def test_in_time_without_an_answer_and_for_the_administrators(game, cog, m
     other = afrus_hunt(game, player, excess=0.0)
     await other.late(4, player, "czaruj", 3.5)
     text = fightreport.explain(other.fight, subject_id=player.id)
-    assert ("Odpowiedź gracza **Afrus** została utworzona **3.50 s** po nim, a poprawne odpowiedzi gracza "
+    assert ("Odpowiedź gracza **Afrus** została utworzona **3.50 s** po pojawieniu się pytania, a poprawne odpowiedzi gracza "
             "**Afrus** w tej walce przychodziły zwykle po około **1.30 s**.") in text
 
 

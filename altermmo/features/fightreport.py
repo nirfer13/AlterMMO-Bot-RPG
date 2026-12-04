@@ -194,6 +194,12 @@ MSG_TROUBLE = (" W tej walce bot miał jednak problemy: {troubles}. Pomiar opier
                "być zasadne i przekazałem je właścicielowi.")
 MSG_TROUBLE_ADMIN = (" W tej walce bot miał jednak problemy: {troubles}. Pomiar opiera się na znacznikach "
                      "czasu Discorda, więc nie powinno to zmienić wyniku, ale nie da się tego wykluczyć.")
+#: With a late fan-out among the troubles: Discord's timestamps do not show that delay - the added time does.
+MSG_TROUBLE_FANOUT = (" W tej walce bot miał jednak problemy: {troubles}. Doliczony czas powinien wyrównać to "
+                      "opóźnienie, ale nie mogę wykluczyć, że nie wystarczył - zgłoszenie może być zasadne i "
+                      "przekazałem je właścicielowi.")
+MSG_TROUBLE_FANOUT_ADMIN = (" W tej walce bot miał jednak problemy: {troubles}. Doliczony czas powinien wyrównać "
+                            "to opóźnienie, ale nie da się wykluczyć, że nie wystarczył.")
 MSG_TECH = " Ping bota w tej walce: {low}-{high} ms; zakłócone tury: {disrupted}."
 
 TROUBLE_DISRUPTED_ONE = "tura {numbers} została zakłócona przez połączenie i powtórzona (nie liczyła się)"
@@ -205,8 +211,8 @@ TROUBLE_STALL = "bot zaciął się w decydującej turze na {stall}"
 TROUBLE_SLOW_PROMPT = ("Discord potwierdził moje pytanie w decydującej turze dopiero po {send} - mogło dotrzeć do "
                        "Ciebie z opóźnieniem, dlatego czas tej tury wydłużyłem o {bonus}")
 #: The decisive prompt's fan-out was late (``Round.fanout_excess``): the delay and what the limit grew by.
-TROUBLE_LATE_FANOUT = ("Discord pokazał moje pytanie w decydującej turze z opóźnieniem {delay} (względem innych "
-                       "pytań) - doliczyłem do limitu {bonus}")
+TROUBLE_LATE_FANOUT = ("Discord rozesłał moje pytanie w decydującej turze z opóźnieniem {delay} względem innych "
+                       "pytań - doliczyłem {bonus} do limitu tej tury")
 TROUBLE_WATCH = ("moje połączenie z Discordem zostało zerwane, kiedy po decydującej turze nasłuchiwałem "
                  "spóźnionej odpowiedzi - mogłem jej nie usłyszeć")
 
@@ -215,7 +221,7 @@ ON_TIME = " Discord rozesłał moje pytanie w decydującej turze na czas (bez op
 #: ... with the time added all the same because sending it was slow (``challenge.slow_send_bonus``) ...
 ON_TIME_BONUS = "; jego wysyłanie trwało jednak dłużej, więc i tak doliczyłem do limitu {bonus}"
 #: ... and when the right word came late: when it was created, against the player's usual time in the fight.
-ON_TIME_ANSWER = " {answer} została utworzona **{after}** po nim{usual}."
+ON_TIME_ANSWER = " {answer} została utworzona **{after}** po pojawieniu się pytania{usual}."
 ON_TIME_USUAL = ", a {answers} w tej walce przychodziły zwykle po około **{usual}**"
 
 MSG_INTERRUPTED = ("<@{player}> Ta walka (**{label}**) została przerwana przez problemy z połączeniem: kilka "
@@ -615,7 +621,9 @@ def _how(fight: Fight, viewer_id: int | None, *, admin: bool) -> str:
     entry = fight.decisive
     text = MSG_HOW
     found = troubles(fight)
-    if found:
+    if found and entry is not None and late_fanout(entry):
+        text += (MSG_TROUBLE_FANOUT_ADMIN if admin else MSG_TROUBLE_FANOUT).format(troubles="; ".join(found))
+    elif found:
         text += (MSG_TROUBLE_ADMIN if admin else MSG_TROUBLE).format(troubles="; ".join(found))
     elif entry is not None:
         text += MSG_STEADY.format(ping=round(entry.latency * 1000))

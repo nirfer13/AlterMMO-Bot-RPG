@@ -339,3 +339,61 @@ async def test_at_the_cap_no_new_bandit_is_shown_and_a_wrong_answer_after_a_gate
     cap = next(i for i, m in enumerate(game.channel.sent) if chaos.MSG_CAP in m.text)
     assert "Wpisz" not in game.channel.sent[cap].text
     assert not any("Wpisz" in m.text for m in game.channel.sent[cap + 1:])
+
+
+# -- a late fan-out lengthens a raid word like every typed round's (owner, 2026-12-04; review) ---------------
+
+def echoes_after(game, delay: float) -> None:
+    """Discord hands every message the bot sends back to it over the gateway ``delay`` s after creating it."""
+    original_send = game.channel.send
+
+    async def send(*args, **kwargs):
+        message = await original_send(*args, **kwargs)
+        asyncio.get_running_loop().call_later(delay, game.bot.dispatch, "message", message)
+        return message
+
+    game.channel.send = send
+
+
+def usual_baseline() -> None:
+    """Ten recent prompts whose echo came the moment Discord stamped them (the fakes' clocks)."""
+    from fakes import discord_now
+
+    usual = challenge.steady_now() - discord_now().timestamp()
+    now = time.monotonic()
+    for index in range(10):
+        challenge.note_fanout(usual, now - index)
+
+
+async def test_a_late_fan_out_lengthens_the_raid_words(game, loot, fast):
+    """Every word message reaches the defenders 0.7 s late; they answer 0.9 s after it - over the word's
+    0.5 s + tolerance, within the time the late fan-out adds: nobody loses a heart."""
+    ala, bob = game.add_member("Ala"), game.add_member("Bob")
+    usual_baseline()
+    echoes_after(game, 0.7)
+    answers(game, ala, delay=0.9)
+    answers(game, bob, delay=0.9)
+    assert 0.9 > timing.timeout(chaos.WORD_TIME) + challenge.TOLERANCE    # (late by the slow-send rule alone)
+    await chaos.play(game.scene(), [ala, bob])
+    assert not game.channel.contains("obrywa") and not game.channel.contains("** pada!")
+    assert loot == [(2, ala, 20), (2, bob, 20)]
+
+
+async def test_without_the_echo_a_raid_word_keeps_the_slow_send_rule(game, loot, fast):
+    """The same answers without a late fan-out (the echo comes at once): late - a heart each time."""
+    ala, bob = game.add_member("Ala"), game.add_member("Bob")
+    usual_baseline()
+    echoes_after(game, 0.0)
+    answers(game, ala, delay=0.9)
+    answers(game, bob)
+    await chaos.play(game.scene(), [ala, bob])
+    assert game.channel.contains("☠️ **Ala** pada!") and loot == [(2, bob, 20)]
+
+
+async def test_the_bots_own_messages_are_never_a_raid_answer_and_never_break_it(game, loot, fast):
+    ala, bob = game.add_member("Ala"), game.add_member("Bob")
+    echoes_after(game, 0.0)                                               # (no baseline: noted, not judged)
+    answers(game, ala)
+    answers(game, bob)
+    await chaos.play(game.scene(), [ala, bob])
+    assert loot == [(2, ala, 20), (2, bob, 20)] and len(lines_of(game, "Ala")) == chaos.WORDS_TO_WIN

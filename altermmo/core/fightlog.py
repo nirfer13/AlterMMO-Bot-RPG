@@ -110,10 +110,11 @@ ARCHIVE_PREFIX, ARCHIVE_SUFFIX = "fights-", ".jsonl"
 #: Version of the archive's records (a reader can tell old lines from new ones).
 #: 2 (2026-11-30): every round has ``"click"`` - the times of a button round (the Żniwiarz),
 #: null for a typed one; nothing else changed.
-#: 3 (2026-12-04): every round has ``"echo_at"``, ``"fanout"``, ``"fanout_base"``, ``"fanout_excess"`` and
-#: ``"fanout_extra"`` - when the bot heard its own prompt come back over the gateway and how much later than
-#: usual that was (:attr:`Round.echo_at` and the rest); null / 0 when not known (and in older lines, which
-#: simply lack them: read them with ``.get``).  Nothing else changed.
+#: 3 (2026-12-04): every round has ``"echo_at"``, ``"fanout"``, ``"fanout_base"``, ``"fanout_excess"``,
+#: ``"fanout_extra"`` and ``"echo_loop"`` - when the bot heard its own prompt come back over the gateway, how
+#: much later than usual that was and how late the bot's event loop ran then (:attr:`Round.echo_at` and the
+#: rest); null / 0 when not known (and in older lines, which simply lack them: read them with ``.get``).
+#: Nothing else changed.
 ARCHIVE_VERSION = 3
 #: Discord's epoch (2015-01-01 UTC) in milliseconds: a snowflake holds the ms since then.
 DISCORD_EPOCH_MS = 1_420_070_400_000
@@ -343,6 +344,9 @@ class Round:
     fanout_excess: float | None = None
     #: The part of :attr:`stretch` added because of that late fan-out, over the slow-send rule (seconds).
     fanout_extra: float = 0.0
+    #: How late the bot's event loop ran when the echo was heard (seconds; ``challenge.LOOP_LAG_LIMIT``):
+    #: over the limit the delay may be the bot's own, so the fan-out was not judged (:attr:`fanout_excess` None).
+    echo_loop: float = 0.0
     #: The arrival of the answer given in time (the late one is in :attr:`late`).
     arrival: Arrival | None = None
     #: A button round (:data:`KIND_REAPER`): its times; None for a typed round.
@@ -678,7 +682,7 @@ class _NoRound:
         pass
 
     def fanned_out(self, echo_at: Any, *, raw: float | None, baseline: float | None, excess: float | None,
-                   extra: float = 0.0) -> None:
+                   extra: float = 0.0, loop_lag: float = 0.0) -> None:
         pass
 
     def late_in_grace(self, message: Any, elapsed: float) -> None:
@@ -735,13 +739,15 @@ class RoundEntry(_NoRound):
 
     @_never_raises()
     def fanned_out(self, echo_at: Any, *, raw: float | None, baseline: float | None, excess: float | None,
-                   extra: float = 0.0) -> None:
+                   extra: float = 0.0, loop_lag: float = 0.0) -> None:
         """The prompt came back over the gateway at ``echo_at``; its fan-out was ``excess`` s later than usual.
 
         ``raw`` / ``baseline``: ``challenge.fanout_raw`` / ``challenge.fanout_baseline``;
-        ``extra``: what the round's limit grew by because of it, on top of :meth:`stretched`.
+        ``extra``: what the round's limit grew by because of it, on top of :meth:`stretched`;
+        ``loop_lag``: how late the bot's event loop ran when the echo was heard.
         """
         entry = self.entry
+        entry.echo_loop = max(0.0, float(loop_lag))
         entry.echo_at = echo_at if isinstance(echo_at, datetime) else None
         entry.fanout = None if raw is None else float(raw)
         entry.fanout_base = None if baseline is None else float(baseline)
@@ -1240,6 +1246,8 @@ def _health_text(fight: Fight, entry: Round) -> str:
     stall = f", event loop late by {entry.stall:.2f} s" if entry.stall >= 0.05 else ""
     fanout = (f", prompt fan-out {entry.fanout_excess:+.2f} s against the usual"
               if getattr(entry, "fanout_excess", None) is not None else "")
+    if getattr(entry, "echo_loop", 0.0) > 0.1:  # (challenge.LOOP_LAG_LIMIT: the fan-out was not judged)
+        fanout += f", prompt echo heard with the event loop {entry.echo_loop:.2f} s late"
     return (f"latency {entry.latency * 1000:.0f} ms, grace {entry.grace:.2f} s, connection "
             f"{'DISTURBED' if entry.disturbed else 'steady'}{stall}{fanout}, "
             f"{len(fight.disrupted_rounds())} disrupted round(s)")
@@ -1427,6 +1435,7 @@ def round_record(entry: Round) -> dict[str, Any]:
         "stretch": _seconds(entry.stretch),
         "echo_at": _iso(entry.echo_at), "fanout": _seconds(entry.fanout), "fanout_base": _seconds(entry.fanout_base),
         "fanout_excess": _seconds(entry.fanout_excess), "fanout_extra": _seconds(entry.fanout_extra),
+        "echo_loop": _seconds(entry.echo_loop),
         **({"coach_extra": _seconds(entry.coach_extra)} if entry.coach_extra else {}),
         "latency": _seconds(entry.latency), "grace": _seconds(entry.grace),
         "disturbed": entry.disturbed, "stall": _seconds(entry.stall),

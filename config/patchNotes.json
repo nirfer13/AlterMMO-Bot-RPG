@@ -332,7 +332,8 @@
         "date": "2026-12-04",
         "title": "Charakter towarzysza",
         "changes": [
-            "🎭 Nowo wykluci towarzysze mogą mieć własny charakter - czasem da o sobie znać w walce, na zleceniach, a nawet przy łupach. Sprawdzisz go w **!towarzysz**, także u innych: **!towarzysz @gracz**."
+            "🎭 Nowo wykluci towarzysze mogą mieć własny charakter - czasem da o sobie znać w walce, na zleceniach, a nawet przy łupach. Sprawdzisz go w **!towarzysz**, także u innych: **!towarzysz @gracz**.",
+            "🛠️ Poprawiona diagnostyka lagów w walce."
         ]
     }
 ]
