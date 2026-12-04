@@ -1649,7 +1649,8 @@ async def test_cog_registers_the_legacy_commands(cog):
         "PetLvlUp": [], "AddScroll": [], "AddShard": [], "GenerateEgg": [],
         "createPetOwnersDatabase": [], "createPetsDatabase": [], "ReassignPet": [], "DajPieczec": [],
         "DajRamke": ["DajRamkę"], "DajMitycznegoTowarzysza": [], "DajEfekt": [],   # (DajEfekt: 2026-12-03)
-        "DajCeche": ["DajCechę"]}                                                       # (DajCeche: 2026-12-04)
+        "DajCeche": ["DajCechę"],                                                       # (DajCeche: 2026-12-04)
+        "SpawnAtencja": ["Atencja"]}                                                    # (Atencjusz: 2026-12-04)
     cooldown = cog.name_pet._buckets._cooldown
     assert (cooldown.rate, cooldown.per, cog.name_pet._buckets.type) == (1, 23 * 3600, commands.BucketType.user)
     assert all(command._buckets._cooldown is None for command in cog.get_commands() if command.name != "nazwij")

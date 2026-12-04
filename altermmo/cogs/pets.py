@@ -21,6 +21,10 @@ mistake right - players get their cosmetics only from the rolls of a new egg.
 character trait too (owner, 2026-12-04: "inni mogą zobaczyć cechę").
 ``!DajCeche @gracz <cecha|neutralny|brak>`` (administrators) sets the character
 trait of a member's active pet (``traits.set_trait``) - QA and screenshots.
+``!SpawnAtencja @gracz`` (administrators) posts the portrait of his Atencjusz with
+"Pobaw się" at once (``traits.attention.summon(force=True)``: not counted as the
+day's) - the owner's screenshots.  The cog also starts the Atencjusz's watcher
+(``traits.attention.watch``) and makes "Pobaw się" of older portraits work.
 
 ``!DajMitycznegoTowarzysza @gracz <Void|Nereth>`` (administrators) gives a
 mythic egg of that species (``pets.give_mythic_egg``: at his side, else the
@@ -94,6 +98,17 @@ MSG_TRAIT_NO_COLUMN = ("W tabeli PETS nie ma kolumny TRAIT (nie udało się jej 
                        "charakteru nie da się ustawić. Uruchom bota ponownie - kolumnę dodaje sam przy starcie.")
 MSG_TRAIT_WHO = "Podaj gracza i cechę: **!DajCeche @gracz kleptoman** (albo ID gracza)."
 
+# -- !SpawnAtencja (administrators) -----------------------------------------------------
+MSG_ATTENTION_WHO = "Podaj gracza: **!SpawnAtencja @gracz** (albo jego ID)."
+#: ``traits.attention.summon``'s answers (posted: the portrait itself is the answer).
+MSG_ATTENTION = {
+    "pending": "<@{player_id}> ma już na kanale portret Atencjusza, który czeka na kliknięcie.",
+    "no_pet": ("<@{player_id}> nie ma przy sobie Atencjusza (wyklutego, nie na zleceniu, nie rannego) - "
+               "najpierw **!DajCeche @gracz atencjusz**."),
+    "not_free": "Kanał bossa jest teraz zajęty (walka, wydarzenie albo boss) - spróbuj, gdy będzie wolny.",
+    "failed": "Nie udało się wysłać portretu - szczegóły są w logu.",
+}
+
 
 def _player_id_of(text: str) -> int | None:
     """The id in ``<@123>``, ``<@!123>`` or ``123``; None for anything else."""
@@ -163,6 +178,13 @@ class PetsCog(commands.Cog, name="Pets"):
         # Buttons under "unlock your private messages" hints and under the private
         # "a boss is coming" warnings posted before a restart.
         bossdetect.register(self.bot)
+        # Atencjusz (character traits, 2026-12-04): "Pobaw się" of portraits posted before a restart, and
+        # the watcher that posts a portrait now and then.
+        traits.attention.register(self.bot)
+        self.bot.supervisor.start(traits.attention.WATCH_NAME, lambda: traits.attention.watch(self.bot))
+
+    async def cog_unload(self) -> None:
+        self.bot.supervisor.stop(traits.attention.WATCH_NAME)
 
     # -- display only (any channel) -----------------------------------------------
 
@@ -466,6 +488,19 @@ class PetsCog(commands.Cog, name="Pets"):
         else:
             await io.send(ctx.channel, MSG_TRAIT_CLEARED.format(player_id=player_id, pet_id=now["pet_id"]),
                           allowed_mentions=quiet)
+
+    @commands.command(name="SpawnAtencja", aliases=["Atencja"],
+                      brief="Post the Atencjusz portrait of a member's active pet now (admin).")
+    @guards.owner_or_admin()
+    async def spawn_attention(self, ctx: commands.Context, player: str = "") -> None:
+        player_id = _player_id_of(player)
+        if player_id is None:
+            await io.send(ctx.channel, MSG_ATTENTION_WHO)
+            return
+        status = await traits.attention.summon(self.bot, player_id, force=True)
+        if status in MSG_ATTENTION:
+            await io.send(ctx.channel, MSG_ATTENTION[status].format(player_id=player_id),
+                          allowed_mentions=discord.AllowedMentions.none())
 
     @commands.command(name="createPetOwnersDatabase",
                       brief="Create table PETOWNER table with one default record.")
