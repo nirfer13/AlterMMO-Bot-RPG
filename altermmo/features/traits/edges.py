@@ -60,13 +60,13 @@ NAME_LIMIT = 60
 
 #: Before the countdown: the Miksturoholik drank a potion (``pet``, ``who``: the owner, ``name``: the potion,
 #: ``bonus``).
-MSG_DRANK_POTION = ("🍾 Miksturoholik **{pet}** dobrał się do sakwy **{who}** i sam wypił: **{name}** - "
+MSG_DRANK_POTION = ("🍾 Miksturoholik **{pet}** dobrał się do sakwy gracza **{who}** i sam wypił: **{name}** - "
                     "działa w tej walce (+{bonus}%).")
 #: ... the wine (never what it does - ``features/wine.py``).
-MSG_DRANK_WINE = ("🍾 Miksturoholik **{pet}** dobrał się do sakwy **{who}** i wychylił **100-letnie wino**. "
+MSG_DRANK_WINE = ("🍾 Miksturoholik **{pet}** dobrał się do sakwy gracza **{who}** i wychylił **100-letnie wino**. "
                   "Ktoś się jeszcze zdziwi...")
 #: Before the countdown: the Leń slept and is "wypoczęty" (``pet``, ``who``, ``delta``: "+10%").
-MSG_RESTED = "💤 **{pet}** (towarzysz **{who}**) wstał wyspany - {delta} spowolnienia w tej walce!"
+MSG_RESTED = "💤 **{pet}** (towarzysz gracza **{who}**) wstał wyspany - {delta} spowolnienia w tej walce!"
 #: In the closing message: Pamiętliwy after a loss / a win (``pet``, ``delta``: "+10%" / "-5%").
 MSG_REMEMBERS_LOSS = "🐘 **{pet}** zapamięta tę porażkę - w następnej walce {delta} spowolnienia."
 MSG_REMEMBERS_WIN = "🐘 **{pet}** spoczywa na laurach po wygranej - w następnej walce {delta} spowolnienia."

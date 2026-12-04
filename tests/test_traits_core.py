@@ -16,7 +16,7 @@ import pytest
 from altermmo import bot as bot_module
 from altermmo import schema
 from altermmo.core import challenge, timing
-from altermmo.features import album, boss, daily, merchant, missions, pets, potions, shrineperks, tower, traits
+from altermmo.features import album, boss, daily, items, merchant, missions, pets, potions, shrineperks, tower, traits
 from altermmo.features.traits import core, static
 from altermmo.settings import CONFIG_DIR
 
@@ -959,3 +959,35 @@ async def test_a_sleeping_len_sleeps_in_the_refusals(game_db):
     answer = await training._TrainingSignUp._allow(sign_up, FakeInteraction(bot, ala), "join")
     assert answer == training.MSG_TRAINING_ASLEEP.format(when=ui.when(await shrineperks.injured_until(bot, 5)))
     assert answer.startswith("Twój towarzysz śpi - wraca do walki <t:") and "ranny" not in answer
+
+
+# -- the screenshots' review (2026-12-04) ------------------------------------------------------------
+
+
+async def test_another_player_s_pet_is_shown_as_his_not_yours(game_db):
+    """"Oto Twój towarzysz" was the opening also when somebody else looked (!towarzysz @gracz)."""
+    await with_cog(game_db)
+    ala, ola = game_db.add_member("Ala"), game_db.add_member("Ola")
+    await with_pet(game_db.bot.db, ala.id, 5, "kleptoman")
+    await run(game_db, ola, f"!towarzysz <@{ala.id}>")
+    shown = game_db.channel.messages[-1].embeds[0].description
+    assert shown.startswith(pets.MSG_VIEWER_PET.format(player_id=ala.id)) and "Twój" not in shown.split("\n")[0]
+    await run(game_db, ala, "!towarzysz")                                     # (his own window keeps its words)
+    assert game_db.channel.messages[-1].embeds[0].description.startswith(f"Oto Twój towarzysz, <@{ala.id}>.")
+
+
+async def test_an_alchemik_s_owner_is_told_the_weaker_bonus_when_drinking(game_db):
+    ala, ola = game_db.add_member("Ala"), game_db.add_member("Ola")
+    await with_pet(game_db.bot.db, ala.id, 5, "alchemik")
+    await with_pet(game_db.bot.db, ola.id, 6, "")
+    for member in (ala, ola):
+        await items.grant(game_db.bot, member.id, "potion_slow")
+        assert await potions.drink(game_db.scene(member), "spowolnienia") is True
+    texts = [m.content for m in game_db.channel.messages]
+    assert any(f"<@{ala.id}> wypija" in t and "(+7%)" in t for t in texts)
+    assert any(f"<@{ola.id}> wypija" in t and "(+10%)" in t for t in texts)
+
+
+def test_the_hatching_note_goes_on_in_lower_case():
+    text = core.hatched_note("gadula")
+    assert " - po walce" in text.lower() and " - Po " not in text

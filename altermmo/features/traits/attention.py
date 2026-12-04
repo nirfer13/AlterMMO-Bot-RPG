@@ -117,7 +117,7 @@ CARD_FOOTER = "Atencjusz • pobawisz się: {played} spowolnienia w następnej w
 MSG_PLAYED = ("🥰 Zabawa udana! **{name}** aż promienieje - <@{player_id}> ma **{delta} spowolnienia** w "
               "następnej walce.")
 #: The portrait after the time ran out (still on the channel).
-MSG_IGNORED = ("😤 Nikt się nie pobawił z **{name}**... Obrażony towarzysz <@{player_id}> da **{delta} "
+MSG_IGNORED = ("😤 Nikt się nie pobawił z towarzyszem **{name}**... Obrażony towarzysz gracza <@{player_id}> da **{delta} "
                "spowolnienia** w następnej walce.")
 #: The pet is no longer at the player's side when the portrait is settled: no bonus, no penalty.
 MSG_GONE = "🎈 **{name}** nie ma już przy <@{player_id}> - zabawa przepadła, tym razem bez kary."

@@ -298,6 +298,17 @@ async def drink(scene: "Scene", which: Any = "") -> bool:
         _drinking.discard(marker)
 
 
+async def _shown_bonus(bot: Any, player_id: int) -> int:
+    """The bonus the drink line names: an Alchemik at the player's side brews weaker potions (traits, 2026-12-04)."""
+    try:
+        from .traits import core as trait_core, static as trait_static
+        if await trait_core.active_trait(bot, player_id) == trait_static.ALCHEMIK:
+            return int(trait_core.number(trait_static.ALCHEMIK, "potion_bonus"))
+    except Exception:  # noqa: BLE001 - only the number in a line
+        log.debug("Potions: the Alchemik's bonus could not be read for %s.", player_id, exc_info=True)
+    return BONUS
+
+
 async def _drink(scene: "Scene", kind: Kind, name: str, say: Any) -> bool:
     bot, player_id = scene.bot, int(scene.author.id)
     try:
@@ -334,7 +345,7 @@ async def _drink(scene: "Scene", kind: Kind, name: str, say: Any) -> bool:
         await say(MSG_FAILED)
         return False
     log.info("Potions: %s drank a %s (%s left).", player_id, kind.item, left)
-    await say(MSG_DRUNK, name=name, bonus=BONUS)
+    await say(MSG_DRUNK, name=name, bonus=await _shown_bonus(bot, player_id))
     return True
 
 

@@ -377,7 +377,8 @@ def hatched_note(trait_id: str) -> str:
         return ""
     if trait_id == NEUTRAL:
         return MSG_HATCHED_NEUTRAL
-    return MSG_HATCHED.format(name=name_of(trait_id), description=describe(trait_id))
+    text = describe(trait_id)
+    return MSG_HATCHED.format(name=name_of(trait_id), description=text[:1].lower() + text[1:])
 
 
 def roster_tag(trait_id: str) -> str:

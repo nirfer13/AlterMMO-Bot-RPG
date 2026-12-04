@@ -67,7 +67,7 @@ async def test_miksturoholik_drinks_a_potion_he_holds(game_db, dice):
     assert stats["CRIT_PERC"] == 10 and stats["SLOW_PERC"] == 20
     assert await items.count(game_db.bot, ala.id, items.POTION_CRIT) == 1     # (used up, as a drink)
     assert [kind.item for kind in fight.poured[ala.id]] == [items.POTION_CRIT]
-    assert game_db.channel.contains("🍾 Miksturoholik **Bąbel** dobrał się do sakwy **Ala** i sam wypił: "
+    assert game_db.channel.contains("🍾 Miksturoholik **Bąbel** dobrał się do sakwy gracza **Ala** i sam wypił: "
                                     "**Mikstura krytyka** - działa w tej walce (+10%).")
     assert potions.waiting(game_db.bot, ala.id) == []                         # (drunk for THIS fight)
 
@@ -247,7 +247,7 @@ async def test_a_rested_len_gives_slow_in_the_first_fight_after(game_db):
     bot.store.runtime_set(core._REST_KEY, {"5": {"until": 1.0, "player": ala.id}})    # (ended)
     stats, fight = await start(game_db, ala)
     assert stats["SLOW_PERC"] == 30 and fight.rest_ended == {ala.id: 5}
-    assert game_db.channel.contains("💤 **Drzemek** (towarzysz **Ala**) wstał wyspany - +10% spowolnienia w tej walce!")
+    assert game_db.channel.contains("💤 **Drzemek** (towarzysz gracza **Ala**) wstał wyspany - +10% spowolnienia w tej walce!")
     stats, _fight = await start(game_db, ala)
     assert stats["SLOW_PERC"] == 20                                           # (once)
 

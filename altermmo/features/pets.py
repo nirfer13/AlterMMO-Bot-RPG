@@ -1844,6 +1844,23 @@ async def card_of(bot: "AlterBot", guild: Any, player: Any, pet: Any, *, bond_le
     return await _pet_card(bot, guild, pet, _pet_image(pet), cosmetics=cosmetics, wait=wait, bond_level=level)
 
 
+#: ``!towarzysz @gracz``: the opening of the window when somebody else looks (screenshots review 2026-12-04).
+MSG_VIEWER_PET = "Oto towarzysz gracza <@{player_id}>."
+MSG_VIEWER_EGG = "Oto jajko gracza <@{player_id}>."
+
+
+def _as_viewer(embed: discord.Embed, player_id: int) -> None:
+    """Turn the owner's opening of a shown pet ("Oto Twój towarzysz, ...") into a viewer's one."""
+    text = embed.description or ""
+    mine = "Oto Twój towarzysz, <@" + str(player_id) + ">."
+    egg = mine + " Opiekuj się nim, a być może kiedyś coś z niego wyrośnie..."
+    if text.startswith(egg):
+        text = MSG_VIEWER_EGG.format(player_id=player_id) + text[len(egg):]
+    elif text.startswith(mine):
+        text = MSG_VIEWER_PET.format(player_id=player_id) + text[len(mine):]
+    embed.description = text
+
+
 async def show_pet(scene: "Scene", player: Any, *, buttons: bool = True, viewer: bool = False) -> bool:
     """Show the player's pet and his scrolls; False when he has no pet.
 
@@ -1890,6 +1907,8 @@ async def show_pet(scene: "Scene", player: Any, *, buttons: bool = True, viewer:
     async with waiting.notice(scene.channel) as wait:
         embed, image = await _shown(bot, getattr(scene.channel, "guild", None), player, pet, owner,
                                     wait=wait, away=away)
+        if viewer:  # (somebody else looks: not "Twój towarzysz")
+            _as_viewer(embed, player_id)
         files = {} if image is None else {"file_path": image}
         if not buttons:
             await scene.send(embed=embed, **files)

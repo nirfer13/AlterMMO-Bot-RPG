@@ -235,7 +235,7 @@ async def test_ignored_with_the_portrait_still_there_leaves_minus_ten(ready):
     run_out(game, ala)
     assert await attention.settle_due(game.bot) == {ala.id: "ignored"}
     assert message.view is None and message.content == (
-        f"😤 Nikt się nie pobawił z **Puszek**... Obrażony towarzysz <@{ala.id}> da **-10% spowolnienia** w "
+        f"😤 Nikt się nie pobawił z towarzyszem **Puszek**... Obrażony towarzysz gracza <@{ala.id}> da **-10% spowolnienia** w "
         f"następnej walce.")
     assert core.notes_of(game.bot, ala)["atencjusz"] == {**core.notes_of(game.bot, ala)["atencjusz"],
                                                           "slow": -10.0, "label": "obrażony towarzysz"}
