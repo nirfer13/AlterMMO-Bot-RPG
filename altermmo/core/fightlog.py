@@ -253,9 +253,11 @@ class Late:
     #: True when it arrived while the round was still listening (inside the grace window).
     in_grace: bool = False
     arrival: Arrival | None = None
-    #: Seconds after the round's verdict at which the bot got it (the late watch's; None: not known).
+    #: Seconds after the round stopped listening at which the bot got it (the late watch's; None: not known).
     #: Not archived - the owner's alert about an answer written in time tells it (:func:`_report_in_time`).
     heard_after: float | None = None
+    #: It came before the round's verdict (the round was still reading the channel's history).  Not archived.
+    before_verdict: bool = False
 
 
 @dataclass
@@ -865,7 +867,8 @@ class RoundEntry(_NoRound):
         if entry.late is not None and entry.late.in_grace:
             log.info("%s", late_line(self.fight, entry))  # (it used to be a DEBUG line of the round)
         elif entry.late is not None:
-            # (heard while the round still looked into the channel's history: told now that it is a timeout)
+            # (heard while the round still looked into the channel's history - the round takes such an answer
+            # itself when it is written in time; should one still be left here: told now that it is a timeout)
             _report_in_time(self.fight, entry)
 
 
@@ -1142,7 +1145,8 @@ def written_in_time(entry: Round) -> bool:
 
 
 #: The owner's alert (Polish, his log channel) about an answer written in time that came after the verdict.
-LOG_IN_TIME_LATE = ("⏱️ Odpowiedź napisana NA CZAS dotarła do bota dopiero po werdykcie „nie zdążyłeś”: "
+LOG_IN_TIME_LATE = ("⏱️ Odpowiedź napisana NA CZAS dotarła do bota dopiero po końcu nasłuchu rundy "
+                    "(werdykt: „nie zdążyłeś”): "
                     "{kind} | {who} | runda {turn}, słowo `{word}`, wpisano `{typed}` ({right}). Napisana "
                     "{after:.2f} s po pokazaniu słowa przy limicie {limit:.2f} s (+{tolerance:.2f} s tolerancji); "
                     "bot dostał ją {heard}.{grace}")
@@ -1167,12 +1171,19 @@ def _report_in_time(fight: Fight, entry: Round) -> None:
         entry.in_time_reported = True
         late = entry.late
         assert late is not None
-        heard = (f"{late.heard_after:.2f} s po ogłoszeniu końca czasu" if late.heard_after is not None
-                 else "dopiero po pokazaniu następnego słowa")
+        if late.heard_after is None:
+            heard = "dopiero po pokazaniu następnego słowa"
+        else:
+            # (timed from the end of the round's own listening - not from the loss message, posted later)
+            heard = f"{late.heard_after:.2f} s po końcu nasłuchu rundy, " + (
+                "jeszcze przed ogłoszeniem wyniku (runda czytała wtedy historię kanału)" if late.before_verdict
+                else "już po werdykcie")
         caught = late.heard_after is not None and late.heard_after <= OLD_GRACE
-        log.warning("In-time answer after the verdict: %s; received %s after the round ended%s.",
+        log.warning("In-time answer after the round stopped listening: %s; received %s%s.",
                     late_line(fight, entry),
-                    f"{late.heard_after:.2f} s" if late.heard_after is not None else "only after the next prompt",
+                    (f"{late.heard_after:.2f} s after the round stopped listening, "
+                     + ("before the verdict" if late.before_verdict else "after the verdict"))
+                    if late.heard_after is not None else "only after the next prompt",
                     " (the old second of grace would have caught it)" if caught else "")
         hook = owner_hook
         if hook is None:
@@ -1224,7 +1235,8 @@ def heard(message: Any) -> None:
         after = (message.created_at - watch.entry.prompt_at).total_seconds()
         _end_watch(watch, LateState.FOUND, Late(after=after, text=_typed(watch.entry, text),
                                                 arrival=arrival_of(message),
-                                                heard_after=time.monotonic() - watch.started))
+                                                heard_after=time.monotonic() - watch.started,
+                                                before_verdict=watch.entry.outcome is None))
     except Exception:  # noqa: BLE001 - see the docstring
         log.exception("Fight journal: looking at a message failed.")
 
@@ -1299,7 +1311,10 @@ def _late_text(entry: Round) -> str:
         return (f"click {late.after:.2f} s after the layout, {late.after - entry.limit:.2f} s "
                 f"over the limit: {late.text!r}{when}")
     if late is not None:
-        when = " - written IN TIME, it reached the bot only after the verdict" if written_in_time(entry) else ""
+        when = ""
+        if written_in_time(entry):
+            when = (" - written IN TIME, it reached the bot after the round stopped listening, before the verdict"
+                    if late.before_verdict else " - written IN TIME, it reached the bot only after the verdict")
         return (f"first message {late.after:.2f} s after the prompt, {late.after - entry.limit:.2f} s "
                 f"over the limit: {late.text!r}{when}")
     if entry.click is not None:

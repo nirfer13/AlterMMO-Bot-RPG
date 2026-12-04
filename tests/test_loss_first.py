@@ -181,3 +181,27 @@ async def test_nothing_to_add_means_no_edit(game):
     await loss.close("", view=None)
     [message] = game.channel.sent[before:]
     assert message.content == "Przegrana!" and message.edits == []
+
+
+async def test_many_other_channels_do_not_wipe_the_fights_newest_message(game, monkeypatch):
+    """Review of 2026-12-04: the memory of the newest message per channel forgets the channel sent to longest ago
+    - never all of it (a wipe between the Obol's notice and close() put the link above that notice)."""
+    from types import SimpleNamespace
+
+    def private_message(number: int) -> None:
+        io._note_sent(SimpleNamespace(id=10 ** 12 + number, channel=SimpleNamespace(id=10 ** 9 + number)))
+
+    monkeypatch.setattr(io, "_last_sent", {})
+    for number in range(io._LAST_SENT_KEPT):                                 # (private conversations add up)
+        private_message(number)
+    before = len(game.channel.sent)
+    loss = await lossmsg.announce(game.scene(), "Przegrana!")
+    notice = await io.send(game.channel, "🪙 obwieszczenie po walce")
+    private_message(io._LAST_SENT_KEPT + 1)                                    # (one more: it used to wipe it all)
+    assert io.last_sent_id(game.channel) == notice.id and len(io._last_sent) == io._LAST_SENT_KEPT
+    view = discord.ui.View(timeout=None)
+    await loss.close("\n🎭 linia", view=view)
+    sent = game.channel.sent[before:]
+    assert [message.content for message in sent][-1] == lossmsg.MSG_CLOSING and sent[-1].view is view
+    assert io.last_sent_id(SimpleNamespace(id=10 ** 9)) is None                 # (the oldest one is forgotten)
+

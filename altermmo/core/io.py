@@ -197,7 +197,8 @@ async def send(
 
 #: channel id -> id of the newest message the bot sent there through :func:`send` (:func:`last_sent_id`).
 _last_sent: dict[int, int] = {}
-#: More channels than this (private conversations add up): the memory starts anew.
+#: More channels than this (private conversations add up): the one the bot sent to longest ago is forgotten
+#: (never the whole memory: a fight's channel, sent to a moment ago, must keep its newest message).
 _LAST_SENT_KEPT = 512
 
 
@@ -207,9 +208,11 @@ def _note_sent(message: Any) -> None:
         channel_id = getattr(getattr(message, "channel", None), "id", None)
         if channel_id is None:
             return
-        if len(_last_sent) >= _LAST_SENT_KEPT and int(channel_id) not in _last_sent:
-            _last_sent.clear()
-        _last_sent[int(channel_id)] = int(message.id)
+        key = int(channel_id)
+        _last_sent.pop(key, None)  # (re-inserted: the dict's order is the order of the last sends)
+        _last_sent[key] = int(message.id)
+        while len(_last_sent) > _LAST_SENT_KEPT:
+            del _last_sent[next(iter(_last_sent))]  # (the channel sent to longest ago)
     except Exception:  # noqa: BLE001 - only a note
         log.debug("Could not note a sent message.", exc_info=True)
 

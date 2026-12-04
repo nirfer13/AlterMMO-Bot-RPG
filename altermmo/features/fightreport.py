@@ -149,7 +149,7 @@ DETAIL_LATE = ("wiadomość („{text}”) została utworzona na Discordzie **{a
                "**{over} po limicie** (zaliczam odpowiedzi utworzone do {tolerance} po limicie).")
 DETAIL_DELIVERED_LATE = ("wiadomość („{text}”) została utworzona na Discordzie **{after}** po moim pytaniu, "
                          "czyli w limicie (zaliczam odpowiedzi utworzone do {tolerance} po nim), ale Discord "
-                         "doręczył mi ją dopiero po ogłoszeniu wyniku tury.")
+                         "doręczył mi ją dopiero po zakończeniu tury.")
 DETAIL_LATE_OTHER = ("{first} („{text}”) została utworzona na Discordzie **{after}** po moim pytaniu, czyli "
                      "**{over} po limicie**, i nie było to wymagane słowo.")
 DETAIL_LATE_OTHER_SENTENCE = DETAIL_LATE_OTHER.replace("wymagane słowo", "wymagane zdanie")

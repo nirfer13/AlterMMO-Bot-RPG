@@ -163,19 +163,37 @@ async def test_an_answer_written_in_time_that_comes_after_the_verdict_alerts_the
     assert entry.late is not None and entry.late.after < 0.1 + challenge.TOLERANCE and not entry.late.in_grace
     assert fightlog.written_in_time(entry) and 0.1 < entry.late.heard_after < 0.6
     assert len(told) == 1
-    assert told[0].startswith("⏱️ Odpowiedź napisana NA CZAS dotarła do bota dopiero po werdykcie „nie zdążyłeś”: "
-                              "hunt (rarity 1) | Ala (")
+    assert told[0].startswith("⏱️ Odpowiedź napisana NA CZAS dotarła do bota dopiero po końcu nasłuchu rundy "
+                              "(werdykt: „nie zdążyłeś”): hunt (rarity 1) | Ala (")
     assert "runda 7, słowo `unik`, wpisano `unik` (dobre słowo)" in told[0]
-    assert "po ogłoszeniu końca czasu. Dawna dodatkowa sekunda nasłuchu by ją złapała." in told[0]
-    assert "In-time answer after the verdict" in caplog.text and "written IN TIME" in caplog.text
+    # (timed from the end of the round's listening - the message says so, not "after the verdict was posted")
+    assert " s po końcu nasłuchu rundy, już po werdykcie. Dawna dodatkowa sekunda nasłuchu by ją złapała." in told[0]
+    assert "In-time answer after the round stopped listening" in caplog.text and "after the verdict" in caplog.text
+    assert "written IN TIME, it reached the bot only after the verdict" in caplog.text
     fightlog.lost(game.channel, timed_out=True)
     game.say(player, "unik")                                     # (once per round)
     await game.settle()
     assert len(told) == 1
 
 
-async def test_an_in_time_answer_heard_while_the_history_is_read_alerts_once_it_is_a_timeout(game, monkeypatch):
-    """It came while the round still looked into the channel's history (not there yet): told at the verdict."""
+def _history_meanwhile(game, monkeypatch, how: str, seen: list) -> None:
+    """The channel's history takes 0.4 s to read - and then misses the answer (``missed``) or fails."""
+
+    async def slow_history(**kwargs):
+        await asyncio.sleep(0.4)                                 # (the answer is delivered meanwhile...)
+        seen.append("read")
+        if how == "fails":
+            raise RuntimeError("Discord is slow")
+        for message in []:                                       # (... but the history does not have it yet)
+            yield message
+
+    monkeypatch.setattr(game.channel, "history", slow_history)
+
+
+@pytest.mark.parametrize("how", ["missed", "fails"])
+async def test_an_in_time_answer_delivered_while_the_history_is_read_is_taken(game, monkeypatch, how):
+    """Review of 2026-12-04: the round's queue stays open through the history read - an answer written in time
+    that the gateway hands over meanwhile counts (the verdict was not given yet), whatever the history says."""
     from altermmo.core import fightlog
 
     told: list[str] = []
@@ -183,24 +201,79 @@ async def test_an_in_time_answer_heard_while_the_history_is_read_alerts_once_it_
     monkeypatch.setattr(fightlog, "LATE_WATCH", 5.0)
     player = game.add_member("Ala")
     fight = fightlog.begin(game.channel, fightlog.KIND_HUNT, [player], detail=1)
-    seen: list[object] = []
+    seen: list[str] = []
+    _history_meanwhile(game, monkeypatch, how, seen)
+    task = _in_time_but_delivered_late(game, player, "unik", written=0.05, delivered=0.5)
+    result = await challenge.ask(game.bot, game.channel, "3. **Ala**: wpisz **U N I K**", players=[player],
+                                 timeout=0.1, word="unik", asked=player, turn=3)
+    await task
+    assert seen == ["read"]
+    assert result.outcome is Outcome.ANSWERED and result.is_correct("unik")
+    assert result.message.content == "unik" and result.elapsed < 0.1 + challenge.TOLERANCE
+    [entry] = fight.rounds
+    assert entry.outcome is fightlog.Outcome.CORRECT and entry.late is None and told == []
+    fightlog.won(game.channel)
 
-    async def slow_history(**kwargs):
-        await asyncio.sleep(0.4)                                 # (the answer is heard meanwhile...)
-        seen.append(fight.rounds[0].outcome)
-        for message in []:                                       # (... but the history does not have it yet)
-            yield message
 
-    monkeypatch.setattr(game.channel, "history", slow_history)
+async def test_should_the_round_still_miss_it_the_alert_says_it_came_before_the_verdict(game, monkeypatch):
+    """(A fallback: the round takes such an answer itself.)  One the journal heard during the history read is
+    told at the TIMEOUT verdict - "jeszcze przed ogłoszeniem wyniku", not "after the verdict"."""
+    from altermmo.core import fightlog
+
+    told: list[str] = []
+    monkeypatch.setattr(fightlog, "owner_hook", told.append)
+    monkeypatch.setattr(fightlog, "LATE_WATCH", 5.0)
+    monkeypatch.setattr(challenge, "_heard_in_time", lambda *args: None)     # (the round misses it)
+    player = game.add_member("Ala")
+    fight = fightlog.begin(game.channel, fightlog.KIND_HUNT, [player], detail=1)
+    seen: list[str] = []
+    _history_meanwhile(game, monkeypatch, "missed", seen)
     task = _in_time_but_delivered_late(game, player, "unik", written=0.05, delivered=0.5)
     result = await challenge.ask(game.bot, game.channel, "3. **Ala**: wpisz **U N I K**", players=[player],
                                  timeout=0.1, word="unik", asked=player, turn=3)
     await task
     assert result.outcome is Outcome.TIMEOUT
     [entry] = fight.rounds
-    assert seen == [None] and entry.late_state is fightlog.LateState.FOUND and fightlog.written_in_time(entry)
+    assert entry.late_state is fightlog.LateState.FOUND and fightlog.written_in_time(entry)
+    assert entry.late.before_verdict
     assert len(told) == 1 and "runda 3" in told[0]
+    assert (" s po końcu nasłuchu rundy, jeszcze przed ogłoszeniem wyniku (runda czytała wtedy historię kanału)."
+            in told[0])
     fightlog.lost(game.channel, timed_out=True)
+
+
+async def test_an_answer_delivered_as_the_timer_ends_is_still_looked_at(game, monkeypatch):
+    """Review of 2026-12-04: the round's timer and the answer's delivery in the same turn of the event loop -
+    the queue is emptied before the round stops listening (it used to stay there unseen)."""
+    monkeypatch.setattr(challenge, "fanout_baseline", lambda now=None: None)  # (no ECHO_WAIT to hide the race)
+    player = game.add_member("Ala")
+    written: list = []
+
+    async def writes() -> None:
+        await asyncio.sleep(0.05)
+        written.append(FakeMessage(game.channel, player, "blok"))   # (stamped in time, not delivered yet)
+
+    real_wait_for = asyncio.wait_for
+    raced: list = []
+
+    async def wait_for(awaitable, timeout):
+        try:
+            return await real_wait_for(awaitable, timeout)
+        except asyncio.TimeoutError:
+            if written and not raced:
+                raced.append(True)
+                game.bot.dispatch("message", written[0])            # (delivered as the timer ends...)
+                for _ in range(5):
+                    await asyncio.sleep(0)                         # (... queued, not in the history)
+            raise
+
+    names = {name: getattr(asyncio, name) for name in dir(asyncio) if not name.startswith("__")}
+    monkeypatch.setattr(challenge, "asyncio", SimpleNamespace(**{**names, "wait_for": wait_for}))  # (the round's)
+    task = asyncio.ensure_future(writes())
+    result = await challenge.ask(game.bot, game.channel, "Wpisz **B L O K**", players=[player], timeout=0.2)
+    await task
+    assert raced == [True]
+    assert result.outcome is Outcome.ANSWERED and result.is_correct("blok")
 
 
 async def test_a_late_answer_written_late_is_no_alert(game, monkeypatch):

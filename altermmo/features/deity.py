@@ -470,17 +470,18 @@ async def _lost(scene: _Tracked, hunter: Any, deity: Deity, quote: Quote, dust: 
     fightlog.lost(channel, timed_out=timed_out)
     challenge.fight_over(channel)  # (decided: the channel is free at once)
     lost = fight_types.FightResult(won=False, losers_to_ban=[] if test else [hunter])
-    if not test:
-        await boss._decided(bot, lost)  # (part of the verdict: fought once - the restart-safe mark comes first)
-    # The loss next, before any bookkeeping (owner, 2026-12-04: "nie zdążyłeś" came after the answer);
-    # the shrine's and the traits' lines are put on it by an edit below (lossmsg), the panel at the end.
+    # The loss at once, before any bookkeeping (owner, 2026-12-04: "nie zdążyłeś" came after the answer), with
+    # the restart-safe mark ("fought once") made before it - its database write runs during the send
+    # (boss._decided_with); the shrine's and the traits' lines are put on it by an edit below (lossmsg),
+    # the panel at the end.
     scene.sent.clear()  # (the panel goes under what is said from here on)
     lines = [MSG_LOST.format(name=deity.name, player_id=int(hunter.id)),
              (MSG_LOST_SLOW if timed_out else MSG_LOST_WRONG).format(text=quote.text, author=quote.author)]
     if test:
         lines.append(MSG_TEST_NOTE)
-    loss = await lossmsg.announce(scene, "\n".join(lines), mentions=_mentions(hunter),
+    announcing = lossmsg.announce(scene, "\n".join(lines), mentions=_mentions(hunter),
                                   what="Deity: the lost fight could not be announced.", logger=log)
+    loss = await (announcing if test else boss._decided_with(bot, lost, announcing))
     shrine = ""  # (the shrine's loss perks: a deity is the "next boss" too - features/shrineperks.py)
     if not test:
         await items.settle_dust(bot, dust)

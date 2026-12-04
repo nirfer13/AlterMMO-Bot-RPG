@@ -769,11 +769,16 @@ async def _ask(bot: discord.Client, channel: discord.abc.Messageable, prompt_tex
                 deadline += echo_slack
                 remaining = deadline - time.monotonic()
             if remaining <= 0:
-                break
-            try:
-                message = await asyncio.wait_for(queue.get(), remaining)
-            except asyncio.TimeoutError:
-                continue  # (the top of the loop ends it - or listens on for a late echo)
+                if queue.empty():
+                    break
+                # (delivered in the same turn of the event loop as the timer's end: still looked at - an
+                # answer written in time is taken, a late echo can still stretch the round)
+                message = queue.get_nowait()
+            else:
+                try:
+                    message = await asyncio.wait_for(queue.get(), remaining)
+                except asyncio.TimeoutError:
+                    continue  # (the top of the loop ends it - or listens on for a late echo)
             extra = take_echo()
             if extra > 0:
                 timeout += extra
@@ -806,12 +811,28 @@ async def _ask(bot: discord.Client, channel: discord.abc.Messageable, prompt_tex
             entry.late_in_grace(message, elapsed)
             break
         overshoot = time.monotonic() - deadline
-        # From here on this round hears nothing; the journal listens on for the answer that
-        # comes after the time (without a gap: no await since the last look at the queue).
+        # The round's own listening ends here; the journal listens on for the answer that comes after
+        # the time (without a gap: no await since the last look at the queue).
         entry.silent(net)
+        disrupted = net is not None and net.disrupted_since(started)
+        late = None
+        if not disrupted and overshoot <= STALL_LIMIT:
+            # Safety net: an answer the gateway never delivered may still be in history.  The last
+            # few messages are looked at, not only the newest one: a message of the bot (or of
+            # somebody who is not fighting) written after the answer must not hide it.
+            late = await _undelivered_answer(channel, prompt, author_ids, timeout, skip=forgiven)
+            if late is not None:
+                log.info("Recovered an undelivered answer from channel history.")
+            # The queue stays open through that read: an answer written in time that the gateway delivered
+            # while the history was read (the read missed it - Discord slow, the history failed, more than
+            # HISTORY_DEPTH messages after it) still counts - the verdict was not given yet.
+            heard = _heard_in_time(queue, prompt, timeout, forgiven)
+            if heard is not None and (late is None or heard.id < late.id):
+                log.info("An answer written in time came while the history was read: taken.")
+                late = heard
 
     # Nobody answered in time - make sure it was not our fault.
-    if net is not None and net.disrupted_since(started):
+    if disrupted:
         log.warning("Round disrupted: the gateway connection dropped while waiting.")
         entry.disrupted(gateway=True, stall=overshoot)
         await net.wait_connected(timeout=120)
@@ -821,12 +842,7 @@ async def _ask(bot: discord.Client, channel: discord.abc.Messageable, prompt_tex
         entry.disrupted(stall=overshoot)
         return RoundResult(Outcome.DISRUPTED, prompt, None, timeout)
 
-    # Safety net: an answer the gateway never delivered may still be in history.  The last
-    # few messages are looked at, not only the newest one: a message of the bot (or of
-    # somebody who is not fighting) written after the answer must not hide it.
-    late = await _undelivered_answer(channel, prompt, author_ids, timeout, skip=forgiven)
     if late is not None:
-        log.info("Recovered an undelivered answer from channel history.")
         entry.answered(late, max(_reaction_time(prompt, late), 0.0))
         return RoundResult(Outcome.ANSWERED, prompt, late, max(_reaction_time(prompt, late), 0.0))
 
@@ -836,6 +852,25 @@ async def _ask(bot: discord.Client, channel: discord.abc.Messageable, prompt_tex
 
 #: How many of the newest messages the safety net of :func:`ask` reads.
 HISTORY_DEPTH = 8
+
+
+def _heard_in_time(queue: asyncio.Queue, prompt: Any, timeout: float, skip: set[int]) -> Any:
+    """The FIRST fighter's message the round's queue still holds - when it was written in time (else None).
+
+    What the gateway delivered after the round's own listening ended, while it
+    read the channel's history (:func:`_undelivered_answer`).  Empties the queue.
+    ``skip``: the newcomer's forgiven messages (:func:`coach`).  Never raises.
+    """
+    answers = []
+    while not queue.empty():
+        message = queue.get_nowait()
+        if message is _ECHO or message.id <= prompt.id or message.id in skip:
+            continue
+        answers.append(message)
+    if not answers:
+        return None
+    first = min(answers, key=lambda message: message.id)
+    return first if _reaction_time(prompt, first) <= timeout + TOLERANCE else None
 
 
 async def _undelivered_answer(channel: Any, prompt: Any, author_ids: set[int] | None,

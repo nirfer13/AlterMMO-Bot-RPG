@@ -46,7 +46,7 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any, Awaitable, Callable, Iterator, NamedTuple, Sequence
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Iterator, NamedTuple, Sequence, TypeVar
 
 import discord
 
@@ -61,6 +61,8 @@ if TYPE_CHECKING:  # pragma: no cover
     from ..core.scene import Scene
 
 log = logging.getLogger(__name__)
+
+T = TypeVar("T")
 
 # -- numbers of the game ------------------------------------------------------------
 
@@ -561,6 +563,26 @@ async def _decided(bot: "AlterBot", result: "fight_types.FightResult") -> None:
     cycle = getattr(bot, "boss_cycle", None)
     if cycle is not None:
         await cycle.mark_decided(result)
+
+
+async def _decided_with(bot: "AlterBot", result: "fight_types.FightResult", announcing: Awaitable[T]) -> T:
+    """:func:`_decided` and the loss message at once (owner, 2026-12-04: "nie zdążyłeś" first).
+
+    The restart-safe part of the mark (``BossCycle.decide``: the encounter is
+    decided, the local notes are cleared) is done before ``announcing`` - the
+    loss message - is awaited; the scheduled boss's ``BOSS`` row (a database
+    write, up to ``DECIDED_WRITE_TIMEOUT`` s) is cleared while it is posted and
+    awaited before this returns, i.e. before any bookkeeping.  Returns what
+    ``announcing`` gives.
+    """
+    cycle = getattr(bot, "boss_cycle", None)
+    write = cycle.decide(result) if cycle is not None else None
+    writing = asyncio.ensure_future(write) if write is not None else None
+    try:
+        return await announcing
+    finally:
+        if writing is not None:
+            await writing  # (BossCycle._guarded: never raises)
 
 
 #: A loss pings only the players it names (a pet's name in the shrine's lines is the players' own text).
@@ -1557,10 +1579,10 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
         fightlog.lost(channel, timed_out=timed_out)
         challenge.fight_over(channel)  # (decided: the channel is free at once)
         lost = fight_types.FightResult(won=False, losers_to_ban=banned)
-        await _decided(bot, lost)  # (part of the verdict: a boss is fought once - the restart-safe mark comes first)
-        # The loss next, before any bookkeeping (owner, 2026-12-04: "nie zdążyłeś" came after the answer);
-        # the shrine's and the traits' lines and "Wróć do Panelu gry" are put on it by an edit (lossmsg).
-        loss = await _say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST)
+        # The loss at once, before any bookkeeping (owner, 2026-12-04: "nie zdążyłeś" came after the answer);
+        # the restart-safe mark ("a boss is fought once") is made before it, its database write runs during
+        # the send.  The shrine's and the traits' lines and "Wróć do Panelu gry" are put on it by an edit (lossmsg).
+        loss = await _decided_with(bot, lost, _say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST))
         await items.settle_dust(bot, dust)
         # (the shared day first: an injury of the loss perks must not take the day of this fight)
         closing = await _closing(scene, [hunter])  # (the fight's last message: "Wróć do Panelu gry")
@@ -2215,9 +2237,9 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
         fightlog.lost(channel, timed_out=timed_out)
         challenge.fight_over(channel)  # (decided: the channel is free at once)
         lost = fight_types.FightResult(won=False, losers_to_ban=banned)
-        await _decided(bot, lost)  # (part of the verdict: a boss is fought once - the restart-safe mark comes first)
-        # The loss next, before any bookkeeping (owner, 2026-12-04); completed by an edit below (lossmsg).
-        loss = await _say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST)
+        # The loss at once, before any bookkeeping (owner, 2026-12-04), with the restart-safe mark made before it
+        # (its database write runs during the send: _decided_with); completed by an edit below (lossmsg).
+        loss = await _decided_with(bot, lost, _say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST))
         await items.settle_dust(bot, dust)
         # (the shared day first: an injury of the loss perks must not take the day of this fight)
         closing = await _closing(scene, players)  # (the fight's last message)
