@@ -568,6 +568,9 @@ async def grant_drop(bot: "AlterBot", hunter: Any, loot_id: Any) -> bool:
         return False
     left = await grant(bot, hunter, item)
     log.info("Player %s got the item %s from a drop (has %s now).", getattr(hunter, "id", hunter), item.key, left)
+    from . import traits  # (lazily; a shared reward around this drop notes it - Kleptoman / Hojny, 2026-12-04)
+
+    traits.note_granted(hunter, item.key)
     return True
 
 

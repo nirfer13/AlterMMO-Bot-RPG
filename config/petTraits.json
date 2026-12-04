@@ -1,0 +1,21 @@
+{
+    "_opis": "Charakter towarzysza (features/traits): cecha, z ktora towarzysz wykluwa sie z jajka. chance_percent = szansa (w procentach), ze wykluty towarzysz dostanie jedna z 16 cech (kazda tak samo prawdopodobna); w pozostalych przypadkach jest Neutralny. min_slow = najmniejsze laczne spowolnienie walczacego (cechy nigdy nie zejda nizej). Ponizej liczby kazdej cechy: *_slow / slow = punkty procentowe spowolnienia, *_chance_percent = szansa w procentach, drop_boost = punkty rzadszego dropu, mission_bonus = punkty szansy powodzenia zlecenia, slow_factor / mission_scroll_factor = mnoznik (0.8 = 80%), weight = mnoznik szansy, ze slowo w walce druzynowej trafi do gracza, contest_seconds = sekundy na zgloszenie rywala do bossa, first_word_seconds = sekundy na pierwsze slowo walki z bossem, click_minutes = minuty na klikniecie Pobaw sie, per_day = ile razy dziennie, rest_hours = godziny snu Lenia, great_factor = ile razy czesciej Wielki sukces, potion_bonus = ile daje mikstura Alchemika, keep_chance_percent = szansa, ze mikstura sie nie zuzyje, merchant_discount_percent = rabat u kupca, min_discount = najmniejszy rabat w zwojach przy cenie od min_price_for_discount. Plik jest czytany przy kazdym uzyciu - restart nie jest potrzebny. Bledna wartosc = liczba z kodu.",
+    "chance_percent": 50,
+    "min_slow": -10,
+    "podroznik": {"mission_bonus": 10, "slow_factor": 0.8},
+    "narwany": {"contest_seconds": 30, "first_word_seconds": 5},
+    "miksturoholik": {"chance_percent": 25},
+    "prowodyr": {"weight": 2},
+    "niesmialy": {"weight": 0.5},
+    "atencjusz": {"per_day": 1, "click_minutes": 15, "played_slow": 10, "ignored_slow": -10},
+    "len": {"rest_chance_percent": 15, "rest_hours": 24, "rested_slow": 10},
+    "kleptoman": {"steal_chance_percent": 20, "caught_percent": 30},
+    "hojny": {"give_chance_percent": 20, "drop_boost": 10},
+    "towarzyski": {"group_slow": 5, "solo_slow": -5},
+    "pamietliwy": {"lost_slow": 10, "won_slow": -5},
+    "hazardzista": {"great_factor": 2, "mission_bonus": -8},
+    "szperacz": {"drop_boost": 10, "slow": -6},
+    "alchemik": {"potion_bonus": 7, "keep_chance_percent": 20},
+    "sknera": {"merchant_discount_percent": 10, "min_discount": 1, "min_price_for_discount": 5, "mission_scroll_factor": 0.8},
+    "gadula": {"per_day": 1}
+}

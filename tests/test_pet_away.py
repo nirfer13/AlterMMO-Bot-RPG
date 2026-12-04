@@ -639,6 +639,11 @@ REVIEWED: dict[tuple[str, str], str] = {
     ("features/pets.py", "_SQL_SAVE_AURA"): ("used by _grow_in only: level_up_pet asks away first, a mission's "
                                              "level is for the pet that came back"),
     ("features/pets.py", "_SQL_LOCK_ACTIVE_PET"): "the admin's !DajPieczec / !DajRamke: allowed (looks only)",
+    ("features/pets.py", "_SQL_SAVE_TRAIT"): ("used by _grow_in only (an egg that hatches): level_up_pet asks away "
+                                              "first"),
+    ("features/traits/core.py", "_SQL_PRESENT_TRAITS"): "formatted with pets.sql_not_away in _read_present (read-only)",
+    ("features/traits/core.py", "_SQL_LOCK_ACTIVE_PET"): "the admin's !DajCeche: allowed (a trait, looks only)",
+    ("features/traits/core.py", "set_trait"): "admin (!DajCeche): allowed for a pet on a mission",
     ("features/pets.py", "_active_pet"): "the lock primitive itself; its callers ask away_until afterwards",
     ("features/pets.py", "new_record_petowners"): "counters, and a PET_ID only into an empty place",
     ("features/pets.py", "show_pet"): "shards into scrolls",

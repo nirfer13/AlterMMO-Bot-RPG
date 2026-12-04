@@ -868,6 +868,10 @@ async def rand_loot(scene: "Scene", rarity: int, hunter: Any, boost_percent: flo
     drop itself brought no egg and no level, :func:`_guaranteed_pet_reward`
     adds one - after every ordinary draw, so those stay what they were, and
     never both (an egg or a level of the drop fulfils the promise).
+
+    Inside ``traits.rewards`` (the companions' character traits, owner 2026-12-04): the traits' lines
+    for this hunter (``traits.lines_for_drop`` - his after-fight lines, the shared reward's of the last
+    player) go INSIDE this drop embed, under its notes; not into the returned drop message.
     """
     bot = scene.bot
     boost = int(boost_percent)
@@ -917,8 +921,10 @@ async def rand_loot(scene: "Scene", rarity: int, hunter: Any, boost_percent: flo
         drop_message += line
         pet_changed = pet_changed or changed
 
+    trait_lines = await _trait_lines(hunter)
     embed = discord.Embed(title="Boss Drop - " + str(hunter), url=LOOT_IMAGE,
-                          description=_with_notes("Boss wydropił:\n" + drop_message, notes), color=0xFCDB03)
+                          description=_with_notes("Boss wydropił:\n" + drop_message, notes + trait_lines),
+                          color=0xFCDB03)
     embed.set_thumbnail(url=LOOT_IMAGE)
     embed.set_footer(text="Gratulacje!")
     reminder = len(xpsteal.pending(bot, hunter.id)) > thefts_before
@@ -1012,6 +1018,14 @@ def _closing_drop(scene: "Scene", hunter: Any, panel: bool, *, reminder: bool = 
     if bond.has_news(scene.bot, hunter):
         return False, False, True
     return not reminder, reminder, False
+
+
+async def _trait_lines(hunter: Any) -> list[str]:
+    """The character traits' lines of ``hunter``'s drop embed as ONE note (``[]`` when none).  Never raises."""
+    from . import traits
+
+    lines = [str(line) for line in await traits.lines_for_drop(hunter) if line]
+    return ["\n".join(lines)] if lines else []
 
 
 def _with_notes(description: str, notes: Sequence[str]) -> str:
@@ -1348,7 +1362,10 @@ async def single_init(scene: "Scene", rarity: int) -> Any:
     channel = scene.channel
     attacker = scene.author
     step = LOBBY_STEP_DEBUG if bot.debug else LOBBY_STEP
-    window = timing.timeout(step) * LOBBY_STEPS
+    from . import traits
+
+    # (the attacker's companion may shorten it - Narwany: traits.contest_seconds, owner 2026-12-04)
+    window = timing.timeout(await traits.contest_seconds(bot, attacker, step * LOBBY_STEPS))
 
     def objects(item: Any) -> bool:
         return _who(item).id != attacker.id and _is(item, "!zaatakuj", "object")
@@ -1471,6 +1488,11 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
 
     pet, quaffed = potions.pour_one(bot, hunter.id, pet)  # (potions for this fight - features/potions.py)
     felt = await potions.say_felt(scene, [hunter], quaffed) or felt
+    from . import traits
+
+    # (the companion's character trait, its notes, the slow clamp - features/traits)
+    pet, trait_fight = await traits.fight_start_one(scene, hunter, pet, kind=traits.KIND_BOSS, poured=quaffed)
+    felt = trait_fight.felt or felt
     dust = await items.reserve_dust(bot, [hunter])  # (read now: nothing waits for the database in a round)
     from . import voiddim
 
@@ -1501,7 +1523,7 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
         word, prompt = actions[random.randint(0, len(actions) - 1)]
 
         if not _roll(pet["REPLACE_PERC"]):
-            limit = (powers.limit(hunter, FIRST_ROUND_TIME) if turn == 1
+            limit = (powers.limit(hunter, trait_fight.first_round_seconds(hunter, FIRST_ROUND_TIME)) if turn == 1
                      else powers.limit(hunter, base_time, round_percent))
             result = await _boss_round(bot, channel, str(turn) + ". " + prompt, players=[hunter], limit=limit,
                                        word=word, asked=hunter, turn=turn)
@@ -1536,6 +1558,8 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
         # (the shared day first: an injury of the loss perks must not take the day of this fight)
         closing = await _closing(scene, [hunter])  # (the fight's last message: "Wróć do Panelu gry")
         shrine = await shrineperks.after_loss(bot, [hunter], mods)  # (the shrine's loss perks: once, here)
+        await trait_fight.finish(False)  # (the traits' lines go into the loss message)
+        shrine += trait_fight.closing_text()
         if timed_out:
             await _say_lost(scene, MSG_TOO_SLOW_LOST + shrine, view=closing)
             line = hunter.name + " nie zdążył wpisać komend i boss uciekł."
@@ -1546,6 +1570,7 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
         log.info("Single boss fight lost by %s (%s) in turn %s.", hunter, "timeout" if timed_out else "mistake", turn)
         # (a shared day with the pet at one's side: features/bond.py; credited by _closing)
         await bond.after_fight(scene, [hunter], credited=True, view=shortcuts.panel_view(bot, channel))
+        await trait_fight.close()
         return lost
 
     # -- the boss is dead: from here on nothing may turn the victory into a failure --
@@ -1579,10 +1604,12 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
         except Exception as exc:  # noqa: BLE001 - re-raised below
             patron_error = exc
     await bond.credit_fighters(scene, [hunter])  # (its news comes after the drop embed: rand_loot)
-    drop = await _guarded(bot, "łup", rand_loot(scene, rarity, hunter,
-                                                mods["drop_boost_perc"] + pet["DROP_PERC"],
-                                                **_special_loot(variant, rarity), **shrine_loot(mods),
-                                                panel=not slayer and not (found and found.text)), default="")
+    await trait_fight.finish(True)  # (the traits' lines go into the drop embed: traits.rewards)
+    with traits.rewards(scene, [hunter], trait_fight):
+        drop = await _guarded(bot, "łup", rand_loot(scene, rarity, hunter,
+                                                    mods["drop_boost_perc"] + pet["DROP_PERC"],
+                                                    **_special_loot(variant, rarity), **shrine_loot(mods),
+                                                    panel=not slayer and not (found and found.text)), default="")
     if found is not None:
         drop += await _guarded(bot, "fragment boga", godshards.tell_fragment(scene, found, panel=not slayer),
                                default="")
@@ -1593,6 +1620,7 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
         await _guarded(bot, "rola pogromcy mitycznego bossa", set_mythic_slayer(scene, hunter.id, panel=True))
     await _guarded(bot, "licznik zabitych bossów", achievements.add_boss_kill(scene, hunter))
     await bond.after_fight(scene, [hunter], credited=True, view=shortcuts.panel_view(bot, channel))
+    await trait_fight.close()
     return fight_types.FightResult(won=True)
 
 
@@ -1814,6 +1842,18 @@ class _GroupLobby:
         self._painter: asyncio.Future | None = None
         self._last_edit = 0.0
         self._lock = asyncio.Lock()
+        #: ``{player id: trait}`` of the party's companions, shown in the roster (owner, 2026-12-04: the others
+        #: see that they go with a Kleptoman) - read once per player when he joins.
+        self.traits: dict[int, str] = {}
+
+    async def _learn_trait(self, member: Any) -> None:
+        """Read the character trait of ``member``'s companion for the roster (never raises)."""
+        from . import traits
+
+        member_id = getattr(member, "id", None)
+        if member_id is None or member_id in self.traits:
+            return
+        self.traits[member_id] = await traits.active_trait(self.bot, member)
 
     # -- the flow -------------------------------------------------------------------
 
@@ -1828,6 +1868,7 @@ class _GroupLobby:
             self.inbox = inbox
             try:
                 await io.safe_react(self.scene.message, "⚔️")
+                await self._learn_trait(self.scene.author)
                 self._set_deadline(step * (GROUP_LOBBY_STEPS - 1 - waited))
                 await self._post(None)
                 while True:
@@ -1852,6 +1893,7 @@ class _GroupLobby:
                         continue
 
                     self.players.append(_who(joined))
+                    await self._learn_trait(self.players[-1])
                     if len(self.players) < GROUP_SIZE:
                         count = len(self.players)
                         self.voice = VOICE_ALONE if count == 1 else VOICE_MORE.format(count=count)
@@ -1960,7 +2002,7 @@ class _GroupLobby:
                 mark = "✅" if player.id in confirmed else "⏳"
             else:
                 mark = "✅"
-            roster.append(f"{mark} <@{player.id}>")
+            roster.append(f"{mark} <@{player.id}>" + _trait_tag(self.traits.get(player.id, "")))
         embed = discord.Embed(title=GROUP_PANEL_TITLE, description="\n\n".join(lines),
                               color=_BOSS_COLOUR_FALLBACK)
         embed.add_field(name=GROUP_ROSTER.format(count=len(self.players), size=GROUP_SIZE),
@@ -2043,6 +2085,13 @@ class _GroupLobby:
                 await self.view.close(content=content, embed=self._embed())
 
 
+def _trait_tag(trait_id: str) -> str:
+    """`` - 🦝 Kleptoman`` after a party member in the legendary lobby's roster ('' without a trait)."""
+    from . import traits
+
+    return traits.roster_tag(trait_id)
+
+
 async def group_init(scene: "Scene", rarity: int) -> list[Any] | None:
     """Gather a party of four for a legendary boss (see :class:`_GroupLobby`).
 
@@ -2088,7 +2137,13 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
     felt = await wine.say_felt(scene, players, wine.pour(bot, pets))  # (a 100-letnie wino: features/wine.py)
     from . import potions
 
-    felt = await potions.say_felt(scene, players, potions.pour(bot, pets)) or felt  # (features/potions.py)
+    quaffed = potions.pour(bot, pets)  # (features/potions.py)
+    felt = await potions.say_felt(scene, players, quaffed) or felt
+    from . import traits
+
+    # (the companions' character traits, their notes, the slow clamp - features/traits)
+    trait_fight = await traits.fight_start(scene, players, pets, kind=traits.KIND_GROUP, poured=quaffed)
+    felt = trait_fight.felt or felt
     dust = await items.reserve_dust(bot, players)  # (read now: nothing waits for the database in a round)
 
     await scene.send(veterans.opening(MSG_GROUP_START.format(mentions=mentions), skip_rules))
@@ -2114,12 +2169,12 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
     while True:
         turn += 1
         word, prompt = actions[random.randint(0, len(actions) - 1)]
-        hunter = random.choice(players)
+        hunter = trait_fight.pick(players)  # (random.choice while no trait weighs in - features/traits)
         pet = pets[hunter.id]
 
         if not _roll(pet["REPLACE_PERC"]):
             if turn == 1:
-                limit = powers.limit(hunter, FIRST_ROUND_TIME)
+                limit = powers.limit(hunter, trait_fight.first_round_seconds(hunter, FIRST_ROUND_TIME))
             else:
                 limit = powers.limit(hunter, GROUP_ROUND_TIME, 100 - mods["time_reduced_perc"]
                                      + mods["time_increased_perc"] + pet["SLOW_PERC"])
@@ -2160,12 +2215,15 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
         # (the shared day first: an injury of the loss perks must not take the day of this fight)
         closing = await _closing(scene, players)  # (the fight's last message)
         shrine = await shrineperks.after_loss(bot, players, mods)  # (every member: the ban's scope)
+        await trait_fight.finish(False)  # (the traits' lines go into the loss message)
+        shrine += trait_fight.closing_text()
         await _say_lost(scene, (MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST) + shrine, view=closing)
         await _report_lost_fight(bot, party + " pomyliło się i nie zabili bossa.", players, rarity,
                                  is_player_boss, player_boss)
         log.info("Group boss fight lost by %s in turn %s.", party, turn)
         # (a shared day with the pet at one's side: features/bond.py; credited by _closing)
         await bond.after_fight(scene, players, credited=True, view=shortcuts.panel_view(bot, channel))
+        await trait_fight.close()
         return lost
 
     # -- the boss is dead: from here on nothing may turn the victory into a failure --
@@ -2185,23 +2243,27 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
         scene, players, party, turn_time, MSG_GROUP_RECORD, mentions + " otrzymali: 1500 expa za rekord"))
     special_loot = _special_loot(variant, rarity)  # (read once: the same bonus for the whole party)
     await bond.credit_fighters(scene, players)  # (each one's news comes after his drop embed: rand_loot)
-    for number, hunter in enumerate(players, start=1):
-        await _guarded(bot, f"punkty rankingowe gracza {hunter}",
-                       database.update_ranking_table(bot, hunter.id, rarity, mods["points_boost"]))
-        # (the legendary boss's own Fragment Boga, rolled for every rewarded member: features/godshards.py;
-        # stored now, told after his drop.  The last member's drop - or his fragment - closes the fight
-        # with "Wróć do Panelu gry")
-        last = number == len(players)
-        found = await _guarded(bot, f"fragment boga gracza {hunter}", godshards.find_fragment(
-            scene, hunter, godshards.SOURCE_LEGEND), default=None)
-        drop = await _guarded(bot, f"łup gracza {hunter}", rand_loot(
-            scene, rarity, hunter, mods["drop_boost_perc"] + pets[hunter.id]["DROP_PERC"], **special_loot,
-            **shrine_loot(mods), panel=last and not (found and found.text)), default="")
-        if found is not None:
-            drop += await _guarded(bot, f"fragment boga gracza {hunter}",
-                                   godshards.tell_fragment(scene, found, panel=last), default="")
-        await bot.log_to_owner(str(hunter) + " otrzymał: " + drop, ping=True)
+    await trait_fight.finish(True)  # (each one's trait lines go into his drop embed)
+    # (a shared reward: Kleptoman / Hojny settle before the last drop embed - features/traits)
+    with traits.rewards(scene, players, trait_fight):
+        for number, hunter in enumerate(players, start=1):
+            await _guarded(bot, f"punkty rankingowe gracza {hunter}",
+                           database.update_ranking_table(bot, hunter.id, rarity, mods["points_boost"]))
+            # (the legendary boss's own Fragment Boga, rolled for every rewarded member: features/godshards.py;
+            # stored now, told after his drop.  The last member's drop - or his fragment - closes the fight
+            # with "Wróć do Panelu gry")
+            last = number == len(players)
+            found = await _guarded(bot, f"fragment boga gracza {hunter}", godshards.find_fragment(
+                scene, hunter, godshards.SOURCE_LEGEND), default=None)
+            drop = await _guarded(bot, f"łup gracza {hunter}", rand_loot(
+                scene, rarity, hunter, mods["drop_boost_perc"] + pets[hunter.id]["DROP_PERC"], **special_loot,
+                **shrine_loot(mods), panel=last and not (found and found.text)), default="")
+            if found is not None:
+                drop += await _guarded(bot, f"fragment boga gracza {hunter}",
+                                       godshards.tell_fragment(scene, found, panel=last), default="")
+            await bot.log_to_owner(str(hunter) + " otrzymał: " + drop, ping=True)
     await bond.after_fight(scene, players, credited=True, view=shortcuts.panel_view(bot, channel))
+    await trait_fight.close()
     return fight_types.FightResult(won=True)
 
 

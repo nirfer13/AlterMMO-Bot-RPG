@@ -48,7 +48,7 @@ HELP_FIELDS: tuple[tuple[str, str], ...] = (
 - !rekordwieży - Twój rekord w Wieży Śmierci.
 - !rankingtowarzyszy - Lista najbardziej utalentowanych towarzyszy. Skrót !rt.
 - !najrzadszy - Najrzadszy towarzysz i jego właściciel."""),
-    ("🐾 Towarzysz", """- !towarzysz - Sprawdź swojego towarzysza; pod nim znajdziesz przyciski akcji. Skrót !t.
+    ("🐾 Towarzysz", """- !towarzysz - Twój towarzysz, jego 🎭 charakter i przyciski akcji. Skrót !t. Cudzy: !towarzysz @gracz.
 - !nazwij Nowe imię - Nazywasz swojego towarzysza (raz na 23 godziny). Skrót !n.
 - !stajnia - Sprawdza stajnię z towarzyszami; z listy pod nią wyciągniesz towarzysza. Skrót !s.
 - !schowajtowarzysza numer_slota - Chowa towarzysza do podanego slota stajni. Skrót !st.
@@ -58,7 +58,7 @@ HELP_FIELDS: tuple[tuple[str, str], ...] = (
 - !mocneodrodzenie - Przelosowanie z pominięciem wybranych statystyk (wybierasz je z listy). Skrót !mo.
 - !oswiecenie - Zwiększa talent towarzysza.
 - !porzucam - Porzucasz obecnego towarzysza.
-- !wyczuwanie - Wyłącza albo włącza powiadomienia towarzysza o nadciągającym bossie."""),
+- !wyczuwanie - Włącza lub wyłącza powiadomienia towarzysza o bossie."""),
     ("💎 Klejnoty umiejętności", """- !klejnoty - Pokazuje zebrane klejnoty umiejętności (działa tylko aktywny, jeden dziennie); aktywny wybierzesz z menu pod listą. Skrót !sakwa.
 - !wybierzklejnot numer - Zmienia aktywny klejnot na wybrany z listy !klejnoty. Skrót !ws.
 - !pokazskill - Prezentuje aktywny klejnot umiejętności. Skrót !pu.

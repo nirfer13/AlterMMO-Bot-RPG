@@ -417,6 +417,9 @@ async def rand_loot(scene: "Scene", rarity: int, hunter: Any, boost_percent: flo
     ``panel=True``: this drop closes a fight or an event - its last message (the
     embed, or a Przysmak's news after it) gets "Wróć do Panelu gry" (owner,
     2026-12-01; ``boss._closing_drop``).
+
+    Inside ``traits.rewards``: the character traits' lines INSIDE this drop embed, as in
+    ``boss.rand_loot`` (owner, 2026-12-04: ``features/traits``).
     """
     bot = scene.bot
     boost = int(boost_percent)
@@ -454,8 +457,10 @@ async def rand_loot(scene: "Scene", rarity: int, hunter: Any, boost_percent: flo
         elif random.random() * 100 <= weight:
             drop_message += await drop(loot, False)
 
+    trait_lines = await boss._trait_lines(hunter)
     embed = discord.Embed(title="Drop - " + str(hunter), url=LOOT_IMAGE,
-                          description=boss._with_notes("Otrzymałeś:\n" + drop_message, notes), color=0xFCDB03)
+                          description=boss._with_notes("Otrzymałeś:\n" + drop_message, notes + trait_lines),
+                          color=0xFCDB03)
     embed.set_thumbnail(url=LOOT_IMAGE)
     embed.set_footer(text="Gratulacje!")
     embed_panel, _hint, news_panel = boss._closing_drop(scene, hunter, panel)
@@ -962,7 +967,13 @@ async def hunt_mobs(scene: "Scene", rarity: int, is_player_boss: bool, player_bo
     felt = await wine.say_felt(scene, hunters, wine.pour(bot, pets))  # (a 100-letnie wino: features/wine.py)
     from . import potions
 
-    felt = await potions.say_felt(scene, hunters, potions.pour(bot, pets)) or felt  # (features/potions.py)
+    quaffed = potions.pour(bot, pets)  # (features/potions.py)
+    felt = await potions.say_felt(scene, hunters, quaffed) or felt
+    from . import traits
+
+    # (the companions' character traits, their notes, the slow clamp - features/traits)
+    trait_fight = await traits.fight_start(scene, hunters, pets, kind=traits.KIND_HUNT, poured=quaffed)
+    felt = trait_fight.felt or felt
     dust = await items.reserve_dust(bot, hunters)  # (read now: nothing waits for the database in a round)
     from . import voiddim
 
@@ -982,12 +993,12 @@ async def hunt_mobs(scene: "Scene", rarity: int, is_player_boss: bool, player_bo
     while True:
         turn += 1
         word, prompt = actions[random.randint(0, len(actions) - 1)]
-        hunter = random.choice(hunters)
+        hunter = trait_fight.pick(hunters)  # (random.choice while no trait weighs in - features/traits)
         pet = pets[hunter.id]
 
         if not roll(pet["REPLACE_PERC"]):
             if turn == 1:
-                limit = powers.limit(hunter, FIRST_ROUND_TIME)
+                limit = powers.limit(hunter, trait_fight.first_round_seconds(hunter, FIRST_ROUND_TIME))
             else:
                 limit = powers.limit(hunter, 5 - rarity, 100 - mods["time_reduced_perc"] + pet["SLOW_PERC"])
             result = await fight_round(bot, channel, str(turn) + ". **" + str(hunter) + "**: " + prompt,
@@ -1026,12 +1037,15 @@ async def hunt_mobs(scene: "Scene", rarity: int, is_player_boss: bool, player_bo
             progress["decided"] = True
         await items.settle_dust(bot, dust)  # (not under "progress": the Mroczny las passes none)
         closing = await boss._closing(scene, hunters)  # (the hunt's last message)
+        await trait_fight.finish(False)  # (the traits' lines go into the loss message)
         # (the bans before it: an Obol's notice must not come after "Wróć do Panelu gry")
         await _settle_lost_hunt(scene, hunters, rarity, mods["ban_loser"] > 0, is_player_boss, player_boss)
-        await say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST, view=closing)
+        await say_lost(scene, (MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST) + trait_fight.closing_text(),
+                       view=closing)
         log.info("Hunt lost by %s (%s) in turn %s.", hunter, "timeout" if timed_out else "mistake", turn)
         # (a shared day with the pet at one's side: features/bond.py; credited by boss._closing)
         await bond.after_fight(scene, hunters, credited=True, view=shortcuts.panel_view(bot, channel))
+        await trait_fight.close()
         return False
 
     # -- the monster is dead: from here on nothing may turn the victory into a failure --
@@ -1047,15 +1061,19 @@ async def hunt_mobs(scene: "Scene", rarity: int, is_player_boss: bool, player_bo
 
     party_boost = PARTY_DROP_BOOST * (len(hunters) - 1)
     await bond.credit_fighters(scene, hunters)  # (each one's news comes after his drop embed: rand_loot)
-    for number, hunter in enumerate(hunters, start=1):
-        await guarded(bot, f"punkty rankingowe <@{hunter.id}>",
-                      database.update_ranking_table(bot, hunter.id, rarity, 0))
-        await guarded(bot, f"licznik polowań <@{hunter.id}>", achievements.add_hunts(scene, hunter))
-        drop_boost = mods["drop_boost_perc"] + pets[hunter.id]["DROP_PERC"] + party_boost
-        # (the last hunter's drop closes the hunt: "Wróć do Panelu gry")
-        await guarded(bot, f"łup <@{hunter.id}>", rand_loot(scene, rarity, hunter, drop_boost,
-                                                             panel=number == len(hunters)))
+    await trait_fight.finish(True)  # (each one's trait lines go into his drop embed)
+    # (2+ hunters: a shared reward - Kleptoman / Hojny settle before the last drop embed, features/traits)
+    with traits.rewards(scene, hunters, trait_fight):
+        for number, hunter in enumerate(hunters, start=1):
+            await guarded(bot, f"punkty rankingowe <@{hunter.id}>",
+                          database.update_ranking_table(bot, hunter.id, rarity, 0))
+            await guarded(bot, f"licznik polowań <@{hunter.id}>", achievements.add_hunts(scene, hunter))
+            drop_boost = mods["drop_boost_perc"] + pets[hunter.id]["DROP_PERC"] + party_boost
+            # (the last hunter's drop closes the hunt: "Wróć do Panelu gry")
+            await guarded(bot, f"łup <@{hunter.id}>", rand_loot(scene, rarity, hunter, drop_boost,
+                                                                 panel=number == len(hunters)))
     await bond.after_fight(scene, hunters, credited=True, view=shortcuts.panel_view(bot, channel))
+    await trait_fight.close()
     return True
 
 
@@ -1078,9 +1096,10 @@ async def _give_back_attempt(scene: "Scene", player: Any, *, bait: bool = False)
     message says so only when it really came back).
     """
     release_cooldown(scene.bot.store.daily_cd, player.id)
-    from . import potions
+    from . import potions, traits
 
     potions.restore_tracked(scene.bot)  # (the potions drunk for it wait for the next fight - review 2026-12-02)
+    traits.restore_tracked(scene.bot)  # (so do the traits' notes - features/traits)
     log.info("Daily hunt of %s (%s) given back after a technical problem.", player, player.id)
     returned = bait and await _return_bait(scene.bot, player)
     text = MSG_ATTEMPT_RETURNED.format(user_id=player.id) + (MSG_BAIT_RETURNED if returned else "")
@@ -1187,10 +1206,11 @@ async def _return_bait_on_cancel(bot: "AlterBot", player: Any) -> None:
 
 
 async def daily_hunt(scene: "Scene", *, bait: bool = False) -> bool | None:
-    """The hunt (:func:`_daily_hunt`); the potions poured in it come back with a given-back attempt."""
-    from . import potions
+    """The hunt (:func:`_daily_hunt`); the potions poured in it (and the traits' notes) come back with a
+    given-back attempt."""
+    from . import potions, traits
 
-    with potions.tracking():
+    with potions.tracking(), traits.tracking():
         return await _daily_hunt(scene, bait=bait)
 
 
@@ -1241,9 +1261,10 @@ async def _daily_hunt(scene: "Scene", *, bait: bool = False) -> bool | None:
                         player, player.id)
         else:
             release_cooldown(bot.store.daily_cd, player.id)  # e.g. the bot is shutting down mid-hunt
-            from . import potions
+            from . import potions, traits
 
             potions.restore_tracked(bot)
+            traits.restore_tracked(bot)
             if baited:
                 await _return_bait_on_cancel(bot, player)
         raise

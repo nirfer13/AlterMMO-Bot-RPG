@@ -586,8 +586,12 @@ async def _invasion_result(scene: "Scene", users: list[Any]) -> None:
     if users and chance <= invasion_threshold(len(users)):
         boost_percent = len(users) * 10
         log.info("Invasion repelled by %d players (loot boost %d%%).", len(users), boost_percent)
-        for number, user in enumerate(users, start=1):
-            await daily.rand_loot(scene, _chest_rarity(90), user, boost_percent, panel=number == len(users))
+        from . import traits
+
+        # (a shared reward: Kleptoman / Hojny settle before the last drop embed - features/traits)
+        with traits.rewards(scene, users):
+            for number, user in enumerate(users, start=1):
+                await daily.rand_loot(scene, _chest_rarity(90), user, boost_percent, panel=number == len(users))
     else:
         log.info("Invasion lost (%d defenders).", len(users))
         await _send_image(scene, "invasion", "5.png")

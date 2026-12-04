@@ -115,7 +115,7 @@ from ..core import challenge, clock, io, ui
 from ..core.db import DatabaseUnavailable
 from ..core.state import BossPhase, EventType, OPEN_SIGN_UP_EVENTS
 from ..settings import ASSETS_DIR, CONFIG_DIR
-from . import auras, daily, items, missionspecials as specials, pets, shortcuts, shrineperks
+from . import auras, daily, items, missionspecials as specials, pets, shortcuts, shrineperks, traits
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -673,6 +673,12 @@ def chance_of(offer: Mapping[str, Any], pet: Any) -> int:
     not part of ``fit`` and no mission needs it), but :data:`MAX_CHANCE` is the
     absolute ceiling: a mission is never certain.  A pet without it keeps the
     cut as it is.
+
+    The pet's character trait (owner, 2026-12-04, ``traits.mission_chance_delta``:
+    Podróżnik +10, Hazardzista -8) is added there too, read from the same
+    ``PETS`` row - the board and the send compute the same chance.  A trait that
+    takes points away may go below the cut (never below 0); one that adds
+    stops at :data:`MAX_CHANCE`.
     """
     if specials.kind_of(offer) == specials.AMBUSH:
         return 0
@@ -681,9 +687,13 @@ def chance_of(offer: Mapping[str, Any], pet: Any) -> int:
            + Fraction(1, 2))
     cut = max(int(offer["min"]), min(int(offer["max"]), math.floor(raw)))
     bonus = resourcefulness_of(pet)
-    if bonus <= 0:
+    trait = traits.mission_chance_delta(pet)
+    if bonus <= 0 and trait == 0:
         return cut
-    return max(cut, min(MAX_CHANCE, cut + bonus))
+    added = bonus + trait
+    if added >= 0:
+        return max(cut, min(MAX_CHANCE, cut + added))
+    return max(0, min(MAX_CHANCE, cut + added))
 
 
 def _paid(expected: Fraction) -> int:
@@ -694,7 +704,7 @@ def _paid(expected: Fraction) -> int:
 
 
 def draw_rewards(config: Config, offer: Mapping[str, Any], *, great: bool = False, level: int = 0,
-                 level_factor: Fraction = Fraction(1)) -> list[dict]:
+                 level_factor: Fraction = Fraction(1), scroll_factor: Fraction = Fraction(1)) -> list[dict]:
     """The rewards of a success on ``offer`` (``level``: the pet's level at the send).
 
     Each kind is an independent draw (in :data:`REWARD_KINDS` order; a kind
@@ -703,7 +713,9 @@ def draw_rewards(config: Config, offer: Mapping[str, Any], *, great: bool = Fals
     chances times the multiplier (capped at 1); the ★ kind counts double; the
     Zwój przywołania's chance depends on the hours only; a level only for a
     pet at level 1-2, its chance times ``level_factor`` (the pet's class,
-    ``pets.level_chance_factor``: owner, 2026-12-01).
+    ``pets.level_chance_factor``: owner, 2026-12-01).  The Zwoje odrodzenia
+    times ``scroll_factor`` (a Sknera's ×0.8: ``traits.mission_scroll_factor``,
+    owner 2026-12-04; 1 draws exactly as before).
     """
     tier = config.tier(int(offer["tier"]))
     mult, star, hours = _exact(offer["mult"]), offer.get("star"), int(offer["hours"])
@@ -711,7 +723,8 @@ def draw_rewards(config: Config, offer: Mapping[str, Any], *, great: bool = Fals
     for kind in REWARD_KINDS:
         boost = 2 if kind == star else 1
         if kind in COUNTED_KINDS:
-            count = _paid(tier.success[kind] * mult * boost * (2 if great else 1))
+            factor = scroll_factor if kind == "scrolls" else Fraction(1)
+            count = _paid(tier.success[kind] * mult * boost * (2 if great else 1) * factor)
             if count > 0:
                 rewards.append({"kind": kind, "n": count})
             continue
@@ -726,13 +739,18 @@ def draw_rewards(config: Config, offer: Mapping[str, Any], *, great: bool = Fals
 
 
 def roll_outcome(config: Config, offer: Mapping[str, Any], chance: int, *, level: int = 0,
-                 level_factor: Fraction = Fraction(1)) -> dict[str, Any]:
+                 level_factor: Fraction = Fraction(1), great_factor: Fraction = Fraction(1),
+                 scroll_factor: Fraction = Fraction(1)) -> dict[str, Any]:
     """What the mission will bring - drawn at the send (§3.4); the claim only pays it.
 
     ``roll = randrange(100)``: a success when below ``chance``, a Wielki sukces
     when below ``chance // great_divisor``.  A success keeps the mission's
     own line and the rewards (:func:`draw_rewards`); a failure one of the
     shared failure lines and the tier's ``failure_shards``.
+
+    The sent pet's character trait (owner, 2026-12-04): ``great_factor`` (a
+    Hazardzista's 2: ``roll < chance * 2 // great_divisor``, never above the
+    success itself) and ``scroll_factor`` (a Sknera's, :func:`draw_rewards`).
     """
     roll = random.randrange(100)
     if roll >= chance:
@@ -740,11 +758,12 @@ def roll_outcome(config: Config, offer: Mapping[str, Any], chance: int, *, level
         shards = config.tier(int(offer["tier"])).failure_shards
         return {"result": FAIL, "roll": roll, "line": line,
                 "rewards": [{"kind": "shards", "n": shards}] if shards > 0 else []}
-    great = roll < chance // config.great_divisor
+    great = roll < min(chance, math.floor(Fraction(chance) * great_factor) // config.great_divisor)
     mission = find_mission(config, offer.get("key"))
     return {"result": GREAT if great else SUCCESS, "roll": roll,
             "line": mission.success if mission is not None else MSG_SUCCESS_FALLBACK,
-            "rewards": draw_rewards(config, offer, great=great, level=level, level_factor=level_factor)}
+            "rewards": draw_rewards(config, offer, great=great, level=level, level_factor=level_factor,
+                                    scroll_factor=scroll_factor)}
 
 
 def snapshot(pet: Any) -> dict[str, Any]:
@@ -984,7 +1003,9 @@ async def send(bot: "AlterBot", member: Any, mission_id: int, choice: int, pet_k
                 outcome = special
             else:
                 outcome = roll_outcome(config, offer, chance, level=pets._int(pet["pet_lvl"]),
-                                       level_factor=pets.level_chance_factor(pet))
+                                       level_factor=pets.level_chance_factor(pet),
+                                       great_factor=traits.great_factor(pet),  # (the trait: features/traits)
+                                       scroll_factor=traits.mission_scroll_factor(pet))
             sent = await con.fetchrow(_SQL_SEND, mission_id, choice, pet["pet_id"], place, _dump(snapshot(pet)),
                                       chance, outcome["roll"], _dump(outcome), int(offer["hours"]))
     except asyncpg.UniqueViolationError:  # (PET_MISSIONS_ONE_AWAY_IDX: impossible under the lock)

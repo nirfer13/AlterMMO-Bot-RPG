@@ -294,6 +294,11 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
 
     pet, quaffed = potions.pour_one(bot, hunter.id, pet)  # (potions: this floor - features/potions.py)
     felt = await potions.say_felt(scene, [hunter], quaffed) or felt
+    from . import traits
+
+    # (the companion's character trait, its notes, the slow clamp: this floor - features/traits)
+    pet, trait_fight = await traits.fight_start_one(scene, hunter, pet, kind=traits.KIND_TOWER, poured=quaffed)
+    felt = trait_fight.felt or felt
     from . import voiddim
 
     powers = await voiddim.prepare(scene, [hunter])  # (the companions' powers, this floor - voiddim.py)
@@ -317,7 +322,7 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
         word, prompt = actions[random.randint(0, len(actions) - 1)]
 
         if not daily.roll(pet["REPLACE_PERC"]):
-            limit = (powers.limit(hunter, FIRST_ROUND_TIME) if turn == 1
+            limit = (powers.limit(hunter, trait_fight.first_round_seconds(hunter, FIRST_ROUND_TIME)) if turn == 1
                      else powers.limit(hunter, round_seconds, 100 + pet["SLOW_PERC"]))
             result = await daily.fight_round(bot, channel,
                                              str(turn) + ". **" + str(hunter) + "**: " + prompt,
@@ -358,12 +363,15 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
         # (Guarded: a lost floor stays lost when the message cannot be sent - it must not turn
         # into "a technical problem" that gives the attempt back.  A lost floor ends the run: its
         # last message gets "Wróć do Panelu gry" - boss._closing.)
-        await daily.say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST,
-                             view=await boss._closing(scene, [hunter]))
+        closing = await boss._closing(scene, [hunter])
+        await trait_fight.finish(False)  # (the traits' lines go into the loss message)
+        await daily.say_lost(scene, (MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST)
+                             + trait_fight.closing_text(), view=closing)
         log.info("Tower: %s lost on floor %s (%s) in turn %s.", hunter, tower_level,
                  "timeout" if timed_out else "mistake", turn)
         # (a shared day with the pet at one's side: features/bond.py; credited by boss._closing)
         await bond.after_fight(scene, [hunter], credited=True, view=shortcuts.panel_view(bot, channel))
+        await trait_fight.close()
         return False
 
     # -- the floor is cleared: from here on nothing may turn it into a failure --
@@ -380,7 +388,9 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
     top = tower_level >= TOWER_FLOORS  # (the top floor: the run's end - "Wróć do Panelu gry")
     if top:
         await bond.credit_fighters(scene, [hunter])  # (its news comes after the drop embed: rand_loot)
-    with items.loot_source(items.SOURCE_TOWER):  # (some rows never drop in the tower: features/items.py)
+    await trait_fight.finish(True)  # (the traits' lines go into the drop embed: traits.rewards)
+    # (some rows never drop in the tower: features/items.py)
+    with items.loot_source(items.SOURCE_TOWER), traits.rewards(scene, [hunter], trait_fight):
         await daily.guarded(bot, f"łup <@{hunter.id}> za piętro {tower_level}",
                             boss.rand_loot(scene, floor_loot_rarity(tower_level), hunter, pet["DROP_PERC"],
                                            panel=top),
@@ -388,6 +398,7 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
     await daily.guarded(bot, f"rekord wieży <@{hunter.id}> (piętro {tower_level})",
                         _store_record(bot, hunter.id, tower_level, fight_time), context=context)
     await bond.after_fight(scene, [hunter], credited=top, view=shortcuts.panel_view(bot, channel) if top else None)
+    await trait_fight.close()
     return True
 
 
@@ -396,9 +407,10 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
 async def _give_back_attempt(scene: "Scene", player: Any) -> None:
     """Take the player off the weekly cooldown list and tell him (never raises)."""
     daily.release_cooldown(scene.bot.store.weekly_tower_cd, player.id)
-    from . import potions
+    from . import potions, traits
 
     potions.restore_tracked(scene.bot)  # (the potions drunk for it wait for the next fight - review 2026-12-02)
+    traits.restore_tracked(scene.bot)  # (so do the traits' notes - features/traits)
     log.info("Tower run of %s (%s) given back after a technical problem.", player, player.id)
     await io.send_patient(scene.channel, MSG_ATTEMPT_RETURNED.format(user_id=player.id), give_up_after=60)
 
@@ -446,10 +458,11 @@ async def _end_broken_run(scene: "Scene", player: Any, cleared: int, rewarded: b
 
 
 async def explore_tower(scene: "Scene") -> int:
-    """The run (:func:`_explore_tower`); the potions poured in it come back with a given-back attempt."""
-    from . import potions
+    """The run (:func:`_explore_tower`); the potions poured in it (and the traits' notes) come back with a
+    given-back attempt."""
+    from . import potions, traits
 
-    with potions.tracking():
+    with potions.tracking(), traits.tracking():
         return await _explore_tower(scene)
 
 
@@ -492,9 +505,10 @@ async def _explore_tower(scene: "Scene") -> int:
                         "is kept.", player, player.id, cleared)
         else:
             daily.release_cooldown(bot.store.weekly_tower_cd, player.id)  # e.g. the bot is shutting down
-            from . import potions
+            from . import potions, traits
 
             potions.restore_tracked(bot)
+            traits.restore_tracked(bot)
         raise
     except Exception:
         log.exception("Tower run of %s (%s) failed on floor %s.", player, player.id, cleared + 1)

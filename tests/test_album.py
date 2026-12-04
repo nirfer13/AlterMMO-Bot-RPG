@@ -154,15 +154,17 @@ def test_the_table_is_declared_for_the_start_up_and_for_verify():
                                    ("AURA", "VARCHAR(16) NOT NULL DEFAULT ''"),
                                    ("AURA_PERC", "NUMERIC NOT NULL DEFAULT 0"),
                                    ("MISSION_PERC", "NUMERIC NOT NULL DEFAULT 0"),
-                                   ("EFFECT", "VARCHAR(24) NOT NULL DEFAULT ''"))   # (the effect: 2026-12-03)
+                                   ("EFFECT", "VARCHAR(24) NOT NULL DEFAULT ''"),   # (the effect: 2026-12-03)
+                                   ("TRAIT", "VARCHAR(16) NOT NULL DEFAULT ''"))    # (the trait: 2026-12-04)
     assert album.LATER_COSMETIC_COLUMNS == album.LATER_COLUMNS[:2]               # what the collection's value reads
     assert album.NEW_COLUMNS == (("pet_album", "frame", "VARCHAR(16) NOT NULL DEFAULT ''"),
                                  ("pet_album", "holo_partial", "BOOLEAN NOT NULL DEFAULT FALSE"),
                                  ("pet_album", "aura", "VARCHAR(16) NOT NULL DEFAULT ''"),
                                  ("pet_album", "aura_perc", "NUMERIC NOT NULL DEFAULT 0"),
                                  ("pet_album", "mission_perc", "NUMERIC NOT NULL DEFAULT 0"),
-                                 ("pet_album", "effect", "VARCHAR(24) NOT NULL DEFAULT ''"))
-    later = ("frame", "holo_partial", "aura", "aura_perc", "mission_perc", "effect")
+                                 ("pet_album", "effect", "VARCHAR(24) NOT NULL DEFAULT ''"),
+                                 ("pet_album", "trait", "VARCHAR(16) NOT NULL DEFAULT ''"))
+    later = ("frame", "holo_partial", "aura", "aura_perc", "mission_perc", "effect", "trait")
     assert {column: definition for _, column, definition in album.NEW_COLUMNS} == {
         column: definition for table, column, definition in pets.NEW_COLUMNS if column in later}
     assert set(album.LATER_DEFAULTS) == {column for column, _ in album.LATER_COLUMNS}

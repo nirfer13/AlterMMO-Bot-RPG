@@ -410,6 +410,11 @@ async def _fight(scene: _Tracked, hunter: Any, deity: Deity, *, test: bool) -> f
     # (A test fight only shows the potions: they wait for his real fight, as the glass does.)
     pet, quaffed = potions.pour_one(bot, hunter.id, pet, consume=not test)
     await potions.say_felt(scene, [hunter], quaffed)
+    from . import traits
+
+    # (the companion's character trait, its notes, the slow clamp - features/traits; a test only shows them)
+    pet, trait_fight = await traits.fight_start_one(scene, hunter, pet, kind=traits.KIND_DEITY, poured=quaffed,
+                                                    consume=not test)
     power = (await petpowers.abilities(bot, [hunter])).get(int(hunter.id), "")
     dust = await items.reserve_dust(bot, [hunter])  # (read now: nothing waits for the database in a round)
     hp = max(MIN_HP, boss._scaled_hp(HP, float(mods.get("hp_boost_perc", 0) or 0)
@@ -454,12 +459,13 @@ async def _fight(scene: _Tracked, hunter: Any, deity: Deity, *, test: bool) -> f
         if await items.dust_saves(scene, dust, hunter, timed_out=timed_out):
             hp += 1  # the sentence counts for nothing: one more to write
             continue
-        return await _lost(scene, hunter, deity, quote, dust, timed_out=timed_out, test=test, mods=mods)
-    return await _won(scene, hunter, deity, mods, pet, dust, test=test)
+        return await _lost(scene, hunter, deity, quote, dust, timed_out=timed_out, test=test, mods=mods,
+                           trait_fight=trait_fight)
+    return await _won(scene, hunter, deity, mods, pet, dust, test=test, trait_fight=trait_fight)
 
 
 async def _lost(scene: _Tracked, hunter: Any, deity: Deity, quote: Quote, dust: Any, *, timed_out: bool,
-                test: bool, mods: dict[str, Any] | None = None) -> fight_types.FightResult:
+                test: bool, mods: dict[str, Any] | None = None, trait_fight: Any = None) -> fight_types.FightResult:
     bot, channel = scene.bot, scene.channel
     fightlog.lost(channel, timed_out=timed_out)
     challenge.fight_over(channel)  # (decided: the channel is free at once)
@@ -471,6 +477,9 @@ async def _lost(scene: _Tracked, hunter: Any, deity: Deity, quote: Quote, dust: 
         # (the shared day first: an injury of the loss perks must not take the day of this fight)
         await bond.credit_fighters(scene, [hunter])
         shrine = await shrineperks.after_loss(bot, [hunter], mods or {})
+    if trait_fight is not None:  # (the traits' lines go into the loss message; nothing in a test)
+        await trait_fight.finish(False)
+        shrine += trait_fight.closing_text()
     scene.sent.clear()  # (the panel goes under what is said from here on)
     lines = [MSG_LOST.format(name=deity.name, player_id=int(hunter.id)),
              (MSG_LOST_SLOW if timed_out else MSG_LOST_WRONG).format(text=quote.text, author=quote.author)]
@@ -487,12 +496,14 @@ async def _lost(scene: _Tracked, hunter: Any, deity: Deity, quote: Quote, dust: 
     if not test:
         await bot.log_to_owner(LOG_LOST.format(name=hunter.name, deity=deity.name))
         await bond.after_fight(scene, [hunter], credited=True)
+    if trait_fight is not None:
+        await trait_fight.close()
     await _with_panel(scene)
     return lost
 
 
 async def _won(scene: _Tracked, hunter: Any, deity: Deity, mods: dict[str, Any], pet: dict[str, Any], dust: Any, *,
-               test: bool) -> fight_types.FightResult:
+               test: bool, trait_fight: Any = None) -> fight_types.FightResult:
     """The deity is beaten: from here on nothing may turn the victory into a failure."""
     bot, channel = scene.bot, scene.channel
     fightlog.won(channel)
@@ -516,9 +527,13 @@ async def _won(scene: _Tracked, hunter: Any, deity: Deity, mods: dict[str, Any],
     await boss._guarded(bot, "ogłoszenie zwycięstwa", scene.send(text, allowed_mentions=_mentions(hunter)))
     await boss._guarded(bot, "punkty rankingowe", database.update_ranking_table(
         bot, hunter.id, DEITY_RARITY, mods.get("points_boost", 0)))
+    from . import traits
+
+    if trait_fight is not None:  # (the traits' lines go into the drop embed: traits.rewards)
+        await trait_fight.finish(True)
     # Every companion of this win brings the Kaligrafia skryby (owner, 2026-12-03: "dostępna tylko po
     # wypadnięciu towarzysza z kronikarza"; pets.egg_effect) - the loot's egg and Pani martwych wód.
-    with pets.egg_effect("kaligrafia"):
+    with pets.egg_effect("kaligrafia"), traits.rewards(scene, [hunter], trait_fight):
         drop = await boss._guarded(bot, "łup", boss.rand_loot(
             scene, DEITY_RARITY, hunter, float(mods.get("drop_boost_perc", 0) or 0) + pet["DROP_PERC"],
             **boss.shrine_loot(mods)), default="")
@@ -526,6 +541,8 @@ async def _won(scene: _Tracked, hunter: Any, deity: Deity, mods: dict[str, Any],
             await _gift(scene, hunter)
     await bot.log_to_owner(LOG_WON.format(name=hunter.name, deity=deity.name, drop=drop or ""), ping=True)
     await bond.after_fight(scene, [hunter])
+    if trait_fight is not None:
+        await trait_fight.close()
     await _with_panel(scene)
     return won
 

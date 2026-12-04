@@ -17,6 +17,11 @@ its frame result (``S1``, ``R9-A`` ... of the pet's own class; ``baza`` = the
 base frame of the class): the owner's way to look at the cards and to put a
 mistake right - players get their cosmetics only from the rolls of a new egg.
 
+``!towarzysz @gracz`` shows another player's companion (no buttons) - its
+character trait too (owner, 2026-12-04: "inni mogą zobaczyć cechę").
+``!DajCeche @gracz <cecha|neutralny|brak>`` (administrators) sets the character
+trait of a member's active pet (``traits.set_trait``) - QA and screenshots.
+
 ``!DajMitycznegoTowarzysza @gracz <Void|Nereth>`` (administrators) gives a
 mythic egg of that species (``pets.give_mythic_egg``: at his side, else the
 pouch, else a free stable place; announced like every mythic egg) - for the
@@ -33,7 +38,7 @@ from discord.ext import commands
 
 from ..core import challenge, guards, io, ui
 from ..core.scene import Scene
-from ..features import bossdetect, patrons, petcards, pets, rarest
+from ..features import bossdetect, patrons, petcards, pets, rarest, traits
 
 log = logging.getLogger(__name__)
 
@@ -75,6 +80,19 @@ MSG_EFFECT_NO_PET = "<@{player_id}> nie ma przy sobie towarzysza - nie ma komu d
 MSG_EFFECT_NO_COLUMN = ("W tabeli PETS nie ma kolumny EFFECT (nie udało się jej dodać przy starcie bota), więc "
                         "efektu nie da się ustawić. Uruchom bota ponownie - kolumnę dodaje sam przy starcie.")
 MSG_EFFECT_WHO = "Podaj gracza: **!DajEfekt @gracz mgla** (albo jego ID)."
+
+# -- !DajCeche (administrators) ---------------------------------------------------------
+MSG_TRAIT_SET = ("Towarzysz gracza <@{player_id}> (PET_ID {pet_id}) ma teraz charakter **{trait}**. "
+                 "Widać to w oknie towarzysza (**!towarzysz**).")
+MSG_TRAIT_CLEARED = ("Towarzysz gracza <@{player_id}> (PET_ID {pet_id}) nie ma już charakteru (jak towarzysze "
+                     "wykluci przed jego wprowadzeniem).")
+MSG_TRAIT_BAD = ("Nie ma cechy **{given}**. Możliwe: {ids}, **neutralny** albo **brak**, np. "
+                 "**!DajCeche @gracz kleptoman**.")
+MSG_TRAIT_NO_PET = "<@{player_id}> nie ma przy sobie towarzysza - nie ma komu dać charakteru."
+MSG_TRAIT_EGG = "Towarzysz <@{player_id}> to jeszcze jajko - charakter dostaje się przy wykluciu."
+MSG_TRAIT_NO_COLUMN = ("W tabeli PETS nie ma kolumny TRAIT (nie udało się jej dodać przy starcie bota), więc "
+                       "charakteru nie da się ustawić. Uruchom bota ponownie - kolumnę dodaje sam przy starcie.")
+MSG_TRAIT_WHO = "Podaj gracza i cechę: **!DajCeche @gracz kleptoman** (albo ID gracza)."
 
 
 def _player_id_of(text: str) -> int | None:
@@ -154,9 +172,16 @@ class PetsCog(commands.Cog, name="Pets"):
     async def toggle_boss_warnings(self, ctx: commands.Context) -> None:
         await bossdetect.toggle(Scene.from_ctx(ctx))
 
-    @commands.command(name="towarzysz", aliases=['t'], brief="Shows author's pet.")
+    @commands.command(name="towarzysz", aliases=['t'], brief="Shows author's pet (or another player's: !towarzysz @gracz).")
     @guards.unless_busy(read_only=True)
-    async def show_pet(self, ctx: commands.Context) -> None:
+    async def show_pet(self, ctx: commands.Context, gracz: str = "") -> None:
+        # (Another player's companion - its character trait too - without the buttons: owner, 2026-12-04.
+        # A mention or an id; anything else shows his own, as the extra words always did.)
+        other_id = _player_id_of(gracz) if gracz else None
+        other = await self.bot.member(other_id) if other_id and other_id != ctx.author.id else None
+        if other is not None:
+            await pets.show_pet(Scene.from_ctx(ctx), other, buttons=False)
+            return
         await pets.show_pet(Scene.from_ctx(ctx), ctx.author)
 
     # (stable=True, here and on the two commands below: the stable also works during the
@@ -412,6 +437,34 @@ class PetsCog(commands.Cog, name="Pets"):
                           allowed_mentions=quiet)
         else:
             await io.send(ctx.channel, MSG_EFFECT_CLEARED.format(player_id=player_id, pet_id=now["pet_id"]),
+                          allowed_mentions=quiet)
+
+    @commands.command(name="DajCeche", aliases=["DajCechę"],
+                      brief="Set the character trait (an id, neutralny or brak) of a member's active pet (admin).")
+    @guards.owner_or_admin()
+    async def give_trait(self, ctx: commands.Context, player: str = "", trait: str = "") -> None:
+        player_id = _player_id_of(player)
+        if player_id is None or not trait:
+            await io.send(ctx.channel, MSG_TRAIT_WHO)
+            return
+        status, now = await traits.set_trait(self.bot, player_id, trait)
+        quiet = discord.AllowedMentions.none()
+        if status == "bad_trait":
+            await io.send(ctx.channel, MSG_TRAIT_BAD.format(
+                given=discord.utils.escape_markdown(trait[:32]),
+                ids=", ".join(f"**{key}** ({item.name})" for key, item in traits.TRAITS.items())))
+        elif status == "no_trait_column":
+            await io.send(ctx.channel, MSG_TRAIT_NO_COLUMN)
+        elif status == "alone":
+            await io.send(ctx.channel, MSG_TRAIT_NO_PET.format(player_id=player_id), allowed_mentions=quiet)
+        elif status == "egg":
+            await io.send(ctx.channel, MSG_TRAIT_EGG.format(player_id=player_id), allowed_mentions=quiet)
+        elif now["trait"]:
+            await io.send(ctx.channel, MSG_TRAIT_SET.format(player_id=player_id, pet_id=now["pet_id"],
+                                                            trait=traits.name_of(now["trait"])),
+                          allowed_mentions=quiet)
+        else:
+            await io.send(ctx.channel, MSG_TRAIT_CLEARED.format(player_id=player_id, pet_id=now["pet_id"]),
                           allowed_mentions=quiet)
 
     @commands.command(name="createPetOwnersDatabase",

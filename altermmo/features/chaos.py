@@ -440,15 +440,19 @@ async def _finish(scene: "Scene", defenders: list[Defender], *, signed_up: int) 
     log.info("Chaos won by %s.", [(defender.member.id, defender.beaten, defender.hearts) for defender in winners])
     await scene.send(MSG_WON.format(names=", ".join(f"**{defender.name}**" for defender in winners)))
     boost = signed_up * BOOST_PER_DEFENDER
-    for number, defender in enumerate(winners, start=1):
-        last = number == len(winners)
-        try:
-            await daily.rand_loot(scene, 2 if defender.unhurt else 1, defender.member, boost, panel=last)
-        except asyncio.CancelledError:
-            raise
-        except Exception:  # noqa: BLE001 - one failed drop must not take the others' loot
-            log.exception("Chaos: the loot of %s failed.", defender.member.id)
-            await scene.bot.log_to_owner(f"Napad na wioskę: błąd przy łupie gracza <@{defender.member.id}> - "
-                                         "sprawdź log.")
-            if last:  # (the drop that was to close the event: the closing line comes all the same)
-                await scene.send(events.MSG_EVENT_OVER, **events._closing(scene))
+    from . import traits
+
+    # (a shared reward: Kleptoman / Hojny settle before the last drop embed - features/traits)
+    with traits.rewards(scene, [defender.member for defender in winners]):
+        for number, defender in enumerate(winners, start=1):
+            last = number == len(winners)
+            try:
+                await daily.rand_loot(scene, 2 if defender.unhurt else 1, defender.member, boost, panel=last)
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 - one failed drop must not take the others' loot
+                log.exception("Chaos: the loot of %s failed.", defender.member.id)
+                await scene.bot.log_to_owner(f"Napad na wioskę: błąd przy łupie gracza <@{defender.member.id}> - "
+                                             "sprawdź log.")
+                if last:  # (the drop that was to close the event: the closing line comes all the same)
+                    await scene.send(events.MSG_EVENT_OVER, **events._closing(scene))

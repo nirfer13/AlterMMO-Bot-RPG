@@ -109,7 +109,7 @@ import discord
 
 from ..core import challenge, ui, waiting
 from ..core.db import DatabaseUnavailable
-from . import hub, patrons, petcards, pets, shortcuts
+from . import hub, patrons, petcards, pets, shortcuts, traits
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -164,14 +164,19 @@ LATER_STAT_COLUMNS: tuple[tuple[str, str], ...] = (
 LATER_EFFECT_COLUMNS: tuple[tuple[str, str], ...] = (
     ("EFFECT", "VARCHAR(24) NOT NULL DEFAULT ''"),
 )
-LATER_COLUMNS: tuple[tuple[str, str], ...] = LATER_COSMETIC_COLUMNS + LATER_STAT_COLUMNS + LATER_EFFECT_COLUMNS
+#: ... and the character trait of 2026-12-04 (``features/traits``): copied like every stat, inert in the album.
+LATER_TRAIT_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("TRAIT", "VARCHAR(16) NOT NULL DEFAULT ''"),
+)
+LATER_COLUMNS: tuple[tuple[str, str], ...] = (LATER_COSMETIC_COLUMNS + LATER_STAT_COLUMNS + LATER_EFFECT_COLUMNS
+                                              + LATER_TRAIT_COLUMNS)
 #: The defaults of :data:`LATER_COLUMNS`.  When such a column could not be added to an existing
 #: album (start-up, ``schema.add_new_columns``), :func:`keep` leaves it out for a pet whose value
 #: IS the default (nothing is lost); a pet that really has a frame / partial Holo / an aura /
 #: "Zaradność" is not kept - the sacrifice is refused (:class:`NotSaved`) rather than the entry
 #: losing what the pet had.
 LATER_DEFAULTS: dict[str, Any] = {"FRAME": "", "HOLO_PARTIAL": False, "EFFECT": "", "AURA": "", "AURA_PERC": 0,
-                                  "MISSION_PERC": 0}
+                                  "MISSION_PERC": 0, "TRAIT": ""}
 #: Every copied column (:func:`keep` copies those the pet's row has).
 SNAPSHOT_COLUMNS: tuple[tuple[str, str], ...] = BASE_COLUMNS + LATER_COLUMNS
 
@@ -466,6 +471,8 @@ MSG_SPECIES_PLACEHOLDER = "Przejdź do…"
 MSG_EGGS_OPTION = "Jajka"
 EGGS_OPTION = "#eggs"
 MSG_ADDED = "W albumie od: {when}"
+#: The entry's character trait (2026-12-04; Neutralny too, nothing for a pet that hatched before the traits).
+MSG_ENTRY_TRAIT = "Charakter: **{name}**"
 CLASS_NAMES: dict[str, str] = {"M": "Mityczny", "U": "Ultra Shiny", "S": "Shiny", "": "Zwykły"}
 CLASS_COLOURS: dict[str, int] = {"M": 0xFF4815, "U": 0xFF8D15, "S": 0xFFDD00, "": 0xFFFFFC}
 
@@ -702,6 +709,8 @@ def entry_embed(row: Any, position: int, total: int, rows: Sequence[Any] | None 
         lines.append(f"Folia: **{foil_names[look.foil]}**")
     if effect := petcards.effect_name(petcards.effect_of(row)):
         lines.append(f"Efekt: **{effect}**")
+    if trait := traits.name_of(traits.stored_trait(row)):   # (the character trait, 2026-12-04)
+        lines.append(MSG_ENTRY_TRAIT.format(name=trait))
     added = row["added_at"]
     if added is not None:
         lines.append(MSG_ADDED.format(when=ui.when(added, "f")))

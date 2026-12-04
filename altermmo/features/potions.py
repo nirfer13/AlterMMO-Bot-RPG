@@ -226,6 +226,25 @@ def restore_tracked(bot: "AlterBot") -> list[int]:
         return []
 
 
+def note_again(bot: "AlterBot", player_id: Any, kinds: Iterable[Kind]) -> bool:
+    """The potions ``kinds`` the player drank for the fight starting now wait for his NEXT fight too.
+
+    The Alchemik's trait (``features/traits/static.py``, owner 2026-12-04): a potion that "did not get used up"
+    - it works now and is noted again, as if drunk once more (nothing is taken from his items).  True when
+    noted.  Never raises.
+    """
+    try:
+        drunk = _drunk(bot)
+        noted = drunk.setdefault(str(int(getattr(player_id, "id", player_id))), {})
+        for kind in kinds:
+            noted.setdefault(kind.item, time.time())
+        bot.store.runtime_set(_KEY, drunk)
+        return True
+    except Exception:  # noqa: BLE001 - the potion is simply used up then
+        log.exception("Potions: could not note the kept potions of %s.", player_id)
+        return False
+
+
 async def say_felt(scene: "Scene", players: Iterable[Any], poured: dict[int, list[Kind]]) -> bool:
     """The line before the countdown: who fights strengthened, by which potions.  Never raises.
 

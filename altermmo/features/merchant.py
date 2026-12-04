@@ -187,6 +187,8 @@ class Purchase:
     sold: bool
     text: str = ""
     failed: bool = False
+    #: What he paid (a Sknera less than ``Offer.price``: ``traits.merchant_price``); None: nothing / the price.
+    price: int | None = None
 
 
 # egg pouch
@@ -516,28 +518,46 @@ async def buy(scene: Scene, offer: Offer) -> Purchase:
     reason = await offer.ware.check(bot, int(player.id), offer)
     if reason is not None:
         return Purchase(False, reason)
-    paid, have = await pets.take_scrolls(bot, player.id, offer.price)
+    from . import traits
+
+    # (a Sknera at his side pays less - owner, 2026-12-04: features/traits; the others the visit's price)
+    price = await traits.merchant_price(bot, player, offer.price)
+    paid, have = await pets.take_scrolls(bot, player.id, price)
     if not paid:
-        return Purchase(False, MSG_POOR.format(name=offer.name, price=scrolls(offer.price), have=scrolls(have)))
+        return Purchase(False, MSG_POOR.format(name=offer.name, price=scrolls(price), have=scrolls(have)))
     try:
         handed, text = await offer.ware.hand(scene, offer)
     except Exception as exc:  # noqa: BLE001 - paid: the ware counts as sold, the owner checks
-        log.exception("Merchant: %s paid %s for %s, but the hand-over failed.", player.id, offer.price, offer.ware.id)
-        await bot.log_to_owner(LOG_FAILED.format(player_id=player.id, price=scrolls(offer.price), name=offer.name,
+        log.exception("Merchant: %s paid %s for %s, but the hand-over failed.", player.id, price, offer.ware.id)
+        await bot.log_to_owner(LOG_FAILED.format(player_id=player.id, price=scrolls(price), name=offer.name,
                                                  error=type(exc).__name__), ping=True)
-        return Purchase(True, MSG_FAILED, failed=True)
+        return Purchase(True, MSG_FAILED, failed=True, price=price)
     if not handed:
         try:
-            await pets.return_scrolls(bot, player.id, offer.price)
+            await pets.return_scrolls(bot, player.id, price)
         except Exception as exc:  # noqa: BLE001 - the player must not lose the scrolls unnoticed
-            log.exception("Merchant: %s scrolls of %s could not be given back.", offer.price, player.id)
-            await bot.log_to_owner(LOG_NOT_RETURNED.format(player_id=player.id, price=scrolls(offer.price),
+            log.exception("Merchant: %s scrolls of %s could not be given back.", price, player.id)
+            await bot.log_to_owner(LOG_NOT_RETURNED.format(player_id=player.id, price=scrolls(price),
                                                            name=offer.name, error=type(exc).__name__), ping=True)
         log.info("Merchant: %s could not get %s after paying; %s scrolls given back.", player.id, offer.ware.id,
-                 offer.price)
+                 price)
         return Purchase(False, text)
-    log.info("Merchant: %s (%s) bought %s for %s scrolls.", player, player.id, offer.ware.id, offer.price)
-    return Purchase(True, text)
+    log.info("Merchant: %s (%s) bought %s for %s scrolls%s.", player, player.id, offer.ware.id, price,
+             f" (a Sknera: listed {offer.price})" if price != offer.price else "")
+    return Purchase(True, text, price=price)
+
+
+def bought_line(member: Any, offer: Offer, purchase: Purchase) -> str:
+    """The public line of a purchase: the price he paid - a Sknera's lower one, with the listed one struck."""
+    paid = offer.price if purchase.price is None else int(purchase.price)
+    price = scrolls(paid)
+    detail = purchase.text
+    if paid < offer.price:
+        from .traits import static
+
+        price = f"~~{scrolls(offer.price)}~~ {price}"
+        detail = (detail + static.MSG_STINGY_DEAL.format(saved=scrolls(offer.price - paid))).strip()
+    return MSG_BOUGHT.format(mention=member.mention, name=offer.name, price=price, detail=detail)
 
 
 # -- the pictures --------------------------------------------------------------------------
@@ -683,8 +703,7 @@ async def spawn_merchant(scene: Scene) -> list[Offer]:
                 if purchase.failed:
                     await ui.reply(click.interaction, purchase.text)
                 else:
-                    await scene.send(MSG_BOUGHT.format(mention=member.mention, name=offer.name,
-                                                       price=scrolls(offer.price), detail=purchase.text))
+                    await scene.send(bought_line(member, offer, purchase))
         finally:
             if still_here(bot):
                 state.close_event()

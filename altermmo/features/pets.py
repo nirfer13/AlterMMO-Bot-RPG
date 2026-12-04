@@ -156,6 +156,7 @@ import discord
 from ..core import challenge, clock, io, timing, ui, waiting
 from ..settings import ASSETS_DIR, COMMAND_PREFIX
 from . import achievements, auras, bond, bossdetect, items, modifiers, patrons, petcards, petpowers, shrineperks
+from . import traits
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -246,7 +247,8 @@ SCHEMA: tuple[str, ...] = (
            AURA VARCHAR(16) NOT NULL DEFAULT '',
            AURA_PERC NUMERIC NOT NULL DEFAULT 0,
            MISSION_PERC NUMERIC NOT NULL DEFAULT 0,
-           EFFECT VARCHAR(24) NOT NULL DEFAULT ''
+           EFFECT VARCHAR(24) NOT NULL DEFAULT '',
+           TRAIT VARCHAR(16) NOT NULL DEFAULT ''
        )""",
 )
 
@@ -277,6 +279,9 @@ NEW_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("pets", "mission_perc", "NUMERIC NOT NULL DEFAULT 0"),
     # The monster-specific effect of a companion (2026-12-03, ``petcards.EFFECTS``): '' = none.
     ("pets", "effect", "VARCHAR(24) NOT NULL DEFAULT ''"),
+    # The companion's character trait (2026-12-04, ``features/traits``): '' = hatched before the traits,
+    # 'neutralny' = rolled without one, else the trait's id.
+    ("pets", traits.TRAIT_COLUMN, traits.TRAIT_DEFINITION),
 )
 #: The columns of ``PETOWNER`` the merchant's stable places and egg pouch need (all there, or
 #: those goods are off and the stable keeps its four places: :func:`upgrades_available`).
@@ -299,6 +304,9 @@ AURA_COLUMNS: tuple[str, ...] = ("aura", "aura_perc")
 #: The effect's column of ``PETS`` (:func:`effect_columns_available`; without it no egg gets an effect
 #: - :func:`_insert_egg` drops the key - and ``!DajEfekt`` refuses).
 EFFECT_COLUMNS: tuple[str, ...] = ("effect",)
+#: The character trait's column of ``PETS`` (``traits.columns_available``; without it no pet hatches with a
+#: trait - :func:`_grow_in` asks the row's keys - none is shown or read before a fight, ``!DajCeche`` refuses).
+TRAIT_COLUMNS: tuple[str, ...] = traits.TRAIT_COLUMNS
 #: The column of "Zaradność w zleceniach" (read through the row's keys: a ``PETS`` row without it gets
 #: no point into it, see :func:`_stats_of`).
 MISSION_PERC_COLUMN = "mission_perc"
@@ -860,6 +868,8 @@ _SQL_SAVE_PET_MISSION = """UPDATE PETS SET PET_LVL = $2, PET_SKILLS = $3, VARIAN
                            WHERE PET_ID = $1"""
 #: The aura a pet hatched with / its growth (:func:`_grow_in`, in the level's transaction).
 _SQL_SAVE_AURA = "UPDATE PETS SET AURA = $2, AURA_PERC = $3 WHERE PET_ID = $1"
+#: The trait an egg hatched with (``features/traits``, 2026-12-04).
+_SQL_SAVE_TRAIT = "UPDATE PETS SET TRAIT = $2 WHERE PET_ID = $1"
 
 
 #: Which of the given columns the table the bot reads as ``PETS`` has.
@@ -1626,6 +1636,10 @@ def _pet_embed(player_id: int, pet: Any, items: Any, *, cosmetics: bool = True,
         skill_desc = "📜 **STATYSTYKI:**\n"
         skill_desc += f"Poziom: {level}\n"
         skill_desc += f"Talent: {_talent(_int(pet['pet_skills']))}\n"
+        # The character trait (owner, 2026-12-04): after the talent; seen by everybody.  A pet that hatched
+        # before the traits has none and no line.
+        if trait_line := traits.window_line(pet):
+            skill_desc += trait_line + "\n"
         # (No "Wygląd: Standard / Premium / Mityczny" line since 2026-11-23 - the owner: "Usuń
         # wzmiankę o wyglądzie standard premium".  QUALITY stays what picks the picture; a mythic
         # pet still says so below, in its title and by its colour.)
@@ -1792,8 +1806,9 @@ async def _shown(bot: "AlterBot", guild: Any, player: Any, pet: Any, items: Any,
     # Only a pet (or an egg) with something to show needs the answer (a bare id costs a lookup).
     cosmetics = ornaments_of(pet).any and await _is_supporter(bot, player)
     embed, source = _shown_embed(_pid(player), pet, items, cosmetics=cosmetics, away=away, pouch=pouch)
-    if until := await shrineperks.injured_until(bot, pet["pet_id"]):  # (a lost boss fight's perk)
-        embed.description = (embed.description or "") + shrineperks.MSG_SHOWN_INJURED.format(when=ui.when(until))
+    if until := await shrineperks.injured_until(bot, pet["pet_id"]):  # (a lost boss fight's perk; a Leń's sleep)
+        embed.description = (embed.description or "") + (traits.shown_injury(bot, pet["pet_id"], until)
+                                                         or shrineperks.MSG_SHOWN_INJURED.format(when=ui.when(until)))
     image = await _pet_card(bot, guild, pet, source, cosmetics=cosmetics, wait=wait,
                             bond_level=await _bond_level(bot, player, pet))
     if image is not None and image != source:
@@ -2862,7 +2877,9 @@ async def level_up_pet(scene: "Scene", player_id: Any, *, album_note: list[str] 
     player = player_id
     player_id = _pid(player_id)
     config = auras.load()
+    trait_config = traits.config()  # (read before the transaction, like the aura's: never raises)
     changes: list[auras.Change] = []
+    hatched_traits: list[str] = []
     async with scene.bot.db.transaction() as con:
         pet = await _active_pet(con, player_id, lock=True)
         if pet is None or _int(pet["pet_lvl"]) >= MAX_LEVEL:
@@ -2874,18 +2891,21 @@ async def level_up_pet(scene: "Scene", player_id: Any, *, album_note: list[str] 
             log.info("Pet %s of player %s: the level's chance is cut by its class (%s); no level.",
                      pet["pet_id"], player_id, petcards.tier_of(pet) or "ordinary")
             return False
-        level, add_skill = await _grow_in(con, pet, aura_config=config, aura_out=changes)
+        level, add_skill = await _grow_in(con, pet, aura_config=config, aura_out=changes,
+                                          trait_config=trait_config, trait_out=hatched_traits)
     log.info("Pet %s of player %s reached level %s (+%s talent).", pet["pet_id"], player_id, level, add_skill)
     into = aura_note if aura_note is not None else album_note
     if into is not None:
         into.extend(note for note in map(auras.note, changes) if note)
+        into.extend(note for note in map(traits.hatched_note, hatched_traits) if note)
     if album_note is not None:
         await _level_note(scene, player, player_id, album_note)
     return True
 
 
 async def _grow_in(con: Any, pet: Any, *, aura_config: auras.Config = auras.NO_AURAS,
-                   aura_out: list[auras.Change] | None = None) -> tuple[int, int]:
+                   aura_out: list[auras.Change] | None = None, trait_config: dict[str, Any] | None = None,
+                   trait_out: list[str] | None = None) -> tuple[int, int]:
     """One level for the (locked, below :data:`MAX_LEVEL`) pet ``pet``: ``(new level, talent added)``.
 
     The rule of every level-up: 2 talent points for a mythic pet, else 1-2,
@@ -2899,6 +2919,14 @@ async def _grow_in(con: Any, pet: Any, *, aura_config: auras.Config = auras.NO_A
     happened is appended to ``aura_out``; it is written by its own UPDATE
     (:data:`_SQL_SAVE_AURA`) in the same transaction.  A row without the
     aura's columns (the old table) has nothing rolled and nothing drawn.
+
+    Last, the character trait (owner, 2026-12-04, ``features/traits``): an
+    egg that hatches - and has no trait yet - rolls one with ``trait_config``
+    (``traits.config()``, read by the caller before its transaction; None
+    rolls nothing), with the traits' own dice (``traits.core.RNG``: no draw of
+    the level changes).  The rolled id (``neutralny`` too) is appended to
+    ``trait_out`` and written by its own UPDATE.  A row without the column, or
+    a chance of 0, rolls and draws nothing.
     """
     level = _int(pet["pet_lvl"])
     variant = _int(pet["variant"])
@@ -2922,6 +2950,14 @@ async def _grow_in(con: Any, pet: Any, *, aura_config: auras.Config = auras.NO_A
             log.info("Pet %s: aura %s %s (%s).", pet["pet_id"], change.stat, change.value, change.event)
             if aura_out is not None:
                 aura_out.append(change)
+    if level == 0 and trait_config is not None and _has_column(pet, traits.TRAIT_COLUMN) \
+            and not traits.stored_trait(pet):
+        rolled = traits.roll_trait(cfg=trait_config)
+        if rolled:
+            await con.execute(_SQL_SAVE_TRAIT, pet["pet_id"], rolled)
+            log.info("Pet %s hatched with the trait %s.", pet["pet_id"], rolled)
+            if trait_out is not None:
+                trait_out.append(rolled)
     return level + 1, add_skill
 
 

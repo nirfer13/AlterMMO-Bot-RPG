@@ -123,6 +123,60 @@ def _no_egg_effects(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_pet_traits(monkeypatch, tmp_path_factory):
+    """No pet hatches with a character trait - and no draw is made - unless a test asks (features/traits).
+
+    The owner's 50 % (``config/petTraits.json``) would change the notes, the windows and the stats of every
+    test that hatches an egg.  Every test starts with a config whose ``chance_percent`` is 0 (``roll_trait``
+    casts no die at all); a test of the traits writes its own (``pet_traits`` below) or sets a trait with
+    ``traits.set_trait``.  A bot without a database (the ``game`` fixture) reads no fighter's trait: against
+    its database that read would sit out the database layer's retries.
+    """
+    from altermmo.features.traits import core
+
+    config_dir = tmp_path_factory.getbasetemp() / "no-pet-traits"
+    if not config_dir.is_dir():
+        config_dir.mkdir()
+        (config_dir / core.CONFIG_FILE).write_text('{"chance_percent": 0}', encoding="utf-8")
+    monkeypatch.setattr(core, "CONFIG_DIR_PATH", config_dir)
+    core.reset()
+    real = core._read_present
+
+    async def read_present(bot, player_ids):
+        if not getattr(getattr(bot, "db", None), "_dsn", ""):
+            return {}
+        return await real(bot, player_ids)
+
+    monkeypatch.setattr(core, "_read_present", read_present)
+
+
+@pytest.fixture
+def pet_traits(monkeypatch, tmp_path):
+    """``pet_traits(chance_percent=..., **sections)`` writes a ``petTraits.json`` of the test's own; returns the config.
+
+    Points ``traits.core.CONFIG_DIR_PATH`` at a folder of the test: the numbers a test relies on are its own
+    (left out: the code's defaults), never the shipped file's.
+    """
+    import json
+
+    from altermmo.features.traits import core
+
+    folder = tmp_path / "pet-traits"
+    folder.mkdir()
+    (folder / core.CONFIG_FILE).write_text('{"chance_percent": 0}', encoding="utf-8")   # (until the test writes)
+    monkeypatch.setattr(core, "CONFIG_DIR_PATH", folder)
+    core.reset()
+
+    def write(chance_percent=100, **changes):
+        (folder / core.CONFIG_FILE).write_text(
+            json.dumps({"chance_percent": chance_percent, **changes}, ensure_ascii=False), encoding="utf-8")
+        core.reset()
+        return core.config()
+
+    return write
+
+
+@pytest.fixture(autouse=True)
 def _only_the_forest(monkeypatch, tmp_path_factory):
     """The Mroczny las event plays the forest unless a test asks for a variant (features/expeditions.py).
 
