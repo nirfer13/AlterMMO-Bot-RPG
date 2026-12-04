@@ -266,7 +266,7 @@ async def test_a_cleared_tower_floor_is_recorded_round_by_round(game, skills, no
         assert (entry.asked_id, entry.asked_name) == (hunter.id, "Ala")
         assert entry.typed == entry.word and entry.typed_by_id == hunter.id
         assert 0.0 <= entry.elapsed < 1.0 and entry.late is None and entry.late_state is LateState.NONE
-        assert entry.latency == 0.0 and entry.grace == pytest.approx(0.05) and not entry.disturbed
+        assert entry.latency == 0.0 and entry.grace == pytest.approx(challenge.TOLERANCE) and not entry.disturbed
         assert entry.prompt.startswith(f"{entry.number}. **Ala**: ") and entry.saved is None
     assert fightlog.open_fight(game.channel) is None and fightlog.pending() == (0, 0)
 
@@ -575,7 +575,13 @@ async def ask_round(game, player, *, turn=7, word="unik", timeout=0.05):
 
 
 async def test_an_answer_inside_the_grace_window_is_recorded_with_its_time(game, monkeypatch, caplog):
-    monkeypatch.setattr(challenge, "MIN_GRACE", 1.0)
+    """Since 2026-12-04 a round listens past its limit + tolerance only while it waits for its prompt's echo
+    (``challenge.ECHO_WAIT``): an answer heard then, but created after the limit, is recorded with its time."""
+    monkeypatch.setattr(challenge, "MIN_GRACE", 1.0)    # (no longer the round's: it changes nothing)
+    monkeypatch.setattr(challenge, "ECHO_WAIT", 1.0)
+    now = time.monotonic()
+    for index in range(challenge.FANOUT_MIN_SAMPLES):  # (echoes are known to come: this one never does)
+        challenge.note_fanout(0.0, now - index)
     player = game.add_member("Ala")
     fight = fightlog.begin(game.channel, fightlog.KIND_TOWER, [player], detail=5)
     game.say_later(player, "UNIK", 0.6)                 # heard by the round, but created after the limit
@@ -583,7 +589,8 @@ async def test_an_answer_inside_the_grace_window_is_recorded_with_its_time(game,
         result = await ask_round(game, player, timeout=0.1)
     assert result.outcome is challenge.Outcome.TIMEOUT
     entry = fight.rounds[0]
-    assert entry.outcome is Outcome.TIMEOUT and entry.elapsed is None and entry.grace == pytest.approx(1.0)
+    assert entry.outcome is Outcome.TIMEOUT and entry.elapsed is None
+    assert entry.grace == pytest.approx(challenge.TOLERANCE)
     assert entry.late.in_grace and entry.late.text == "UNIK" and entry.late_state is LateState.FOUND
     assert 0.55 < entry.late.after < 1.1 and entry.over == pytest.approx(entry.late.after - 0.1)
     assert fightlog.pending() == (0, 0)                 # (known already: nothing to wait for)

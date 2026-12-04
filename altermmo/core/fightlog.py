@@ -15,7 +15,9 @@ What is kept (in memory only, see the bounds below):
 * **the answer after the time is up**: when a round ends as a timeout the
   journal keeps listening for the first message of the asked player for
   :data:`LATE_WATCH` s (:func:`heard`), or until that player is asked the
-  next word, and records by how much it missed - or that nothing came;
+  next word, and records by how much it missed - or that nothing came; one
+  that was written in time and still came after the verdict is a WARNING and
+  a line in the owner's log channel (:data:`owner_hook`, owner 2026-12-04);
 * how the fight ended, and - for the owner who reads ``logs/altermmo.log`` -
   one INFO line per lost fight plus one per late answer;
 * **when every answer reached Discord and the bot** (:class:`Arrival`,
@@ -88,6 +90,9 @@ F = TypeVar("F", bound=Callable[..., Any])
 
 #: How long the journal listens for an answer after a round timed out (seconds).
 LATE_WATCH = 20.0
+#: An answer created at most this long after the limit was written in time (``challenge.TOLERANCE``;
+#: the same number - the journal cannot import the round's module, which imports it).
+IN_TIME_TOLERANCE = 0.25
 #: A fight is forgotten this long after it ended (or, never ended, after it began).
 EXPIRE_AFTER = 30 * 60.0
 #: Fights kept besides the last one of each player.
@@ -248,6 +253,9 @@ class Late:
     #: True when it arrived while the round was still listening (inside the grace window).
     in_grace: bool = False
     arrival: Arrival | None = None
+    #: Seconds after the round's verdict at which the bot got it (the late watch's; None: not known).
+    #: Not archived - the owner's alert about an answer written in time tells it (:func:`_report_in_time`).
+    heard_after: float | None = None
 
 
 @dataclass
@@ -327,6 +335,8 @@ class Round:
     watch_disturbed: bool = False
     #: The typed word was the one of this earlier round (it arrived after that round's time).
     stale_of: int | None = None
+    #: The owner was told that the late answer was written in time (:func:`_report_in_time`; not archived).
+    in_time_reported: bool = False
     prompt_id: int = 0
     prompt_at: datetime | None = None
     #: The bot's clock when sending the prompt returned, minus Discord's timestamp of it (seconds).
@@ -438,6 +448,11 @@ _tasks: set[asyncio.Task] = set()
 #: ``features/veterans.py`` counts the fighters' fights (owner, 2026-12-01: the experienced skip the rules).
 #: Synchronous and quick (it may only start background work); whatever it raises is swallowed.
 decided_hook: Callable[[Fight], None] | None = None
+
+#: Told (one Polish line for the owner's log channel) when an answer written IN TIME reached the bot only
+#: after its round's verdict (:func:`_report_in_time`; ``AlterBot.setup_hook`` sends it with
+#: ``log_to_owner``, no ping).  Synchronous and quick (it may only start background work); errors are swallowed.
+owner_hook: Callable[[str], None] | None = None
 
 
 def _never_raises(default: Any = None) -> Callable[[F], F]:
@@ -828,6 +843,7 @@ class RoundEntry(_NoRound):
         previous.late_state = LateState.FOUND
         entry.stale_of = previous.number
         log.info("%s", late_line(self.fight, previous))
+        _report_in_time(self.fight, previous)
 
     @_never_raises()
     def disrupted(self, *, gateway: bool = False, stall: float = 0.0) -> None:
@@ -848,6 +864,9 @@ class RoundEntry(_NoRound):
         entry.stall = max(float(stall), 0.0)
         if entry.late is not None and entry.late.in_grace:
             log.info("%s", late_line(self.fight, entry))  # (it used to be a DEBUG line of the round)
+        elif entry.late is not None:
+            # (heard while the round still looked into the channel's history: told now that it is a timeout)
+            _report_in_time(self.fight, entry)
 
 
 @_never_raises(NO_ROUND)
@@ -1106,7 +1125,66 @@ def _end_watch(watch: _Watch, state: LateState, late: Late | None = None) -> Non
         entry.watch_disturbed = bool(watch.net.disrupted_since(watch.started))
     if state is not LateState.STOPPED:
         log.info("%s", late_line(watch.fight, entry))
+    if late is not None:
+        _report_in_time(watch.fight, entry)
     _settle(watch.fight)  # (an ended fight waited for this answer to be archived)
+
+
+def written_in_time(entry: Round) -> bool:
+    """True when the late answer of ``entry`` was created within its limit (+ :data:`IN_TIME_TOLERANCE`).
+
+    Only for an answer that came after the round had stopped listening (not one
+    heard inside the round: that one was judged by the round itself).
+    """
+    late = entry.late
+    return (late is not None and not late.in_grace and entry.click is None
+            and late.after <= entry.limit + IN_TIME_TOLERANCE)
+
+
+#: The owner's alert (Polish, his log channel) about an answer written in time that came after the verdict.
+LOG_IN_TIME_LATE = ("⏱️ Odpowiedź napisana NA CZAS dotarła do bota dopiero po werdykcie „nie zdążyłeś”: "
+                    "{kind} | {who} | runda {turn}, słowo `{word}`, wpisano `{typed}` ({right}). Napisana "
+                    "{after:.2f} s po pokazaniu słowa przy limicie {limit:.2f} s (+{tolerance:.2f} s tolerancji); "
+                    "bot dostał ją {heard}.{grace}")
+#: ... its end when the removed extra second of listening (until 2026-12-04) would have caught the answer.
+LOG_IN_TIME_GRACE = " Dawna dodatkowa sekunda nasłuchu by ją złapała."
+#: That extra second (``challenge.MIN_GRACE`` as it was for the typed rounds).
+OLD_GRACE = 1.0
+
+
+def _report_in_time(fight: Fight, entry: Round) -> None:
+    """A timed-out round's late answer was written in time: WARNING + the owner is told (:data:`owner_hook`).
+
+    The removed second of listening after the limit (``challenge.MIN_GRACE``,
+    owner 2026-12-04) would have caught it - the owner wants to know whether
+    that ever happens.  Only for a round that ended as a timeout (an answer
+    the round still found in the channel's history made it answered); once
+    per round.  Never raises.
+    """
+    try:
+        if entry.outcome is not Outcome.TIMEOUT or not written_in_time(entry) or entry.in_time_reported:
+            return
+        entry.in_time_reported = True
+        late = entry.late
+        assert late is not None
+        heard = (f"{late.heard_after:.2f} s po ogłoszeniu końca czasu" if late.heard_after is not None
+                 else "dopiero po pokazaniu następnego słowa")
+        caught = late.heard_after is not None and late.heard_after <= OLD_GRACE
+        log.warning("In-time answer after the verdict: %s; received %s after the round ended%s.",
+                    late_line(fight, entry),
+                    f"{late.heard_after:.2f} s" if late.heard_after is not None else "only after the next prompt",
+                    " (the old second of grace would have caught it)" if caught else "")
+        hook = owner_hook
+        if hook is None:
+            return
+        hook(LOG_IN_TIME_LATE.format(
+            kind=kind_text(fight), who=f"{entry.asked_name or fighters_text(fight)} ({entry.asked_id})",
+            turn=entry.number, word=entry.word, typed=late.text,
+            right="dobre słowo" if answer_matches(entry, late.text) else "inne słowo",
+            after=late.after, limit=entry.limit, tolerance=IN_TIME_TOLERANCE, heard=heard,
+            grace=LOG_IN_TIME_GRACE if caught else ""))
+    except Exception:  # noqa: BLE001 - a by-product, see _never_raises
+        log.exception("Fight journal: the alert about an answer written in time failed (the fight is not affected).")
 
 
 def _expire(watch: _Watch) -> None:
@@ -1125,7 +1203,11 @@ def heard(message: Any) -> None:
     The first message the asked player writes on the fight's channel after
     the prompt ends the watch of that round.  Commands and complaints about
     lag are not answers and are skipped.  Nothing is consumed: the message
-    goes on to the commands and to every listener as before.  Never raises.
+    goes on to the commands and to every listener as before.  An answer that
+    was written in time (by Discord's stamps) but came only now - after the
+    verdict - is a WARNING and a line for the owner (:func:`_report_in_time`,
+    owner 2026-12-04: the round no longer listens a second past its limit).
+    Never raises.
     """
     if not _watches:
         return
@@ -1141,7 +1223,8 @@ def heard(message: Any) -> None:
             return
         after = (message.created_at - watch.entry.prompt_at).total_seconds()
         _end_watch(watch, LateState.FOUND, Late(after=after, text=_typed(watch.entry, text),
-                                                arrival=arrival_of(message)))
+                                                arrival=arrival_of(message),
+                                                heard_after=time.monotonic() - watch.started))
     except Exception:  # noqa: BLE001 - see the docstring
         log.exception("Fight journal: looking at a message failed.")
 
@@ -1216,8 +1299,9 @@ def _late_text(entry: Round) -> str:
         return (f"click {late.after:.2f} s after the layout, {late.after - entry.limit:.2f} s "
                 f"over the limit: {late.text!r}{when}")
     if late is not None:
+        when = " - written IN TIME, it reached the bot only after the verdict" if written_in_time(entry) else ""
         return (f"first message {late.after:.2f} s after the prompt, {late.after - entry.limit:.2f} s "
-                f"over the limit: {late.text!r}")
+                f"over the limit: {late.text!r}{when}")
     if entry.click is not None:
         return "no click in time"
     if entry.late_state is LateState.WATCHING:

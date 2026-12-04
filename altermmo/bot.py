@@ -436,6 +436,8 @@ class AlterBot(commands.Bot):
         self.net.attach(self)
         # Every fight round by round, with the times of the answers, for the owner's analyses.
         fightlog.configure_archive(self.settings.log_dir / "fights")
+        # An answer written in time that came after its round's verdict: the owner is told (no ping).
+        fightlog.owner_hook = lambda text: fightlog.spawn(self.log_to_owner(text), name="in-time-late-answer")
         # The players' own words on the boss channel, for the owner's feedback.
         feedback.configure(self.settings.log_dir / "feedback")
         self.supervisor.on_crash = self._report_loop_crash

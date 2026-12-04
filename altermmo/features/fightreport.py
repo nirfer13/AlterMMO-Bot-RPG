@@ -131,6 +131,9 @@ MSG_WHY_UNKNOWN = ("**Dlaczego:** nie mam zapisu tury, która rozstrzygnęła t�
                    "powiedzieć nic więcej.")
 
 VERDICT_LATE = "{answer} przyszła po czasie."
+#: An answer written in time (Discord's stamps) that reached the bot only after the round's verdict
+#: (``fightlog.written_in_time``; since 2026-12-04 the round ends at its limit - the owner is told of it).
+VERDICT_DELIVERED_LATE = "{answer} była na czas, ale dotarła do mnie dopiero po końcu tury."
 VERDICT_NOTHING = "na to pytanie nie dotarła do mnie żadna odpowiedź."
 VERDICT_SILENT = "w czasie tury nie dotarła odpowiedź."
 VERDICT_WRONG = "pomyłka w słowie - czas nie miał tu znaczenia."
@@ -144,6 +147,9 @@ VERDICT_WRONG_PLAYER = "odpisał ktoś inny, niż był pytany."
 
 DETAIL_LATE = ("wiadomość („{text}”) została utworzona na Discordzie **{after}** po moim pytaniu, czyli "
                "**{over} po limicie** (zaliczam odpowiedzi utworzone do {tolerance} po limicie).")
+DETAIL_DELIVERED_LATE = ("wiadomość („{text}”) została utworzona na Discordzie **{after}** po moim pytaniu, "
+                         "czyli w limicie (zaliczam odpowiedzi utworzone do {tolerance} po nim), ale Discord "
+                         "doręczył mi ją dopiero po ogłoszeniu wyniku tury.")
 DETAIL_LATE_OTHER = ("{first} („{text}”) została utworzona na Discordzie **{after}** po moim pytaniu, czyli "
                      "**{over} po limicie**, i nie było to wymagane słowo.")
 DETAIL_LATE_OTHER_SENTENCE = DETAIL_LATE_OTHER.replace("wymagane słowo", "wymagane zdanie")
@@ -468,6 +474,9 @@ def _detail(entry: Round, viewer_id: int | None) -> tuple[str, str]:
     late = entry.late
     if late is not None:
         numbers = {"text": _plain(late.text), "after": _s(late.after), "over": _s(late.after - entry.limit)}
+        if fightlog.answer_matches(entry, late.text) and fightlog.written_in_time(entry):
+            return (VERDICT_DELIVERED_LATE.format(answer=voice.answer),
+                    DETAIL_DELIVERED_LATE.format(tolerance=_s(challenge.TOLERANCE), **numbers))
         if fightlog.answer_matches(entry, late.text):
             return (VERDICT_LATE.format(answer=voice.answer),
                     DETAIL_LATE.format(tolerance=_s(challenge.TOLERANCE), **numbers))

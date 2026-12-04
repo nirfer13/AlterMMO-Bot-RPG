@@ -25,7 +25,13 @@ bot's own network latency, which matters a lot when a mythic boss allows 1.5 s.
 * when Discord handed the prompt on to the players' apps later than usual - the
   bot hears its own prompt come back over the gateway, the same fan-out the
   players' apps get - the limit grows by that delay (:func:`fanout_excess`,
-  owner, 2026-12-04), never by less than the slow-send rule gives.
+  owner, 2026-12-04), never by less than the slow-send rule gives;
+* the timeout is declared at the round's nominal end - :data:`TOLERANCE` after
+  its limit, counted from the moment the send of the prompt returned - with no
+  extra second of listening (owner, 2026-12-04: "nie zdążyłeś" came after the
+  player's answer); only a missing echo of the prompt (:data:`ECHO_WAIT`) holds
+  it back.  An answer written in time that comes after the verdict is reported
+  to the owner by the fight journal (``fightlog.heard``).
 """
 
 from __future__ import annotations
@@ -267,9 +273,16 @@ def round_running(channel: Any) -> Iterator[None]:
 
 #: Extra reaction time granted on top of the timeout, to absorb the tiny clock
 #: differences between Discord's servers stamping the prompt and the answer.
+#: :func:`ask` also declares a timeout this long after the limit (counted from the
+#: moment the send of the prompt returned) - and not a moment later (owner, 2026-12-04).
 TOLERANCE = 0.25
-#: How long to keep listening locally after the nominal timeout, so that a
-#: valid answer that is merely *delivered* late still counts.
+#: How long the raid (``features/chaos.py``), the scribe's quiz and the Żniwiarz's clicks keep listening
+#: after the limit, so that a valid answer merely *delivered* late still counts.  :func:`ask` used it too
+#: until 2026-12-04: the owner's report - "someone sends the right command and only then 'nie zdążyłeś'
+#: appears" - and the archive (in 700 answered rounds not one answer came after the send's return + the
+#: limit + :data:`TOLERANCE`; in 11 of 15 timeouts the player's late answer came inside that extra second,
+#: which only delayed the verdict).  A typed round now ends at its limit; an answer written in time that
+#: still comes after the verdict is reported to the owner by the fight journal (``fightlog.heard``).
 MIN_GRACE = 1.0
 MAX_GRACE = 3.0
 #: Event-loop stall (seconds) above which a timeout is not trusted.
@@ -715,9 +728,9 @@ async def _ask(bot: discord.Client, channel: discord.abc.Messageable, prompt_tex
         latency = getattr(bot, "latency", 0.0) or 0.0
         if latency != latency:  # NaN before the first heartbeat
             latency = 0.0
-        grace = min(MAX_GRACE, max(MIN_GRACE, 3 * latency))
         send_time = time.monotonic() - started
-        entry.sent(prompt, latency=latency, grace=grace, send_time=send_time)
+        # (the journal's "grace": how long the round listens after its limit - only the TOLERANCE now)
+        entry.sent(prompt, latency=latency, grace=TOLERANCE, send_time=send_time)
         # A slow send: the prompt probably reached the players late - their time grows by the excess.
         bonus = slow_send_bonus(send_time)
         if bonus > 0:
@@ -725,7 +738,10 @@ async def _ask(bot: discord.Client, channel: discord.abc.Messageable, prompt_tex
                      bonus)
             entry.stretched(bonus)
             timeout += bonus
-        deadline = time.monotonic() + timeout + grace
+        # The verdict comes at the nominal end of the round (owner, 2026-12-04): no extra second of listening
+        # - it only made "nie zdążyłeś" come after the player's (late) answer.  A late echo still adds
+        # ECHO_WAIT below; the journal listens on after the verdict (``entry.silent``).
+        deadline = time.monotonic() + timeout + TOLERANCE
         echo_judged = False   # (the prompt's echo came and its fan-out was judged - once)
         echo_waited = False   # (the round's time ran out before the echo: listened ECHO_WAIT s more - once)
         echo_slack = 0.0      # (that ECHO_WAIT, on the deadline until the echo comes)

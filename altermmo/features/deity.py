@@ -66,8 +66,8 @@ from ..core.challenge import Outcome
 from ..core.scene import Scene
 from ..core.state import BossInfo, EventType, OPEN_SIGN_UP_EVENTS
 from ..settings import ASSETS_DIR, CONFIG_DIR
-from . import (bond, boss, daily, database, feedback, fight_types, items, modifiers, petpowers, pets, shortcuts,
-               shrineperks, wine)
+from . import (bond, boss, daily, database, feedback, fight_types, items, lossmsg, modifiers, petpowers, pets,
+               shortcuts, shrineperks, wine)
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -470,9 +470,19 @@ async def _lost(scene: _Tracked, hunter: Any, deity: Deity, quote: Quote, dust: 
     fightlog.lost(channel, timed_out=timed_out)
     challenge.fight_over(channel)  # (decided: the channel is free at once)
     lost = fight_types.FightResult(won=False, losers_to_ban=[] if test else [hunter])
+    if not test:
+        await boss._decided(bot, lost)  # (part of the verdict: fought once - the restart-safe mark comes first)
+    # The loss next, before any bookkeeping (owner, 2026-12-04: "nie zdążyłeś" came after the answer);
+    # the shrine's and the traits' lines are put on it by an edit below (lossmsg), the panel at the end.
+    scene.sent.clear()  # (the panel goes under what is said from here on)
+    lines = [MSG_LOST.format(name=deity.name, player_id=int(hunter.id)),
+             (MSG_LOST_SLOW if timed_out else MSG_LOST_WRONG).format(text=quote.text, author=quote.author)]
+    if test:
+        lines.append(MSG_TEST_NOTE)
+    loss = await lossmsg.announce(scene, "\n".join(lines), mentions=_mentions(hunter),
+                                  what="Deity: the lost fight could not be announced.", logger=log)
     shrine = ""  # (the shrine's loss perks: a deity is the "next boss" too - features/shrineperks.py)
     if not test:
-        await boss._decided(bot, lost)
         await items.settle_dust(bot, dust)
         # (the shared day first: an injury of the loss perks must not take the day of this fight)
         await bond.credit_fighters(scene, [hunter])
@@ -480,19 +490,7 @@ async def _lost(scene: _Tracked, hunter: Any, deity: Deity, quote: Quote, dust: 
     if trait_fight is not None:  # (the traits' lines go into the loss message; nothing in a test)
         await trait_fight.finish(False)
         shrine += trait_fight.closing_text()
-    scene.sent.clear()  # (the panel goes under what is said from here on)
-    lines = [MSG_LOST.format(name=deity.name, player_id=int(hunter.id)),
-             (MSG_LOST_SLOW if timed_out else MSG_LOST_WRONG).format(text=quote.text, author=quote.author)]
-    if test:
-        lines.append(MSG_TEST_NOTE)
-    from . import traits  # (lazily; the traits' lines of the loss message stay within Discord's limit)
-
-    try:
-        await scene.send(traits.core.fit("\n".join(lines) + shrine), allowed_mentions=_mentions(hunter))
-    except asyncio.CancelledError:
-        raise
-    except Exception:  # noqa: BLE001 - the fight stays lost
-        log.exception("Deity: the lost fight could not be announced.")
+    await loss.close(shrine)  # (no view: _with_panel puts the link under the fight's last message)
     log.info("Deity fight%s lost by %s (%s).", " (test)" if test else "", hunter, "timeout" if timed_out
              else "mistake")
     if not test:

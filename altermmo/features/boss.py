@@ -54,7 +54,7 @@ from ..core import challenge, fightlog, io, timing, ui
 from ..core.challenge import Outcome
 from ..settings import ASSETS_DIR, CONFIG_DIR, says_command
 from . import (achievements, bond, boss_cycle, bossvariants, database, expsum, fight_types, general, godshards,
-               items, modifiers, patrons, shortcuts, shrineperks, xpsteal)
+               items, lossmsg, modifiers, patrons, shortcuts, shrineperks, xpsteal)
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -567,22 +567,18 @@ async def _decided(bot: "AlterBot", result: "fight_types.FightResult") -> None:
 _LOSS_MENTIONS = discord.AllowedMentions(everyone=False, roles=False, users=True)
 
 
-async def _say_lost(scene: "Scene", text: str, *, view: Any = None) -> None:
-    """Tell the channel the fight is lost; a message that cannot be sent changes nothing.
+async def _say_lost(scene: "Scene", text: str, *, view: Any = None) -> "lossmsg.LossMessage":
+    """Tell the channel the fight is lost - at once, before its bookkeeping (owner, 2026-12-04: ``lossmsg``).
 
-    ``view``: the buttons of the message - the fight's last one gets "Wróć do Panelu gry"
-    (``shortcuts.with_panel``).  The text is kept within Discord's limit, whole lines (the traits' lines of
-    every fighter end it: ``traits.core.fit``).
+    A message that cannot be sent changes nothing (the fight stays lost - it
+    used to become "interrupted": a second go).  Returns the message's handle:
+    ``close(lines, view=closing)`` appends the shrine's and the traits' lines
+    and puts "Wróć do Panelu gry" under it once the bookkeeping is done
+    (``view``: the whole closing right away instead).  The text is kept within
+    Discord's limit, whole lines (``traits.core.fit``).
     """
-    from . import traits  # (lazily: traits builds on pets, pets on this module)
-
-    try:
-        await scene.send(traits.core.fit(text), allowed_mentions=_LOSS_MENTIONS,
-                         **({"view": view} if view is not None else {}))
-    except asyncio.CancelledError:
-        raise
-    except Exception:  # noqa: BLE001 - the fight stays lost (it used to become "interrupted": a second go)
-        log.exception("Could not announce the lost boss fight.")
+    return await lossmsg.announce(scene, text, mentions=_LOSS_MENTIONS, view=view,
+                                  what="Could not announce the lost boss fight.", logger=log)
 
 
 async def _guarded(bot: "AlterBot", what: str, awaitable: Awaitable[Any], default: Any = None) -> Any:
@@ -1561,18 +1557,19 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
         fightlog.lost(channel, timed_out=timed_out)
         challenge.fight_over(channel)  # (decided: the channel is free at once)
         lost = fight_types.FightResult(won=False, losers_to_ban=banned)
-        await _decided(bot, lost)
+        await _decided(bot, lost)  # (part of the verdict: a boss is fought once - the restart-safe mark comes first)
+        # The loss next, before any bookkeeping (owner, 2026-12-04: "nie zdążyłeś" came after the answer);
+        # the shrine's and the traits' lines and "Wróć do Panelu gry" are put on it by an edit (lossmsg).
+        loss = await _say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST)
         await items.settle_dust(bot, dust)
         # (the shared day first: an injury of the loss perks must not take the day of this fight)
         closing = await _closing(scene, [hunter])  # (the fight's last message: "Wróć do Panelu gry")
         shrine = await shrineperks.after_loss(bot, [hunter], mods)  # (the shrine's loss perks: once, here)
         await trait_fight.finish(False)  # (the traits' lines go into the loss message)
-        shrine += trait_fight.closing_text()
+        await loss.close(shrine + trait_fight.closing_text(), view=closing)
         if timed_out:
-            await _say_lost(scene, MSG_TOO_SLOW_LOST + shrine, view=closing)
             line = hunter.name + " nie zdążył wpisać komend i boss uciekł."
         else:
-            await _say_lost(scene, MSG_MISTAKE_LOST + shrine, view=closing)
             line = hunter.name + " pomylił się i nie zabił bossa."
         await _report_lost_fight(bot, line, [hunter], rarity, is_player_boss, player_boss)
         log.info("Single boss fight lost by %s (%s) in turn %s.", hunter, "timeout" if timed_out else "mistake", turn)
@@ -2218,14 +2215,15 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
         fightlog.lost(channel, timed_out=timed_out)
         challenge.fight_over(channel)  # (decided: the channel is free at once)
         lost = fight_types.FightResult(won=False, losers_to_ban=banned)
-        await _decided(bot, lost)
+        await _decided(bot, lost)  # (part of the verdict: a boss is fought once - the restart-safe mark comes first)
+        # The loss next, before any bookkeeping (owner, 2026-12-04); completed by an edit below (lossmsg).
+        loss = await _say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST)
         await items.settle_dust(bot, dust)
         # (the shared day first: an injury of the loss perks must not take the day of this fight)
         closing = await _closing(scene, players)  # (the fight's last message)
         shrine = await shrineperks.after_loss(bot, players, mods)  # (every member: the ban's scope)
         await trait_fight.finish(False)  # (the traits' lines go into the loss message)
-        shrine += trait_fight.closing_text()
-        await _say_lost(scene, (MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST) + shrine, view=closing)
+        await loss.close(shrine + trait_fight.closing_text(), view=closing)
         await _report_lost_fight(bot, party + " pomyliło się i nie zabili bossa.", players, rarity,
                                  is_player_boss, player_boss)
         log.info("Group boss fight lost by %s in turn %s.", party, turn)

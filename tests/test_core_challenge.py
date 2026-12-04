@@ -91,10 +91,150 @@ async def test_wrong_word_still_ends_the_round(game):
 async def test_answer_after_the_deadline_is_too_late_even_if_delivered_in_grace(game, monkeypatch):
     monkeypatch.setattr(challenge, "MIN_GRACE", 1.0)
     player = game.add_member("Wolny")
-    game.say_later(player, "blok", 0.6)  # inside the local grace period, but too slow
+    game.say_later(player, "blok", 0.6)  # inside the old local grace period, but too slow
     result = await challenge.ask(game.bot, game.channel, "Wpisz **B L O K**",
                                  players=[player], timeout=0.1)
     assert result.outcome is Outcome.TIMEOUT
+
+
+async def test_the_timeout_is_declared_at_the_limit_plus_the_tolerance(game, monkeypatch):
+    """Owner, 2026-12-04: "nie zdążyłeś" came after the player's answer - the round listened a second more.
+
+    Now the verdict comes TOLERANCE (0.25 s) after the limit, counted from the send's return: not +1 s.
+    """
+    from altermmo.core import fightlog
+
+    monkeypatch.setattr(challenge, "MIN_GRACE", 1.0)       # (what the round waited on top until then: no more)
+    player = game.add_member("Ala")
+    fight = fightlog.begin(game.channel, fightlog.KIND_HUNT, [player], detail=1)
+    started = time.monotonic()
+    result = await challenge.ask(game.bot, game.channel, "1. Wpisz **B L O K**", players=[player],
+                                 timeout=0.3, word="blok", asked=player, turn=1)
+    took = time.monotonic() - started
+    assert result.outcome is Outcome.TIMEOUT
+    assert 0.3 + challenge.TOLERANCE - 0.02 <= took < 0.3 + challenge.TOLERANCE + 0.3   # was: 0.3 + 1.0 at least
+    [entry] = fight.rounds
+    assert entry.grace == pytest.approx(challenge.TOLERANCE)       # (the journal: how long it listened past the limit)
+    assert challenge.TOLERANCE == fightlog.IN_TIME_TOLERANCE        # (the journal judges "in time" by the same number)
+    fightlog.lost(game.channel, timed_out=True)
+
+
+async def test_an_answer_just_inside_the_tolerance_still_counts(game):
+    player = game.add_member("Ala")
+    game.say_later(player, "blok", 0.3 + challenge.TOLERANCE - 0.1)   # after the limit, within the tolerance
+    result = await challenge.ask(game.bot, game.channel, "Wpisz **B L O K**", players=[player], timeout=0.3)
+    assert result.outcome is Outcome.ANSWERED and result.is_correct("blok")
+
+
+def _in_time_but_delivered_late(game, player, text, *, written: float, delivered: float) -> asyncio.Task:
+    """``player`` writes ``text`` ``written`` s from now (Discord stamps it then); Discord hands it to the bot
+    (and puts it into the channel's history) only ``delivered`` s from now."""
+
+    async def types() -> None:
+        await asyncio.sleep(written)
+        message = FakeMessage(game.channel, player, text)        # (stamped now)
+        await asyncio.sleep(delivered - written)
+        game.channel.messages.append(message)
+        game.bot.dispatch("message", message)
+
+    return asyncio.ensure_future(types())
+
+
+async def test_an_answer_written_in_time_that_comes_after_the_verdict_alerts_the_owner(game, monkeypatch, caplog):
+    """The removed grace: the owner wants to know if it ever mattered - a WARNING and a line for him."""
+    import logging
+
+    from altermmo.core import fightlog
+
+    told: list[str] = []
+    monkeypatch.setattr(fightlog, "owner_hook", told.append)
+    monkeypatch.setattr(fightlog, "LATE_WATCH", 5.0)
+    player = game.add_member("Ala")
+    fight = fightlog.begin(game.channel, fightlog.KIND_HUNT, [player], detail=1)
+    with caplog.at_level(logging.WARNING, logger="altermmo.core.fightlog"):
+        task = _in_time_but_delivered_late(game, player, "unik", written=0.05, delivered=0.6)
+        result = await challenge.ask(game.bot, game.channel, "7. **Ala**: wpisz **U N I K**", players=[player],
+                                     timeout=0.1, word="unik", asked=player, turn=7)
+        assert result.outcome is Outcome.TIMEOUT                 # (the verdict came at 0.35 s: nothing yet)
+        assert told == []
+        await task
+        await game.settle()
+    [entry] = fight.rounds
+    assert entry.late is not None and entry.late.after < 0.1 + challenge.TOLERANCE and not entry.late.in_grace
+    assert fightlog.written_in_time(entry) and 0.1 < entry.late.heard_after < 0.6
+    assert len(told) == 1
+    assert told[0].startswith("⏱️ Odpowiedź napisana NA CZAS dotarła do bota dopiero po werdykcie „nie zdążyłeś”: "
+                              "hunt (rarity 1) | Ala (")
+    assert "runda 7, słowo `unik`, wpisano `unik` (dobre słowo)" in told[0]
+    assert "po ogłoszeniu końca czasu. Dawna dodatkowa sekunda nasłuchu by ją złapała." in told[0]
+    assert "In-time answer after the verdict" in caplog.text and "written IN TIME" in caplog.text
+    fightlog.lost(game.channel, timed_out=True)
+    game.say(player, "unik")                                     # (once per round)
+    await game.settle()
+    assert len(told) == 1
+
+
+async def test_an_in_time_answer_heard_while_the_history_is_read_alerts_once_it_is_a_timeout(game, monkeypatch):
+    """It came while the round still looked into the channel's history (not there yet): told at the verdict."""
+    from altermmo.core import fightlog
+
+    told: list[str] = []
+    monkeypatch.setattr(fightlog, "owner_hook", told.append)
+    monkeypatch.setattr(fightlog, "LATE_WATCH", 5.0)
+    player = game.add_member("Ala")
+    fight = fightlog.begin(game.channel, fightlog.KIND_HUNT, [player], detail=1)
+    seen: list[object] = []
+
+    async def slow_history(**kwargs):
+        await asyncio.sleep(0.4)                                 # (the answer is heard meanwhile...)
+        seen.append(fight.rounds[0].outcome)
+        for message in []:                                       # (... but the history does not have it yet)
+            yield message
+
+    monkeypatch.setattr(game.channel, "history", slow_history)
+    task = _in_time_but_delivered_late(game, player, "unik", written=0.05, delivered=0.5)
+    result = await challenge.ask(game.bot, game.channel, "3. **Ala**: wpisz **U N I K**", players=[player],
+                                 timeout=0.1, word="unik", asked=player, turn=3)
+    await task
+    assert result.outcome is Outcome.TIMEOUT
+    [entry] = fight.rounds
+    assert seen == [None] and entry.late_state is fightlog.LateState.FOUND and fightlog.written_in_time(entry)
+    assert len(told) == 1 and "runda 3" in told[0]
+    fightlog.lost(game.channel, timed_out=True)
+
+
+async def test_a_late_answer_written_late_is_no_alert(game, monkeypatch):
+    from altermmo.core import fightlog
+
+    told: list[str] = []
+    monkeypatch.setattr(fightlog, "owner_hook", told.append)
+    monkeypatch.setattr(fightlog, "LATE_WATCH", 5.0)
+    player = game.add_member("Ala")
+    fight = fightlog.begin(game.channel, fightlog.KIND_HUNT, [player], detail=1)
+    result = await challenge.ask(game.bot, game.channel, "1. **Ala**: wpisz **U N I K**", players=[player],
+                                 timeout=0.1, word="unik", asked=player, turn=1)
+    assert result.outcome is Outcome.TIMEOUT
+    game.say(player, "unik")                                     # (written now: after the limit + the tolerance)
+    await game.settle()
+    [entry] = fight.rounds
+    assert entry.late is not None and not fightlog.written_in_time(entry) and told == []
+    fightlog.lost(game.channel, timed_out=True)
+
+
+async def test_a_timeout_while_the_bot_stalled_is_still_not_trusted(game):
+    """The verdict comes at the nominal end - but a round whose end the bot's event loop missed (held up)
+    does not punish the player: DISRUPTED, as before."""
+    from altermmo.core import fightlog
+
+    player = game.add_member("Ala")
+    fight = fightlog.begin(game.channel, fightlog.KIND_HUNT, [player], detail=1)
+    asyncio.get_running_loop().call_later(0.05, time.sleep, 1.0)    # (the loop is held up past the round's end)
+    result = await challenge.ask(game.bot, game.channel, "1. Wpisz **B L O K**", players=[player],
+                                 timeout=0.1, word="blok", asked=player, turn=1)
+    assert result.outcome is Outcome.DISRUPTED
+    [entry] = fight.rounds
+    assert entry.outcome is fightlog.Outcome.DISRUPTED and entry.stall > challenge.STALL_LIMIT
+    fightlog.interrupted(game.channel, "test")
 
 
 async def test_gateway_drop_during_round_is_not_the_players_fault(game):
@@ -446,9 +586,9 @@ async def test_a_late_echo_lengthens_the_round_even_after_its_time_ran_out(game)
 
     player = game.add_member("Afrus")
     fill_baseline(usual_raw())
-    echo_after(game, 0.7)                    # (after the round's own time and grace: it listens on for the echo)
+    echo_after(game, 0.7)                    # (after the round's own time + tolerance: it listens on for the echo)
     fight = fightlog.begin(game.channel, fightlog.KIND_HUNT, [player])
-    game.say_later(player, "czaruj", 0.75)   # (the round then lasts 0.3 + 0.6 + grace - not ECHO_WAIT more)
+    game.say_later(player, "czaruj", 0.75)   # (the round then lasts 0.3 + 0.6 + tolerance - not ECHO_WAIT more)
     result = await challenge.ask(game.bot, game.channel, "9. Wpisz **C Z A R U J**", players=[player],
                                  timeout=0.3, word="czaruj", asked=player, turn=9)
     assert result.outcome is Outcome.ANSWERED and result.is_correct("czaruj", by=player)
@@ -591,7 +731,7 @@ async def test_a_late_echo_ends_the_echo_wait_at_once(game):
     assert result.outcome is Outcome.TIMEOUT                          # (not a "stall": no DISRUPTED)
     [entry] = fight.rounds
     assert 0.35 < entry.fanout_extra < 0.6
-    assert took < 1.2                                                 # 0.1 + 0.4 + grace, not 2 s more
+    assert took < 1.2                                                 # 0.1 + 0.4 + tolerance, not 2 s more
     fightlog.lost(game.channel)
 
 
