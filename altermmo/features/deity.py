@@ -801,6 +801,27 @@ async def _give_back(bot: "AlterBot", player_id: int) -> bool:
 MSG_TEST_NOT_PRIVATE = "Komenda **!TestBoga** działa tylko na prywatnym kanale (np. na kanale z logami bota)."
 MSG_TEST_UNKNOWN = "Nie znam bóstwa **{given}**. Znane bóstwa: {known}."
 MSG_TEST_INTERRUPTED = "Test walki z bóstwem przerwany przez problem techniczny (`{error}`)."
+#: The bot lacks Discord permissions on the test channel (owner's report 2026-12-04: a 403 at the deity's picture).
+MSG_TEST_PERMISSIONS = ("Na tym kanale brakuje mi uprawnień do walki: {missing}. Dodaj je mojej roli w ustawieniach "
+                        "kanału i spróbuj jeszcze raz.")
+#: What a fight on a channel needs: the picture, the embeds, the prompts and the history read of a round.
+TEST_PERMISSIONS: tuple[tuple[str, str], ...] = (
+    ("view_channel", "Wyświetlanie kanału"), ("send_messages", "Wysyłanie wiadomości"),
+    ("embed_links", "Osadzanie linków"), ("attach_files", "Załączanie plików"),
+    ("read_message_history", "Czytanie historii wiadomości"))
+
+
+def missing_permissions(channel: Any) -> list[str]:
+    """The Polish names of the :data:`TEST_PERMISSIONS` the bot lacks on ``channel`` (``[]``: none, or unknown)."""
+    guild = getattr(channel, "guild", None)
+    me = getattr(guild, "me", None)
+    if me is None:
+        return []
+    try:
+        granted = channel.permissions_for(me)
+    except Exception:  # noqa: BLE001 - a channel type without permissions: let the fight try
+        return []
+    return [name for flag, name in TEST_PERMISSIONS if not getattr(granted, flag, True)]
 
 
 async def test_fight(scene: Scene, deity_id: str = "") -> bool:
@@ -825,6 +846,11 @@ async def test_fight(scene: Scene, deity_id: str = "") -> bool:
         known = ", ".join(f"**{deity.id}** ({deity.name})" for deity in deities()) or "-"
         await scene.send(MSG_TEST_UNKNOWN.format(given=discord.utils.escape_markdown(wanted) or "?", known=known),
                          allowed_mentions=discord.AllowedMentions.none())
+        return False
+    if missing := missing_permissions(channel):
+        log.info("Deity: no test fight on channel %s, the bot lacks %s.", getattr(channel, "id", "?"), missing)
+        with contextlib.suppress(discord.HTTPException):  # (without Send Messages not even this line goes out)
+            await scene.send(MSG_TEST_PERMISSIONS.format(missing=", ".join(f"**{name}**" for name in missing)))
         return False
     log.info("Deity: %s tests the fight with %s on channel %s.", member, chosen.id, getattr(channel, "id", "?"))
     with _answering(channel):

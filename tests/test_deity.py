@@ -995,6 +995,22 @@ async def test_the_test_fight_has_no_side_effects(game_db, cog, loot, monkeypatc
     assert fight.kind == fightlog.KIND_DEITY and fight.detail == "kronikarz (test)"
 
 
+async def test_the_test_says_which_permissions_the_bot_lacks(game_db, cog, monkeypatch):
+    """Owner's report 2026-12-04: "Forbidden 403 Missing Permissions" on his private channel - now said plainly."""
+    private = game_db.log_channel
+    admin = game_db.add_member("Admin")
+    admin.guild_permissions = discord.Permissions(administrator=True)
+    monkeypatch.setattr(private.guild, "me", game_db.bot.fake_user, raising=False)
+    lacking = discord.Permissions.all()
+    lacking.update(embed_links=False, attach_files=False)
+    monkeypatch.setattr(private, "permissions_for", lambda member: lacking)
+    await run(game_db, admin, "!TestBoga kronikarz", channel=private)
+    assert private.sent[-1].content == deity.MSG_TEST_PERMISSIONS.format(
+        missing="**Osadzanie linków**, **Załączanie plików**")
+    assert not any(message.embeds or message.attachments for message in private.sent)
+    assert not challenge.fight_on(private)
+
+
 async def test_the_test_refuses_an_unknown_deity_and_a_running_fight(game_db, cog):
     private = game_db.log_channel
     admin = game_db.add_member("Admin")
