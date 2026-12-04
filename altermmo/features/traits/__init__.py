@@ -6,9 +6,10 @@ group of traits lives in a module of its own and only registers its behaviour wi
 decorators:
 
 * :mod:`.static` - Podróżnik, Hazardzista, Szperacz, Alchemik, Sknera (fixed numbers);
-* :mod:`.fights` - Narwany, Prowodyr, Nieśmiały, Towarzyski, Pamiętliwy, Miksturoholik, Leń;
+* :mod:`.fights` - Narwany, Prowodyr, Nieśmiały, Towarzyski;
 * :mod:`.loot` - Kleptoman, Hojny (shared rewards);
-* :mod:`.attention` - Atencjusz, Gaduła.
+* :mod:`.attention` - Atencjusz;
+* :mod:`.edges` - Pamiętliwy, Leń, Miksturoholik, Gaduła (before the countdown / once the fight is decided).
 
 Importing this package imports them all (the registrations happen at import).  The rest of the bot uses
 the names re-exported here (``from . import traits`` - ``traits.fight_start(...)`` ...).
@@ -28,6 +29,7 @@ from . import static  # noqa: E402 - registers its hooks
 from . import fights  # noqa: E402,F401 - registers its hooks
 from . import loot  # noqa: E402,F401 - registers its hooks
 from . import attention  # noqa: E402,F401 - registers its hooks
+from . import edges  # noqa: E402,F401 - registers its hooks
 from .static import great_factor, merchant_price, mission_chance_delta, mission_scroll_factor  # noqa: E402
 
 __all__ = [
