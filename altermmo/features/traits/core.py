@@ -91,42 +91,35 @@ class Trait:
 #: The 16 traits (owner, 2026-12-04; "Łakomczuch" and "Samotnik" were turned down).  Equal chances.
 TRAITS: dict[str, Trait] = {trait.id: trait for trait in (
     Trait("podroznik", "Podróżnik", "🧭",
-          "{s_mission_bonus} szansy powodzenia zleceń, ale w walce spowolnienie ×{slow_factor}."),
+          "Świetnie radzi sobie na zleceniach, ale w walce słabiej spowalnia przeciwnika."),
     Trait("narwany", "Narwany", "💢",
-          "Gdy jego właściciel atakuje bossa, rywale mają tylko {contest_seconds} s na zgłoszenie - ale pierwsze "
-          "słowo walki z bossem trzeba wpisać w {first_word_seconds} s."),
+          "Gdy jego właściciel atakuje bossa, rywale mają mniej czasu na zgłoszenie - ale pierwsze słowo walki z bossem trzeba wpisać szybciej."),
     Trait("miksturoholik", "Miksturoholik", "🍾",
-          "Przed walką potrafi sam wypić miksturę albo wino z sakwy właściciela ({chance_percent}% szans)."),
+          "Przed walką potrafi sam wypić miksturę albo wino z sakwy właściciela."),
     Trait("prowodyr", "Prowodyr", "📣",
-          "W walkach drużynowych słowa trafiają do jego właściciela częściej (×{weight})."),
+          "W walkach drużynowych słowa częściej trafiają do jego właściciela."),
     Trait("niesmialy", "Nieśmiały", "🙈",
-          "W walkach drużynowych słowa trafiają do jego właściciela rzadziej (×{weight})."),
+          "W walkach drużynowych słowa rzadziej trafiają do jego właściciela."),
     Trait("atencjusz", "Atencjusz", "🎈",
-          "Raz dziennie domaga się zabawy: zabawa daje jego właścicielowi {s_played_slow} spowolnienia w "
-          "następnej walce, zignorowanie {s_ignored_slow}."),
+          "Raz dziennie domaga się zabawy - zabawa pomoże w następnej walce, a zignorowanie się zemści."),
     Trait("len", "Leń", "💤",
-          "Po walce czasem zasypia na {rest_hours} h ({rest_chance_percent}% szans), ale wyspany daje "
-          "{s_rested_slow} spowolnienia w pierwszej walce."),
+          "Po walce czasem zasypia na długo, ale wyspany walczy lepiej."),
     Trait("kleptoman", "Kleptoman", "🦝",
-          "Przy wspólnych nagrodach potrafi komuś podwędzić przedmiot ({steal_chance_percent}% szans) - "
-          "ale bywa przyłapany."),
+          "Przy wspólnych nagrodach potrafi komuś podwędzić przedmiot - ale bywa przyłapany."),
     Trait("hojny", "Hojny", "🎁",
-          "Przy wspólnych nagrodach czasem odda komuś przedmiot ({give_chance_percent}% szans), ale w walkach "
-          "drużynowych {s_drop_boost} rzadszego dropu."),
+          "Przy wspólnych nagrodach czasem odda komuś przedmiot, ale w walkach drużynowych przynosi więcej szczęścia w łupach."),
     Trait("towarzyski", "Towarzyski", "🤝",
-          "W walce drużynowej {s_group_slow} spowolnienia dla każdego, w pojedynkę {s_solo_slow}."),
+          "W walce drużynowej pomaga całej drużynie, ale w pojedynkę się nudzi."),
     Trait("pamietliwy", "Pamiętliwy", "🐘",
-          "Po przegranej {s_lost_slow} spowolnienia w następnej walce, po wygranej {s_won_slow}."),
+          "Po przegranej wraca po rewanż silniejszy, ale po wygranej spoczywa na laurach."),
     Trait("hazardzista", "Hazardzista", "🎲",
-          "Wielki sukces w zleceniach ×{great_factor} częściej, ale {s_mission_bonus} szansy powodzenia."),
+          "Na zleceniach częściej zalicza wielki sukces, ale częściej też coś idzie nie tak."),
     Trait("szperacz", "Szperacz", "🔍",
-          "{s_drop_boost} rzadszego dropu w każdej walce, ale {s_slow} spowolnienia."),
+          "Węszy za lepszym łupem, ale w walce słabiej spowalnia przeciwnika."),
     Trait("alchemik", "Alchemik", "⚗️",
-          "Wypita mikstura zostaje na następną walkę w {keep_chance_percent}% przypadków, ale daje "
-          "{s_potion_bonus} zamiast +10%."),
+          "Wypita mikstura czasem się nie zużywa, ale jego mikstury działają słabiej."),
     Trait("sknera", "Sknera", "💰",
-          "Wędrowny kupiec sprzedaje jego właścicielowi {merchant_discount_percent}% taniej, ale zwoje ze zleceń "
-          "×{mission_scroll_factor}."),
+          "Wędrowny kupiec sprzedaje jego właścicielowi taniej, ale zlecenia przynoszą mniej zwojów."),
     Trait("gadula", "Gaduła", "🗣️",
           "Po walce raz dziennie rzuci jakimś tekstem. Lepiej nie słuchać."),
 )}

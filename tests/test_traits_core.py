@@ -7,6 +7,7 @@ hatchings; fixed for life; works only while the pet is the player's present acti
 from __future__ import annotations
 
 import json
+import re
 import random
 from fractions import Fraction
 
@@ -127,7 +128,7 @@ def test_the_window_line():
     assert traits.window_line({"trait": "kleptoman"}).startswith("🎭 Charakter: **Kleptoman**\n*")
     assert traits.window_line({"trait": "neutralny"}).startswith("🎭 Charakter: **Neutralny**")
     assert traits.window_line({"trait": ""}) == "" and traits.window_line({}) == ""
-    assert "×0,8" in traits.describe("podroznik") and "+10%" in traits.describe("podroznik")
+    assert "zleceniach" in traits.describe("podroznik") and "spowalnia" in traits.describe("podroznik")
 
 
 def test_the_slow_clamp():
@@ -756,13 +757,10 @@ def test_the_descriptions_sign_once_and_speak_of_the_owner():
         lowered = text.lower()
         assert not any(word in lowered for word in ("ciebie", "twoj", "twoje", "tobie", "pobawisz",
                                                     "zignorujesz")), text
-    assert traits.describe("atencjusz") == ("Raz dziennie domaga się zabawy: zabawa daje jego właścicielowi +10% "
-                                            "spowolnienia w następnej walce, zignorowanie -10%.")
-    assert traits.describe("pamietliwy") == "Po przegranej +10% spowolnienia w następnej walce, po wygranej -5%."
-    assert traits.describe("towarzyski") == "W walce drużynowej +5% spowolnienia dla każdego, w pojedynkę -5%."
-    assert traits.describe("hazardzista").endswith("ale -8% szansy powodzenia.")
+        # Owner, 2026-12-04: no numbers in the descriptions - those are the missions' tips ("Zebranie informacji").
+        assert not re.search(r"\d", text), text
     assert "z sakwy właściciela" in traits.describe("miksturoholik")
-    assert "do jego właściciela częściej" in traits.describe("prowodyr")
+    assert "częściej trafiają do jego właściciela" in traits.describe("prowodyr")
 
 
 def test_the_daily_counter_is_stored_as_its_comment_says(game):
@@ -992,3 +990,16 @@ async def test_an_alchemik_s_owner_is_told_the_weaker_bonus_when_drinking(game_d
 def test_the_hatching_note_goes_on_in_lower_case():
     text = core.hatched_note("gadula")
     assert " - po walce" in text.lower() and " - Po " not in text
+
+
+def test_every_trait_has_its_numbers_in_the_missions_tips():
+    """Owner, 2026-12-04: the descriptions name no numbers - the "Zebranie informacji" tips do."""
+    from altermmo.features import missionspecials
+
+    tips = {tip.id: tip.text for tip in missionspecials.load_tips()}
+    assert "cecha-charakter" in tips
+    for trait_id in traits.TRAITS:
+        assert f"cecha-{trait_id}" in tips, trait_id
+    assert "+10 punktów" in tips["cecha-podroznik"] and "0,8" in tips["cecha-podroznik"]
+    assert "30 sekund" in tips["cecha-narwany"] and "5 s" in tips["cecha-narwany"]
+    assert "Przy treningu" in tips["cecha-kleptoman"]

@@ -112,7 +112,7 @@ CARD_LINES: tuple[str, ...] = (
     "*{name} wzdycha głośno. Raz. Drugi. Trzeci. Aż ktoś wreszcie zauważy.*",
     "*{name} stuka Cię łapką w ramię, a potem udaje, że to wcale nie on.*",
 )
-CARD_FOOTER = "Atencjusz • pobawisz się: {played} spowolnienia w następnej walce • zignorujesz: {ignored}"
+CARD_FOOTER = "Atencjusz • zabawa pomoże w następnej walce • zignorowanie się zemści"
 #: The portrait after a click in time.
 MSG_PLAYED = ("🥰 Zabawa udana! **{name}** aż promienieje - <@{player_id}> ma **{delta} spowolnienia** w "
               "następnej walce.")

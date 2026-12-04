@@ -594,5 +594,73 @@
   {
     "id": "klejnoty-zrodla",
     "text": "Klejnot umiejętności wypada z mitycznego bossa (20%) i z pięter 8–10 Wieży Śmierci, a kupiec sprzedaje losowy za 1000 zwojów. Każdego rodzaju możesz mieć tylko jeden."
+  },
+  {
+    "id": "cecha-charakter",
+    "text": "Charakter towarzysz dostaje przy wykluciu z jajka: w połowie przypadków jest Neutralny, a w drugiej połowie trafia mu się jedna z 16 cech - każda tak samo często. Charakteru nie da się zmienić, a działa tylko wtedy, gdy towarzysz jest przy Tobie. Sprawdzisz go w !towarzysz."
+  },
+  {
+    "id": "cecha-podroznik",
+    "text": "Podróżnik ma +10 punktów procentowych szansy powodzenia zleceń, ale w walce jego spowolnienie przeciwnika jest mnożone przez 0,8."
+  },
+  {
+    "id": "cecha-narwany",
+    "text": "Narwany skraca rywalom czas na zgłoszenie się do Twojego bossa z 60 do 30 sekund, ale pierwsze słowo walki z bossem musisz wpisać w 5 s zamiast 7 s."
+  },
+  {
+    "id": "cecha-miksturoholik",
+    "text": "Miksturoholik w 25% walk sam wypija przed walką jedną miksturę albo 100-letnie wino z Twojej sakwy - najwyżej jedną na walkę."
+  },
+  {
+    "id": "cecha-prowodyr",
+    "text": "W walkach drużynowych Prowodyr podwaja szansę, że słowo trafi do jego właściciela."
+  },
+  {
+    "id": "cecha-niesmialy",
+    "text": "W walkach drużynowych Nieśmiały o połowę zmniejsza szansę, że słowo trafi do jego właściciela."
+  },
+  {
+    "id": "cecha-atencjusz",
+    "text": "Atencjusz najwyżej raz dziennie prosi o zabawę. Na „Pobaw się” masz 15 minut: zabawa daje +10% spowolnienia w następnej walce, zignorowanie -10%. Gdy portret zniknie przez inne wydarzenie, kary nie ma."
+  },
+  {
+    "id": "cecha-len",
+    "text": "Leń po każdej walce ma 15% szans, że zaśnie na 24 godziny. Wyspany daje +10% spowolnienia w pierwszej walce po przebudzeniu."
+  },
+  {
+    "id": "cecha-kleptoman",
+    "text": "Kleptoman przy wspólnej nagrodzie ma 20% szans, że podwędzi komuś jeden przedmiot z tego łupu, ale 3 na 10 prób kończą się wpadką - wtedy to on oddaje swój przedmiot. Przy treningu towarzyszy nie kradnie."
+  },
+  {
+    "id": "cecha-hojny",
+    "text": "Hojny przy wspólnej nagrodzie ma 20% szans, że odda komuś z drużyny jeden ze swoich przedmiotów, ale w walkach drużynowych daje +10 do rzadszego dropu."
+  },
+  {
+    "id": "cecha-towarzyski",
+    "text": "Towarzyski w walce drużynowej daje każdemu w drużynie +5% spowolnienia (kilku Towarzyskich się nie sumuje), ale w pojedynkę -5%."
+  },
+  {
+    "id": "cecha-pamietliwy",
+    "text": "Pamiętliwy po przegranej daje +10% spowolnienia w następnej walce, a po wygranej -5%."
+  },
+  {
+    "id": "cecha-hazardzista",
+    "text": "Hazardzista ma dwa razy większą szansę na Wielki sukces w zleceniach, ale o 8 punktów procentowych mniejszą szansę powodzenia."
+  },
+  {
+    "id": "cecha-szperacz",
+    "text": "Szperacz daje +10 do rzadszego dropu w każdej walce, ale -6% spowolnienia."
+  },
+  {
+    "id": "cecha-alchemik",
+    "text": "U Alchemika mikstura daje +7% spowolnienia zamiast +10%, ale w 20% przypadków się nie zużywa i działa też w następnej walce."
+  },
+  {
+    "id": "cecha-sknera",
+    "text": "Sknera kupuje u Wędrownego kupca 10% taniej (co najmniej o 1 zwój przy cenie od 5), ale zwoje ze zleceń dostaje ×0,8."
+  },
+  {
+    "id": "cecha-gadula",
+    "text": "Gaduła nie ma żadnego wpływu na grę - raz dziennie po walce po prostu coś powie. Niestety."
   }
 ]

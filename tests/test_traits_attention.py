@@ -117,8 +117,7 @@ async def test_a_portrait_for_a_present_atencjusz_once_a_day(ready):
     assert int(found[1]) == pytest.approx(time.time() + 15 * 60, abs=5)
     embed = message.embeds[0]
     assert embed.title == "🎈 Puszek chce się bawić!" and "Puszek" in embed.description
-    assert embed.footer.text == ("Atencjusz • pobawisz się: +10% spowolnienia w następnej walce • "
-                                 "zignorujesz: -10%")
+    assert embed.footer.text == "Atencjusz • zabawa pomoże w następnej walce • zignorowanie się zemści"
     entry = attention.pending_of(game.bot, ala)
     assert entry["message"] == message.id and entry["pet"] == 5
     assert entry["until"] == pytest.approx(time.time() + 15 * 60, abs=5)
