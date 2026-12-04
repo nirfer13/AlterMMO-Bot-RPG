@@ -80,7 +80,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Iterable, Mapping
+from typing import TYPE_CHECKING, Any, Iterable, Mapping, Sequence
 
 import discord
 
@@ -863,8 +863,11 @@ async def _watch(event: Event) -> None:
         event.over = True
         log.info("Echoes end: %s (found %s/%s).", outcome, event.found, event.total)
         failed_grant = False
+        trait_lines: list[str] = []
         if outcome == SUCCESS:
             failed_grant = not await _grant(event)
+            if not failed_grant:  # (a shared reward: Kleptoman / Hojny - their lines go into the summary)
+                trait_lines = await _trait_lines(event)
         else:
             # (In the background: removing reactions is rate-limited too, and the channel is given back now.)
             _spawn(_take_back(event, [echo for echo in event.echoes if echo.claimer is None]), "echoes-take-back")
@@ -875,7 +878,7 @@ async def _watch(event: Event) -> None:
         await _wait_for_the_fight(event)
         await _edit(event, DONE_LINE if outcome == SUCCESS else OVER_LINE)
         if outcome == SUCCESS:
-            await _post_summary(event, failed_grant)
+            await _post_summary(event, failed_grant, trait_lines)
         else:
             await _post(event, MSG_FAILED.format(found=event.found, total=event.total))
     except asyncio.CancelledError:
@@ -1017,12 +1020,35 @@ async def _grant(event: Event) -> bool:
     return True
 
 
-async def _post_summary(event: Event, failed_grant: bool) -> None:
+async def _trait_lines(event: Event) -> list[str]:
+    """The companions' character traits on the granted rewards (owner, 2026-12-04: Kleptoman and Hojny act
+    when several players are rewarded at once - ``traits.loot.settle_items``); their lines for the summary.
+
+    Only the items count (the scrolls and the fragments are no safe item).  Never raises.
+    """
+    from . import traits  # (lazily, like the drops)
+
+    members: dict[int, Any] = {}
+    granted: dict[int, list[str]] = {}
+    for echo in event.echoes:
+        if echo.claimer is None:
+            continue
+        player_id = int(echo.claimer.id)
+        members.setdefault(player_id, echo.claimer)
+        if echo.reward.is_item:
+            granted.setdefault(player_id, []).extend([echo.reward.reward] * max(int(echo.reward.count), 0))
+    if len(members) < 2:
+        return []
+    return await traits.loot.settle_items(event.bot, list(members.values()), granted)
+
+
+async def _post_summary(event: Event, failed_grant: bool, trait_lines: Sequence[str] = ()) -> None:
     lines = [SUMMARY_LINE.format(player_id=player_id, rewards=rewards_text(rewards))
              for player_id, rewards in winnings(event).items()]
     tail = MSG_GRANT_FAILED if failed_grant else SUMMARY_HINT_MANY if len(lines) > 1 else items.DROP_HINT
-    embed = discord.Embed(title=SUMMARY_TITLE, description=f"{SUMMARY_FLAVOUR}\n\n" + "\n".join(lines)
-                          + f"\n\n{tail}", color=COLOUR)
+    traits_text = ("\n\n" + "\n".join(trait_lines)) if trait_lines else ""
+    embed = discord.Embed(title=SUMMARY_TITLE, description=(f"{SUMMARY_FLAVOUR}\n\n" + "\n".join(lines)
+                                                            + traits_text + f"\n\n{tail}")[:4096], color=COLOUR)
     await _post(event, embed=embed)
 
 
