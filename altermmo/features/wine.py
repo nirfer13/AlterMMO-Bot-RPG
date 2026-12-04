@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import logging
 import random
 import time
@@ -47,6 +48,10 @@ EXTRA_SLOW = 25
 PARTY_CHANCE = 0.20
 #: ``runtime.json``: ``{"<player id>": unix time}`` - who drank and waits for his next opponent.
 _KEY = "wine_drunk"
+#: The drinkers whose glass the last :func:`pour` of this task poured (the fight starting now): a Miksturoholik
+#: (``features/traits/edges.py``, owner 2026-12-04) never pours a second glass into the same fight.
+_POURED_NOW: contextvars.ContextVar[frozenset[int]] = contextvars.ContextVar("altermmo_wine_poured_now",
+                                                                             default=frozenset())
 
 MSG_NONE = "Nie masz 100-letniego wina, <@{player_id}>."
 MSG_OFF = "Wino jest chwilowo niedostępne, <@{player_id}>."
@@ -88,6 +93,7 @@ def pour(bot: "AlterBot", pets: MutableMapping[Any, dict[str, Any]], players: It
     ``SLOW_PERC`` and his note is taken away (one glass, one opponent).
     Synchronous: nothing waits for the database.  Returns the drinkers' ids.
     """
+    _POURED_NOW.set(frozenset())
     try:
         drunk = _drunk(bot)
         if not drunk:
@@ -101,11 +107,24 @@ def pour(bot: "AlterBot", pets: MutableMapping[Any, dict[str, Any]], players: It
             drunk.pop(str(int(getattr(key, "id", key))), None)
         bot.store.runtime_set(_KEY, drunk)
         ids = [int(getattr(key, "id", key)) for key in poured]
+        _POURED_NOW.set(frozenset(ids))
         log.info("Wine: %s drink(s) to their next opponent.", ids)
         return ids
     except Exception:  # noqa: BLE001 - the fight goes on without the wine
         log.exception("Wine: could not pour for %s.", list(pets))
         return []
+
+
+def poured_now(player_id: Any) -> bool:
+    """True when the last :func:`pour` of this task (the fight starting now) poured the player's glass.
+
+    Every typed fight pours right before ``traits.fight_start`` in the same task, so the answer is this
+    fight's.  Never raises.
+    """
+    try:
+        return int(getattr(player_id, "id", player_id)) in _POURED_NOW.get()
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def pour_one(bot: "AlterBot", player_id: Any, pet: dict[str, Any]) -> tuple[dict[str, Any], bool]:
