@@ -710,7 +710,7 @@ async def test_a_lost_deity_fight_pays_the_loss_perks(game_db, deity_loot, no_ra
 async def test_the_owners_test_fight_pays_no_perk(game_db, deity_loot, no_random_loss, monkeypatch):
     bot, db = game_db.bot, game_db.bot.db
     monkeypatch.setattr(boss, "_decided", lambda bot, result: pytest.fail("a test fight decided a boss"))
-    monkeypatch.setattr(boss, "_decided_with", lambda *args: pytest.fail("a test fight decided a boss"))
+    monkeypatch.setattr(boss, "_decide", lambda *args: pytest.fail("a test fight decided a boss"))
     ala = await hatched(game_db, reroll_scroll=9)
     for name in modifiers.RARE_PERKS:
         await modifiers.modify_modifiers(bot, name, 1)

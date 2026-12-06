@@ -341,39 +341,39 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
             timed_out = False
             correct = True
 
-        if correct:
-            if daily.roll(pet["CRIT_PERC"]):
-                turn += 1
-            if turn >= floor_hp:
-                break
-            continue
-
-        if daily.roll(pet["DEF_PERC"]):
-            fightlog.saved(channel)
-            await scene.send(daily.MSG_TOO_SLOW_PROTECTED if timed_out else daily.MSG_MISTAKE_PROTECTED)
-            continue
-        if dust is not None and dust.left:  # (the explorer's dust has not worked in this run yet)
-            progress["dust_floor"] = tower_level  # (noted before anything is awaited: _settle_run_dust)
-            if await items.dust_saves(scene, dust, hunter, timed_out=timed_out):
-                floor_hp += 1  # the round counts for nothing: the floor needs one word more
+        if not correct:
+            if daily.roll(pet["DEF_PERC"]):
+                fightlog.saved(channel)
+                await scene.send(daily.MSG_TOO_SLOW_PROTECTED if timed_out else daily.MSG_MISTAKE_PROTECTED)
                 continue
+            if dust is not None and dust.left:  # (the explorer's dust has not worked in this run yet)
+                progress["dust_floor"] = tower_level  # (noted before anything is awaited: _settle_run_dust)
+                if await items.dust_saves(scene, dust, hunter, timed_out=timed_out):
+                    floor_hp += 1  # the round counts for nothing: the floor needs one word more
+                    continue
 
-        fightlog.lost(channel, timed_out=timed_out)
-        challenge.fight_over(channel)  # (decided: the channel is free at once)
-        # (Guarded: a lost floor stays lost when the message cannot be sent - it must not turn
-        # into "a technical problem" that gives the attempt back.  The loss first, before any
-        # bookkeeping - owner, 2026-12-04; a lost floor ends the run: the traits' lines and
-        # "Wróć do Panelu gry" - boss._closing - are put on it by an edit: lossmsg.)
-        loss = await daily.say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST)
-        closing = await boss._closing(scene, [hunter])
-        await trait_fight.finish(False)  # (the traits' lines go into the loss message)
-        await loss.close(trait_fight.closing_text(), view=closing)
-        log.info("Tower: %s lost on floor %s (%s) in turn %s.", hunter, tower_level,
-                 "timeout" if timed_out else "mistake", turn)
-        # (a shared day with the pet at one's side: features/bond.py; credited by boss._closing)
-        await bond.after_fight(scene, [hunter], credited=True, view=shortcuts.panel_view(bot, channel))
-        await trait_fight.close()
-        return False
+            # (Guarded: a lost floor stays lost when the message cannot be sent - it must not turn
+            # into "a technical problem" that gives the attempt back.  The loss first, before any
+            # bookkeeping - owner, 2026-12-04; a lost floor ends the run: the traits' lines and
+            # "Wróć do Panelu gry" - boss._closing - are put on it by an edit: lossmsg.  A missed word
+            # typed in time but stuck on its way to Discord retracts it - owner, 2026-12-06: lossmsg.lose.)
+            loss = await daily.lose(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST, timed_out=timed_out)
+            if loss.retracted is None:
+                closing = await boss._closing(scene, [hunter])
+                await trait_fight.finish(False)  # (the traits' lines go into the loss message)
+                await loss.close(trait_fight.closing_text(), view=closing)
+                log.info("Tower: %s lost on floor %s (%s) in turn %s.", hunter, tower_level,
+                         "timeout" if timed_out else "mistake", turn)
+                # (a shared day with the pet at one's side: features/bond.py; credited by boss._closing)
+                await bond.after_fight(scene, [hunter], credited=True, view=shortcuts.panel_view(bot, channel))
+                await trait_fight.close()
+                return False
+            # (retracted: the word was typed in time after all - on as after a right answer)
+
+        if daily.roll(pet["CRIT_PERC"]):
+            turn += 1
+        if turn >= floor_hp:
+            break
 
     # -- the floor is cleared: from here on nothing may turn it into a failure --
     fightlog.won(channel)

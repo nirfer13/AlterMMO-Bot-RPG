@@ -974,7 +974,7 @@ async def test_the_test_fight_has_no_side_effects(game_db, cog, loot, monkeypatc
     monkeypatch.setattr(deity, "roll_pet", lambda *args, **kwargs: True)
     decided = []
     monkeypatch.setattr(boss, "_decided", lambda bot, result: decided.append(result))
-    monkeypatch.setattr(boss, "_decided_with", lambda bot, result, announcing: decided.append(result))  # (a loss)
+    monkeypatch.setattr(boss, "_decide", lambda bot, result: decided.append(result))  # (a loss)
     writes(game_db, admin, channel=private, wrong_on=2)                      # (the dust saves it - and stays)
     state_before = (bot.state.boss_phase, bot.state.boss, bot.store.runtime_get("summoned_boss_info"))
     await run(game_db, admin, "!TestBoga kronikarz", channel=private)

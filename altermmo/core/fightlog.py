@@ -258,6 +258,34 @@ class Late:
     heard_after: float | None = None
     #: It came before the round's verdict (the round was still reading the channel's history).  Not archived.
     before_verdict: bool = False
+    #: The message itself (a typed round's; None for a click): a loss may still be retracted by it
+    #: (:func:`stuck_in_time`, ``features/lossmsg.py``).  Not archived.
+    message: Any = field(default=None, repr=False, compare=False)
+
+
+@dataclass
+class Retraction:
+    """A timed-out round's answer was typed in time but stuck on its way to Discord: the loss was retracted.
+
+    Owner, 2026-12-06: a player presses Enter in time, his message hangs about
+    2.2-2.4 s between his device and Discord, arrives after the limit and he
+    loses a fight he had won.  The player's app stamps the message (its nonce)
+    when Enter is pressed; :attr:`upload` - Discord's stamp minus that one -
+    carries the offset of the device's clock, so only its :attr:`excess` over
+    the player's :attr:`best` in the same fight tells the lag (:func:`judge_stuck`).
+    """
+
+    #: This answer's nonce -> Discord time and the player's best one among his :attr:`samples` answers before it.
+    upload: float
+    best: float
+    samples: int
+    #: :attr:`upload` - :attr:`best`: how much longer than usual the message took to reach Discord.
+    excess: float
+    #: Seconds after the prompt at which Discord created the answer, and at which Enter was pressed
+    #: (:attr:`after` - :attr:`excess`), against the round's limit (+ :data:`IN_TIME_TOLERANCE`).
+    after: float
+    press: float
+    limit: float
 
 
 @dataclass
@@ -366,6 +394,12 @@ class Round:
     #: The answer is a whole sentence (:data:`KIND_DEITY`): judged like the fight judges it
     #: (``challenge.matches_sentence``) and kept longer (:data:`LOOSE_TEXT_LIMIT`).
     loose: bool = False
+    #: The round timed out, but its answer was typed in time and stuck on the way (:func:`retract`): it counts
+    #: as answered correctly (:attr:`outcome` CORRECT, the answer in :attr:`late`) and the fight went on.
+    retracted: Retraction | None = None
+    #: When the round was declared a timeout (``time.monotonic``; not archived): the loss's retraction
+    #: window counts from here (``features/lossmsg.py``).
+    verdict_at: float | None = None
 
     @property
     def over(self) -> float | None:
@@ -439,6 +473,8 @@ class _Watch:
     handle: asyncio.TimerHandle | None = None
     #: The bot's connection monitor (``bot.net``), asked at the end whether the link held.
     net: Any = None
+    #: Told how the watch ended - with its :class:`Late` or None (:func:`late_answer`).
+    waiters: list[asyncio.Future] = field(default_factory=list)
 
 
 #: ``(channel id, player id)`` -> the watch waiting for that player's next message.
@@ -787,7 +823,7 @@ class RoundEntry(_NoRound):
         author_id = int(message.author.id)
         if author_id in self.targets and entry.late is None:
             entry.late = Late(after=float(elapsed), text=_typed(entry, message.content), in_grace=True,
-                              arrival=arrival_of(message))
+                              arrival=arrival_of(message), message=message)
             entry.late_state = LateState.FOUND
 
     @_never_raises()
@@ -864,6 +900,7 @@ class RoundEntry(_NoRound):
         entry.outcome = Outcome.TIMEOUT
         entry.elapsed = None
         entry.stall = max(float(stall), 0.0)
+        entry.verdict_at = time.monotonic()
         if entry.late is not None and entry.late.in_grace:
             log.info("%s", late_line(self.fight, entry))  # (it used to be a DEBUG line of the round)
         elif entry.late is not None:
@@ -1097,13 +1134,20 @@ def _start_watch(fight: Fight, entry: Round, channel_id: int, players: tuple[int
     entry.late_state = LateState.WATCHING
 
 
-def _forget_watch(watch: _Watch) -> None:
+def _forget_watch(watch: _Watch, late: Late | None = None) -> None:
     for key in watch.keys:
         if _watches.get(key) is watch:
             del _watches[key]
     if watch.handle is not None:
         watch.handle.cancel()
         watch.handle = None
+    waiters, watch.waiters = watch.waiters, []
+    for waiter in waiters:  # (:func:`late_answer`: how the watch ended)
+        try:
+            if not waiter.done():
+                waiter.set_result(late)
+        except RuntimeError:  # (its event loop is gone - nobody waits any more)
+            pass
 
 
 def _watch_of(entry: Round) -> _Watch | None:
@@ -1119,7 +1163,7 @@ def _drop_watch(entry: Round) -> None:
 
 
 def _end_watch(watch: _Watch, state: LateState, late: Late | None = None) -> None:
-    _forget_watch(watch)
+    _forget_watch(watch, late)
     entry = watch.entry
     entry.watched = time.monotonic() - watch.started
     entry.late = late
@@ -1236,9 +1280,161 @@ def heard(message: Any) -> None:
         _end_watch(watch, LateState.FOUND, Late(after=after, text=_typed(watch.entry, text),
                                                 arrival=arrival_of(message),
                                                 heard_after=time.monotonic() - watch.started,
-                                                before_verdict=watch.entry.outcome is None))
+                                                before_verdict=watch.entry.outcome is None, message=message))
     except Exception:  # noqa: BLE001 - see the docstring
         log.exception("Fight journal: looking at a message failed.")
+
+
+# -- a loss retracted: typed in time, stuck on the way to Discord (owner, 2026-12-06) -------------
+#
+# Owner: sometimes a player presses Enter in time, but his message hangs about 2.2-2.4 s between his device
+# and Discord, arrives after the round's limit and he loses a fight he had won.  The archive (2026-11-26 ..
+# 12-05) has 3 such cases among 19 timeouts - eglerio_ (boss 12-03 16:06, tower 12-05 23:24), okamishii
+# (boss 11-26 21:02): each pressed at ~1.5 s against a 2-2.8 s limit, the message 2.2-2.4 s slower than his
+# best of the fight.  The player's app stamps the message (its nonce) when Enter is pressed, so Discord's
+# stamp minus the nonce (``Arrival.upload``) is the trip up plus the device clock's offset; the excess over
+# the same player's best in the same fight is the trip's delay alone.  ``features/lossmsg.py`` holds a
+# timed-out loss for a moment and retracts it when such an answer comes.
+
+#: The answer took at least this much longer than the player's best to reach Discord (seconds) ...
+STUCK_MIN_EXCESS = 0.75
+#: ... and at most this much: a longer "lag" is not believed - the nonce is set by the player's app.
+STUCK_MAX_EXCESS = 3.0
+#: His answers with a send time (a nonce) earlier in the same fight: without as many his best is not known.
+STUCK_MIN_SAMPLES = 3
+
+
+def judge_stuck(upload: float | None, uploads: Iterable[float | None], after: float,
+                limit: float) -> Retraction | None:
+    """The maths: an answer created ``after`` s after the prompt was typed in time, but stuck on its way?
+
+    ``upload``: its nonce -> Discord time; ``uploads``: those of the player's earlier answers in the fight;
+    ``limit``: the round's (stretched) limit.  Enter was pressed at ``after - excess`` where ``excess`` is
+    ``upload`` minus the best of ``uploads``.  A :class:`Retraction` when every one holds: at least
+    :data:`STUCK_MIN_SAMPLES` earlier send times, an excess from :data:`STUCK_MIN_EXCESS` to
+    :data:`STUCK_MAX_EXCESS`, Enter pressed after the prompt and no later than ``limit`` +
+    :data:`IN_TIME_TOLERANCE`; else None.  Never raises.
+    """
+    try:
+        if upload is None:
+            return None
+        samples = [float(value) for value in uploads if value is not None]
+        if len(samples) < STUCK_MIN_SAMPLES:
+            return None
+        best = min(samples)
+        excess = float(upload) - best
+        press = float(after) - excess
+        if not STUCK_MIN_EXCESS <= excess <= STUCK_MAX_EXCESS:
+            return None
+        if press <= 0 or press > float(limit) + IN_TIME_TOLERANCE:  # (pressed before the word existed: no)
+            return None
+        return Retraction(upload=float(upload), best=best, samples=len(samples), excess=excess, after=float(after),
+                          press=press, limit=float(limit))
+    except (TypeError, ValueError):
+        return None
+
+
+def send_times(fight: Fight, player_id: int | None, *, besides: Round | None = None) -> list[float]:
+    """The send times (``Arrival.upload``) of ``player_id``'s answers in ``fight`` - once per message.
+
+    The answers that decided a round (given in time, or a retracted late one), ``besides`` excluded.
+    """
+    seen: set[int] = set()
+    found: list[float] = []
+    for entry in fight.rounds:
+        arrival = entry.arrival
+        if entry is besides or arrival is None or entry.typed_by_id != player_id or arrival.upload is None:
+            continue
+        if arrival.message_id in seen:
+            continue
+        seen.add(arrival.message_id)
+        found.append(arrival.upload)
+    return found
+
+
+def last_round(channel: Any) -> tuple[Fight, Round] | None:
+    """``(fight, round)``: the newest round somebody was asked in the fight open on ``channel`` (None: none)."""
+    fight = open_fight(channel)
+    entry = _last_asked(fight) if fight is not None else None
+    return None if entry is None else (fight, entry)  # type: ignore[return-value]
+
+
+def may_be_stuck(fight: Fight, entry: Round) -> bool:
+    """True when an answer of ``entry`` coming now could still retract its timeout (:func:`stuck_in_time`).
+
+    A typed round asked of one player that timed out, not retracted yet, the player with at least
+    :data:`STUCK_MIN_SAMPLES` send times in the fight.  Never raises.
+    """
+    try:
+        return (entry.outcome is Outcome.TIMEOUT and entry.click is None and entry.asked_id is not None
+                and entry.retracted is None
+                and len(send_times(fight, entry.asked_id, besides=entry)) >= STUCK_MIN_SAMPLES)
+    except Exception:  # noqa: BLE001 - see _never_raises
+        log.exception("Fight journal: judging a timeout failed (the fight is not affected).")
+        return False
+
+
+def stuck_in_time(fight: Fight, entry: Round, late: Late | None) -> Retraction | None:
+    """``late`` - the answer after the time of the timed-out ``entry`` - was typed in time (:func:`judge_stuck`)?
+
+    Only the asked player's RIGHT answer counts (a party's other members never do, a wrong word never does).
+    Never raises.
+    """
+    try:
+        if late is None or not may_be_stuck(fight, entry):
+            return None
+        message = late.message
+        if message is not None and getattr(getattr(message, "author", None), "id", None) != entry.asked_id:
+            return None
+        if not answer_matches(entry, message.content if message is not None else late.text):
+            return None
+        upload = late.arrival.upload if late.arrival is not None else None
+        return judge_stuck(upload, send_times(fight, entry.asked_id, besides=entry), late.after, entry.limit)
+    except Exception:  # noqa: BLE001 - see _never_raises
+        log.exception("Fight journal: judging a late answer failed (the fight is not affected).")
+        return None
+
+
+def late_answer(entry: Round) -> asyncio.Future | None:
+    """What comes after the time of ``entry``: a future of its :class:`Late` (None: the watch ended without one).
+
+    Done at once when the answer is already known; resolved when the late-answer watch hears it or
+    ends.  None when nothing is awaited (no watch, no answer) or there is no event loop.  Never raises.
+    """
+    try:
+        loop = asyncio.get_running_loop()
+        future: asyncio.Future = loop.create_future()
+        if entry.late is not None:
+            future.set_result(entry.late)
+            return future
+        watch = _watch_of(entry) if entry.late_state is LateState.WATCHING else None
+        if watch is None:
+            return None
+        watch.waiters.append(future)
+        return future
+    except Exception:  # noqa: BLE001 - see _never_raises
+        log.exception("Fight journal: waiting for a late answer failed (the fight is not affected).")
+        return None
+
+
+@_never_raises()
+def retract(fight: Fight, entry: Round, retraction: Retraction) -> None:
+    """The timeout of ``entry`` is retracted: its late answer counts as given in time - the right one.
+
+    The round becomes CORRECT, answered by the asked player with the late answer (which stays in
+    :attr:`Round.late`: it did come late), and says so (:attr:`Round.retracted`, archived).  The fight
+    goes on in the same journal.
+    """
+    late = entry.late
+    entry.outcome = Outcome.CORRECT
+    entry.retracted = retraction
+    entry.elapsed = retraction.after
+    entry.typed_by_id, entry.typed_by_name = entry.asked_id, entry.asked_name
+    if late is not None:
+        entry.typed = late.text
+        entry.arrival = late.arrival
+    log.warning("Loss retracted (typed in time, stuck on the way to Discord): %s | %s | %s",
+                kind_text(fight), fighters_text(fight), _round_text(fight, entry) + ": " + _outcome_text(entry))
 
 
 # -- look-ups -------------------------------------------------------------------------------
@@ -1338,7 +1534,16 @@ def _outcome_text(entry: Round) -> str:
     if entry.outcome is Outcome.WRONG_PLAYER:
         return (f"answered by {entry.typed_by_name} instead of {entry.asked_name} after "
                 f"{entry.elapsed or 0.0:.2f} s: {entry.typed!r}")
+    if entry.retracted is not None:
+        return f"correct - a timeout retracted: {retraction_text(entry.retracted)}"
     return entry.outcome.value if entry.outcome is not None else "unfinished"
+
+
+def retraction_text(retraction: Retraction) -> str:
+    """The numbers of a retracted loss, for the log."""
+    return (f"created {retraction.after:.2f} s after the prompt, Enter pressed at {retraction.press:.2f} s "
+            f"(limit {retraction.limit:.2f} s + {IN_TIME_TOLERANCE:.2f} s): client send {retraction.upload:+.2f} s, "
+            f"{retraction.excess:+.2f} s over the player's best {retraction.best:+.2f} s of {retraction.samples}")
 
 
 def _health_text(fight: Fight, entry: Round) -> str:
@@ -1521,6 +1726,12 @@ def click_record(times: ClickTimes | None) -> dict[str, Any] | None:
             "ignored": times.ignored, "delivered_late": times.delivered_late}
 
 
+def retraction_record(retraction: Retraction) -> dict[str, Any]:
+    return {"upload": _seconds(retraction.upload), "best": _seconds(retraction.best), "samples": retraction.samples,
+            "excess": _seconds(retraction.excess), "after": _seconds(retraction.after),
+            "press": _seconds(retraction.press), "limit": _seconds(retraction.limit)}
+
+
 def round_record(entry: Round) -> dict[str, Any]:
     late = entry.late
     return {
@@ -1536,6 +1747,8 @@ def round_record(entry: Round) -> dict[str, Any]:
         "fanout_excess": _seconds(entry.fanout_excess), "fanout_extra": _seconds(entry.fanout_extra),
         "echo_loop": _seconds(entry.echo_loop),
         **({"coach_extra": _seconds(entry.coach_extra)} if entry.coach_extra else {}),
+        # (only in a retracted round - an older reader never sees it: read it with ``.get``)
+        **({"retracted": retraction_record(entry.retracted)} if entry.retracted is not None else {}),
         "latency": _seconds(entry.latency), "grace": _seconds(entry.grace),
         "disturbed": entry.disturbed, "stall": _seconds(entry.stall),
         "arrival": arrival_record(entry.arrival),

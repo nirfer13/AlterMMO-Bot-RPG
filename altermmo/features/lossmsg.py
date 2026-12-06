@@ -29,15 +29,32 @@ The old order's guarantees stay:
   at all is posted whole at :meth:`~LossMessage.close` (the old single message).
 
 Nothing here raises: a lost fight stays lost whatever Discord answers.
+
+"Jednak zdążyłeś" (owner, 2026-12-06): a player pressed Enter in time, but
+his message hung for about 2.3 s on its way to Discord and came after the
+limit - he lost a fight he had won (3 of 19 timeouts in the archive).  A loss
+by a TIMEOUT is therefore taken through :func:`lose`: the loss message is
+posted at once as before, but its consequences - the "decided" mark, the
+journal's verdict, the freed channel and every bit of the fight's bookkeeping
+after :func:`lose` returns - wait up to :data:`RETRACT_WINDOW` s after the
+verdict for that stuck answer (``fightlog.stuck_in_time``: the asked
+player's right word, Enter pressed in time by his app's own stamp).  When it
+comes, :data:`MSG_RETRACTED` follows the loss message, the owner is told the
+numbers (:data:`LOG_RETRACTED` - the stamp is the player's app's, it could be
+faked), and the fight goes on from the round answered in time
+(:attr:`LossMessage.retracted`).  A wrong word is never retracted.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Any
+import time
+from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
-from ..core import io
+import discord
+
+from ..core import challenge, fightlog, io
 
 if TYPE_CHECKING:
     from ..core.scene import Scene
@@ -46,6 +63,21 @@ log = logging.getLogger(__name__)
 
 #: The text of the message that carries "Wróć do Panelu gry" when a notice came after the loss message.
 MSG_CLOSING = "Koniec walki."
+#: How long after a timed-out round's verdict its loss waits for an answer typed in time that got stuck on the
+#: way (seconds; :func:`lose`).  ``fightlog.STUCK_MAX_EXCESS`` (3 s) is the most such a message may be late:
+#: created by Discord at most 3 s after the limit (+ tolerance), i.e. at most about 3 s after the verdict.
+RETRACT_WINDOW = 3.0
+#: Posted after the loss message when the loss is retracted (the owner's words); the fight goes on.
+MSG_RETRACTED = "<@{player_id}> ✅ Jednak zdążyłeś! Wykryto lag po stronie Discorda."
+#: The owner's line (his log channel, no ping) about every retracted loss - the nonce is set by the player's app.
+LOG_RETRACTED = ("✅ Cofnięto przegraną - „Jednak zdążyłeś” (lag po stronie Discorda): {kind} | {who} | runda {turn}, "
+                 "słowo `{word}`, wpisano `{typed}`. Enter wciśnięty {press:.2f} s po pokazaniu słowa (limit "
+                 "{limit:.2f} s + {tolerance:.2f} s tolerancji), Discord dostał wiadomość po {after:.2f} s: wysyłka "
+                 "trwała {excess:.2f} s dłużej niż najlepsza tego gracza w tej walce ({upload:+.2f} s wobec "
+                 "{best:+.2f} s, {samples} odpowiedzi). Czas wciśnięcia Entera podaje aplikacja gracza (nonce) - "
+                 "gdyby to się często powtarzało u jednej osoby, warto się przyjrzeć.")
+#: A retraction mentions the player without pinging him.
+_NO_PINGS = discord.AllowedMentions.none()
 
 
 def _fit(text: str) -> str:
@@ -70,6 +102,8 @@ class LossMessage:
         #: The text it shows now.
         self.shown = ""
         self.closed = False
+        #: :func:`lose`: the loss was retracted - the round answered in time after all (the fight goes on).
+        self.retracted: "challenge.RoundResult | None" = None
 
     def _kwargs(self, view: Any = None) -> dict[str, Any]:
         kwargs: dict[str, Any] = {}
@@ -141,6 +175,129 @@ class LossMessage:
             raise
         except Exception:  # noqa: BLE001 - never in the way of the rest of the fight's end
             self.log.exception("Could not complete the loss message.")
+
+
+#: The restart-safe "decided" mark of a fight (:func:`lose`): its local part now; what it hands back (a database
+#: write, or None) is awaited before the bookkeeping.
+Decide = Callable[[], "Awaitable[Any] | None"]
+
+
+async def lose(scene: "Scene", post: Callable[[], Awaitable[LossMessage]], *, timed_out: bool,
+               decide: Decide | None = None) -> LossMessage:
+    """The fight is lost: the journal's verdict, the freed channel, the "decided" mark and the loss message.
+
+    ``post``: posts the loss message (``announce`` with the fight's text).  ``decide``: the fight's
+    restart-safe mark (``boss._decide``, the hunt's ``progress["decided"]``) - its local part runs
+    synchronously, the awaitable it returns (a database write) runs during the post and is awaited before
+    this returns, i.e. before any bookkeeping.
+
+    A mistake (``timed_out`` False): exactly as it always was - the journal's verdict and the free
+    channel, the mark, the message.  A TIMEOUT: the message first, while the channel stays in the
+    fight; then up to :data:`RETRACT_WINDOW` s after the verdict for the answer typed in time that got
+    stuck (:func:`second_chance`).  When it comes the loss is retracted: the returned message has
+    :attr:`LossMessage.retracted` (the round, answered in time) and NOTHING else happened - no verdict,
+    no mark, the channel still the fight's; the caller goes on with the fight as after a right answer.
+    Otherwise the verdict, the freed channel and the mark follow and the caller settles the loss.  The
+    mark of a timeout thus comes after its message: a restart within those seconds leaves the fight
+    undecided (a boss stays - the trade-off is told at boss._decide).
+    """
+    channel = scene.channel
+    if timed_out:
+        with challenge.round_running(channel):  # (nothing else starts on the channel while the loss may be undone)
+            loss = await post()
+            loss.retracted = await second_chance(scene)
+        if loss.retracted is not None:
+            return loss
+    fightlog.lost(channel, timed_out=timed_out)
+    challenge.fight_over(channel)  # (decided: the channel is free at once)
+    write = _decide(decide)
+    if timed_out:
+        if write is not None:
+            await write
+        return loss
+    writing = asyncio.ensure_future(write) if write is not None else None
+    try:
+        return await post()
+    finally:
+        if writing is not None:
+            await writing  # (the fight's own: never raises - BossCycle._guarded)
+
+
+def _decide(decide: Decide | None) -> "Awaitable[Any] | None":
+    """Run the local part of the fight's mark; what it hands back.  Never raises."""
+    if decide is None:
+        return None
+    try:
+        return decide()
+    except Exception:  # noqa: BLE001 - the fight stays lost
+        log.exception("Marking a lost fight as decided failed.")
+        return None
+
+
+async def second_chance(scene: "Scene") -> "challenge.RoundResult | None":
+    """Wait for the stuck answer of the timed-out round just lost on ``scene``'s channel - retract the loss?
+
+    Waits until :data:`RETRACT_WINDOW` s after the round's verdict, for the first message the asked
+    player writes after the time (the journal's late-answer watch: ``fightlog.late_answer``) - not at all
+    when it is already known or when none could do (``fightlog.may_be_stuck``: fewer than
+    ``STUCK_MIN_SAMPLES`` send times of his).  When it is his right word typed in time
+    (``fightlog.stuck_in_time``) the round is retracted in the journal, :data:`MSG_RETRACTED` posted, the
+    owner told (:data:`LOG_RETRACTED`, no ping) and the round's result returned as answered in time;
+    else None.  Never raises (but a cancellation).
+    """
+    try:
+        found = fightlog.last_round(scene.channel)
+        if found is None:
+            return None
+        fight, entry = found
+        if not fightlog.may_be_stuck(fight, entry):
+            return None
+        waiting = fightlog.late_answer(entry)
+        if waiting is None:
+            return None
+        if not waiting.done():
+            verdict = entry.verdict_at if entry.verdict_at is not None else time.monotonic()
+            left = RETRACT_WINDOW - (time.monotonic() - verdict)
+            try:
+                await asyncio.wait_for(waiting, max(left, 0.0))
+            except asyncio.TimeoutError:
+                return None
+        late = waiting.result()
+        retraction = fightlog.stuck_in_time(fight, entry, late)
+        if retraction is None or late is None:
+            return None
+        fightlog.retract(fight, entry, retraction)
+        _tell_owner(scene, fight, entry, retraction)
+        await _say_retracted(scene, entry)
+        return challenge.RoundResult(challenge.Outcome.ANSWERED, None, late.message, retraction.after)
+    except asyncio.CancelledError:
+        raise
+    except Exception:  # noqa: BLE001 - the loss stands
+        log.exception("Could not judge whether a lost round was typed in time.")
+        return None
+
+
+def _tell_owner(scene: "Scene", fight: Any, entry: Any, retraction: Any) -> None:
+    """The owner's line about the retraction (in the background: the fight goes on at once).  Never raises."""
+    try:
+        text = LOG_RETRACTED.format(
+            kind=fightlog.kind_text(fight), who=f"{entry.asked_name} ({entry.asked_id})", turn=entry.number,
+            word=entry.word, typed=entry.typed, press=retraction.press, limit=retraction.limit,
+            tolerance=fightlog.IN_TIME_TOLERANCE, after=retraction.after, excess=retraction.excess,
+            upload=retraction.upload, best=retraction.best, samples=retraction.samples)
+        fightlog.spawn(scene.bot.log_to_owner(text), name="loss-retracted")
+    except Exception:  # noqa: BLE001
+        log.exception("Could not tell the owner about a retracted loss.")
+
+
+async def _say_retracted(scene: "Scene", entry: Any) -> None:
+    """Post :data:`MSG_RETRACTED` under the loss message.  Never raises (the fight goes on without it)."""
+    try:
+        await scene.send(MSG_RETRACTED.format(player_id=entry.asked_id), allowed_mentions=_NO_PINGS)
+    except asyncio.CancelledError:
+        raise
+    except Exception:  # noqa: BLE001
+        log.exception("Could not post that the lost round was typed in time after all.")
 
 
 async def announce(scene: "Scene", text: str, *, mentions: Any = None, view: Any = None,

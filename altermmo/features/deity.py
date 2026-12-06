@@ -445,43 +445,49 @@ async def _fight(scene: _Tracked, hunter: Any, deity: Deity, *, test: bool) -> f
             await scene.send(f"~~{turn}. *„{quote.text}”* - {quote.author}~~. {MSG_PET_RECITES}")
             timed_out, correct = False, True
 
-        if correct:
-            if boss._roll(pet["CRIT_PERC"]):
-                turn += 1
-            if turn >= hp:
-                break
-            continue
+        if not correct:
+            if boss._roll(pet["DEF_PERC"]):
+                fightlog.saved(channel)
+                await scene.send(boss.MSG_TOO_SLOW_PROTECTED if timed_out else boss.MSG_MISTAKE_PROTECTED)
+                continue
+            if await items.dust_saves(scene, dust, hunter, timed_out=timed_out):
+                hp += 1  # the sentence counts for nothing: one more to write
+                continue
+            lost = await _lost(scene, hunter, deity, quote, dust, timed_out=timed_out, test=test, mods=mods,
+                               trait_fight=trait_fight)
+            if lost is not None:
+                return lost
+            # (retracted: the sentence was typed in time after all - on as after a right answer)
 
-        if boss._roll(pet["DEF_PERC"]):
-            fightlog.saved(channel)
-            await scene.send(boss.MSG_TOO_SLOW_PROTECTED if timed_out else boss.MSG_MISTAKE_PROTECTED)
-            continue
-        if await items.dust_saves(scene, dust, hunter, timed_out=timed_out):
-            hp += 1  # the sentence counts for nothing: one more to write
-            continue
-        return await _lost(scene, hunter, deity, quote, dust, timed_out=timed_out, test=test, mods=mods,
-                           trait_fight=trait_fight)
+        if boss._roll(pet["CRIT_PERC"]):
+            turn += 1
+        if turn >= hp:
+            break
     return await _won(scene, hunter, deity, mods, pet, dust, test=test, trait_fight=trait_fight)
 
 
 async def _lost(scene: _Tracked, hunter: Any, deity: Deity, quote: Quote, dust: Any, *, timed_out: bool,
-                test: bool, mods: dict[str, Any] | None = None, trait_fight: Any = None) -> fight_types.FightResult:
-    bot, channel = scene.bot, scene.channel
-    fightlog.lost(channel, timed_out=timed_out)
-    challenge.fight_over(channel)  # (decided: the channel is free at once)
+                test: bool, mods: dict[str, Any] | None = None,
+                trait_fight: Any = None) -> fight_types.FightResult | None:
+    """The deity fight is lost - None when a timeout's loss was retracted (``lossmsg.lose``: the fight goes on)."""
+    bot = scene.bot
     lost = fight_types.FightResult(won=False, losers_to_ban=[] if test else [hunter])
     # The loss at once, before any bookkeeping (owner, 2026-12-04: "nie zdążyłeś" came after the answer), with
-    # the restart-safe mark ("fought once") made before it - its database write runs during the send
-    # (boss._decided_with); the shrine's and the traits' lines are put on it by an edit below (lossmsg),
-    # the panel at the end.
+    # the restart-safe mark ("fought once", boss._decide): a mistake's made before it - its database write runs
+    # during the send -, a timeout's after its retraction window (owner, 2026-12-06: a sentence typed in time
+    # but stuck on its way retracts the loss - lossmsg.lose); the shrine's and the traits' lines are put on it
+    # by an edit below (lossmsg), the panel at the end.
     scene.sent.clear()  # (the panel goes under what is said from here on)
     lines = [MSG_LOST.format(name=deity.name, player_id=int(hunter.id)),
              (MSG_LOST_SLOW if timed_out else MSG_LOST_WRONG).format(text=quote.text, author=quote.author)]
     if test:
         lines.append(MSG_TEST_NOTE)
-    announcing = lossmsg.announce(scene, "\n".join(lines), mentions=_mentions(hunter),
-                                  what="Deity: the lost fight could not be announced.", logger=log)
-    loss = await (announcing if test else boss._decided_with(bot, lost, announcing))
+    loss = await lossmsg.lose(
+        scene, lambda: lossmsg.announce(scene, "\n".join(lines), mentions=_mentions(hunter),
+                                        what="Deity: the lost fight could not be announced.", logger=log),
+        timed_out=timed_out, decide=None if test else lambda: boss._decide(bot, lost))
+    if loss.retracted is not None:
+        return None
     shrine = ""  # (the shrine's loss perks: a deity is the "next boss" too - features/shrineperks.py)
     if not test:
         await items.settle_dust(bot, dust)

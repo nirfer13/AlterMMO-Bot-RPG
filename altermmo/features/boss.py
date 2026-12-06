@@ -46,7 +46,7 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any, Awaitable, Callable, Iterator, NamedTuple, Sequence, TypeVar
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Iterator, NamedTuple, Sequence
 
 import discord
 
@@ -62,7 +62,6 @@ if TYPE_CHECKING:  # pragma: no cover
 
 log = logging.getLogger(__name__)
 
-T = TypeVar("T")
 
 # -- numbers of the game ------------------------------------------------------------
 
@@ -565,24 +564,35 @@ async def _decided(bot: "AlterBot", result: "fight_types.FightResult") -> None:
         await cycle.mark_decided(result)
 
 
-async def _decided_with(bot: "AlterBot", result: "fight_types.FightResult", announcing: Awaitable[T]) -> T:
-    """:func:`_decided` and the loss message at once (owner, 2026-12-04: "nie zdążyłeś" first).
+def _decide(bot: "AlterBot", result: "fight_types.FightResult") -> Awaitable[None] | None:
+    """:func:`_decided` for a lost fight, in two parts (``lossmsg.lose``; owner, 2026-12-04: "nie zdążyłeś" first).
 
     The restart-safe part of the mark (``BossCycle.decide``: the encounter is
-    decided, the local notes are cleared) is done before ``announcing`` - the
-    loss message - is awaited; the scheduled boss's ``BOSS`` row (a database
-    write, up to ``DECIDED_WRITE_TIMEOUT`` s) is cleared while it is posted and
-    awaited before this returns, i.e. before any bookkeeping.  Returns what
-    ``announcing`` gives.
+    decided, the local notes are cleared) is done now; the scheduled boss's
+    ``BOSS`` row (a database write, up to ``DECIDED_WRITE_TIMEOUT`` s) is handed
+    back - ``lossmsg.lose`` awaits it before any bookkeeping (a mistake: while
+    the loss message is posted).
+
+    A loss by a TIMEOUT is marked only once its retraction window has passed
+    (owner, 2026-12-06: "Jednak zdążyłeś" - ``lossmsg.lose``): a retracted loss
+    must leave the boss undecided, and undoing the mark (the cleared ``BOSS``
+    row, the summoned boss's note, the pending reset) is not safe.  The
+    trade-off: should the bot stop in those seconds (at most
+    ``lossmsg.RETRACT_WINDOW`` after the verdict) after "nie zdążyłeś" was
+    posted, the fight is undecided - the boss stays, as after any interrupted
+    fight, and the player may try again.  The lenient side: no player loses a
+    boss he did not lose.  Never raises (None: nothing to write).
     """
     cycle = getattr(bot, "boss_cycle", None)
-    write = cycle.decide(result) if cycle is not None else None
-    writing = asyncio.ensure_future(write) if write is not None else None
-    try:
-        return await announcing
-    finally:
-        if writing is not None:
-            await writing  # (BossCycle._guarded: never raises)
+    return cycle.decide(result) if cycle is not None else None
+
+
+async def _lose(scene: "Scene", text: str, *, timed_out: bool,
+                result: "fight_types.FightResult") -> "lossmsg.LossMessage":
+    """The boss fight is lost: :func:`_say_lost` through ``lossmsg.lose`` - the verdict, the freed channel and
+    :func:`_decide`; a timeout may still be retracted (``LossMessage.retracted``: the fight goes on)."""
+    return await lossmsg.lose(scene, lambda: _say_lost(scene, text), timed_out=timed_out,
+                              decide=lambda: _decide(scene.bot, result))
 
 
 #: A loss pings only the players it names (a pet's name in the shrine's lines is the players' own text).
@@ -1561,44 +1571,47 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
             timed_out = False
             correct = True
 
-        if correct:
-            if _roll(pet["CRIT_PERC"]):
-                turn += 1
-            if turn >= boss_hp:
-                break
-            continue
+        if not correct:
+            if _roll(pet["DEF_PERC"]):
+                fightlog.saved(channel)
+                await scene.send(MSG_TOO_SLOW_PROTECTED if timed_out else MSG_MISTAKE_PROTECTED)
+                continue
+            if await items.dust_saves(scene, dust, hunter, timed_out=timed_out):
+                boss_hp += 1  # the round counts for nothing: the boss needs one word more
+                continue
 
-        if _roll(pet["DEF_PERC"]):
-            fightlog.saved(channel)
-            await scene.send(MSG_TOO_SLOW_PROTECTED if timed_out else MSG_MISTAKE_PROTECTED)
-            continue
-        if await items.dust_saves(scene, dust, hunter, timed_out=timed_out):
-            boss_hp += 1  # the round counts for nothing: the boss needs one word more
-            continue
+            lost = fight_types.FightResult(won=False, losers_to_ban=banned)
+            # The loss at once, before any bookkeeping (owner, 2026-12-04: "nie zdążyłeś" came after the answer);
+            # the restart-safe mark ("a boss is fought once") is made before a mistake's message (its database
+            # write runs during the send) - a timeout's after its retraction window (owner, 2026-12-06: a word
+            # typed in time but stuck on its way retracts the loss - _decide, lossmsg.lose).  The shrine's and the
+            # traits' lines and "Wróć do Panelu gry" are put on it by an edit (lossmsg).
+            loss = await _lose(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST, timed_out=timed_out,
+                               result=lost)
+            if loss.retracted is None:
+                await items.settle_dust(bot, dust)
+                # (the shared day first: an injury of the loss perks must not take the day of this fight)
+                closing = await _closing(scene, [hunter])  # (the fight's last message: "Wróć do Panelu gry")
+                shrine = await shrineperks.after_loss(bot, [hunter], mods)  # (the shrine's loss perks: once, here)
+                await trait_fight.finish(False)  # (the traits' lines go into the loss message)
+                await loss.close(shrine + trait_fight.closing_text(), view=closing)
+                if timed_out:
+                    line = hunter.name + " nie zdążył wpisać komend i boss uciekł."
+                else:
+                    line = hunter.name + " pomylił się i nie zabił bossa."
+                await _report_lost_fight(bot, line, [hunter], rarity, is_player_boss, player_boss)
+                log.info("Single boss fight lost by %s (%s) in turn %s.", hunter, "timeout" if timed_out else "mistake",
+                         turn)
+                # (a shared day with the pet at one's side: features/bond.py; credited by _closing)
+                await bond.after_fight(scene, [hunter], credited=True, view=shortcuts.panel_view(bot, channel))
+                await trait_fight.close()
+                return lost
+            # (retracted: the word was typed in time after all - on as after a right answer)
 
-        fightlog.lost(channel, timed_out=timed_out)
-        challenge.fight_over(channel)  # (decided: the channel is free at once)
-        lost = fight_types.FightResult(won=False, losers_to_ban=banned)
-        # The loss at once, before any bookkeeping (owner, 2026-12-04: "nie zdążyłeś" came after the answer);
-        # the restart-safe mark ("a boss is fought once") is made before it, its database write runs during
-        # the send.  The shrine's and the traits' lines and "Wróć do Panelu gry" are put on it by an edit (lossmsg).
-        loss = await _decided_with(bot, lost, _say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST))
-        await items.settle_dust(bot, dust)
-        # (the shared day first: an injury of the loss perks must not take the day of this fight)
-        closing = await _closing(scene, [hunter])  # (the fight's last message: "Wróć do Panelu gry")
-        shrine = await shrineperks.after_loss(bot, [hunter], mods)  # (the shrine's loss perks: once, here)
-        await trait_fight.finish(False)  # (the traits' lines go into the loss message)
-        await loss.close(shrine + trait_fight.closing_text(), view=closing)
-        if timed_out:
-            line = hunter.name + " nie zdążył wpisać komend i boss uciekł."
-        else:
-            line = hunter.name + " pomylił się i nie zabił bossa."
-        await _report_lost_fight(bot, line, [hunter], rarity, is_player_boss, player_boss)
-        log.info("Single boss fight lost by %s (%s) in turn %s.", hunter, "timeout" if timed_out else "mistake", turn)
-        # (a shared day with the pet at one's side: features/bond.py; credited by _closing)
-        await bond.after_fight(scene, [hunter], credited=True, view=shortcuts.panel_view(bot, channel))
-        await trait_fight.close()
-        return lost
+        if _roll(pet["CRIT_PERC"]):
+            turn += 1
+        if turn >= boss_hp:
+            break
 
     # -- the boss is dead: from here on nothing may turn the victory into a failure --
     fight_time = timedelta(seconds=time.monotonic() - started)  # (measured before anything is awaited)
@@ -2215,44 +2228,46 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
             timed_out = False
             correct = True
 
-        if correct:
-            if _roll(pet["CRIT_PERC"]):
-                turn += 1
-            if turn >= boss_hp:
-                break
-            continue
+        if not correct:
+            if _roll(pet["DEF_PERC"]):
+                fightlog.saved(channel)
+                await scene.send(MSG_TOO_SLOW_PROTECTED if timed_out else MSG_MISTAKE_PROTECTED)
+                continue
+            if chances > 0:
+                chances -= 1  # the party's spare chance is used up silently
+                fightlog.saved(channel, fightlog.SAVED_BY_SPARE)
+                continue
+            if await items.dust_saves(scene, dust, items.dust_culprit(result, hunter, players), timed_out=timed_out):
+                boss_hp += 1  # the round counts for nothing: the boss needs one word more
+                continue
 
-        if _roll(pet["DEF_PERC"]):
-            fightlog.saved(channel)
-            await scene.send(MSG_TOO_SLOW_PROTECTED if timed_out else MSG_MISTAKE_PROTECTED)
-            continue
-        if chances > 0:
-            chances -= 1  # the party's spare chance is used up silently
-            fightlog.saved(channel, fightlog.SAVED_BY_SPARE)
-            continue
-        if await items.dust_saves(scene, dust, items.dust_culprit(result, hunter, players), timed_out=timed_out):
-            boss_hp += 1  # the round counts for nothing: the boss needs one word more
-            continue
+            lost = fight_types.FightResult(won=False, losers_to_ban=banned)
+            # The loss at once, before any bookkeeping (owner, 2026-12-04), with the restart-safe mark (_decide):
+            # a mistake's before it, a timeout's after its retraction window - only the asked member's word
+            # typed in time but stuck on its way retracts it (owner, 2026-12-06: lossmsg.lose); completed by
+            # an edit below (lossmsg).
+            loss = await _lose(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST, timed_out=timed_out,
+                               result=lost)
+            if loss.retracted is None:
+                await items.settle_dust(bot, dust)
+                # (the shared day first: an injury of the loss perks must not take the day of this fight)
+                closing = await _closing(scene, players)  # (the fight's last message)
+                shrine = await shrineperks.after_loss(bot, players, mods)  # (every member: the ban's scope)
+                await trait_fight.finish(False)  # (the traits' lines go into the loss message)
+                await loss.close(shrine + trait_fight.closing_text(), view=closing)
+                await _report_lost_fight(bot, party + " pomyliło się i nie zabili bossa.", players, rarity,
+                                         is_player_boss, player_boss)
+                log.info("Group boss fight lost by %s in turn %s.", party, turn)
+                # (a shared day with the pet at one's side: features/bond.py; credited by _closing)
+                await bond.after_fight(scene, players, credited=True, view=shortcuts.panel_view(bot, channel))
+                await trait_fight.close()
+                return lost
+            # (retracted: the word was typed in time after all - on as after a right answer)
 
-        fightlog.lost(channel, timed_out=timed_out)
-        challenge.fight_over(channel)  # (decided: the channel is free at once)
-        lost = fight_types.FightResult(won=False, losers_to_ban=banned)
-        # The loss at once, before any bookkeeping (owner, 2026-12-04), with the restart-safe mark made before it
-        # (its database write runs during the send: _decided_with); completed by an edit below (lossmsg).
-        loss = await _decided_with(bot, lost, _say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST))
-        await items.settle_dust(bot, dust)
-        # (the shared day first: an injury of the loss perks must not take the day of this fight)
-        closing = await _closing(scene, players)  # (the fight's last message)
-        shrine = await shrineperks.after_loss(bot, players, mods)  # (every member: the ban's scope)
-        await trait_fight.finish(False)  # (the traits' lines go into the loss message)
-        await loss.close(shrine + trait_fight.closing_text(), view=closing)
-        await _report_lost_fight(bot, party + " pomyliło się i nie zabili bossa.", players, rarity,
-                                 is_player_boss, player_boss)
-        log.info("Group boss fight lost by %s in turn %s.", party, turn)
-        # (a shared day with the pet at one's side: features/bond.py; credited by _closing)
-        await bond.after_fight(scene, players, credited=True, view=shortcuts.panel_view(bot, channel))
-        await trait_fight.close()
-        return lost
+        if _roll(pet["CRIT_PERC"]):
+            turn += 1
+        if turn >= boss_hp:
+            break
 
     # -- the boss is dead: from here on nothing may turn the victory into a failure --
     fight_time = timedelta(seconds=time.monotonic() - started)  # (measured before anything is awaited)

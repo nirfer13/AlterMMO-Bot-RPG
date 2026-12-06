@@ -280,6 +280,13 @@ async def say_lost(scene: "Scene", text: str, *, view: Any = None) -> "lossmsg.L
                                   what="Could not announce the lost fight.", logger=log)
 
 
+async def lose(scene: "Scene", text: str, *, timed_out: bool,
+               decide: "lossmsg.Decide | None" = None) -> "lossmsg.LossMessage":
+    """The hunt / the tower floor is lost: :func:`say_lost` through ``lossmsg.lose`` (the verdict, the freed
+    channel, ``decide``; a timeout may still be retracted - ``LossMessage.retracted``)."""
+    return await lossmsg.lose(scene, lambda: say_lost(scene, text), timed_out=timed_out, decide=decide)
+
+
 async def guarded(bot: "AlterBot", what: str, awaitable: Awaitable[Any], default: Any = None,
                   *, context: str = "po wygranym polowaniu") -> Any:
     """Await one piece of bookkeeping that must not take the rest down with it.
@@ -991,6 +998,10 @@ async def hunt_mobs(scene: "Scene", rarity: int, is_player_boss: bool, player_bo
     actions = powers.actions(modifiers.fight_actions(mods, MOB_ACTIONS, "Potwór"), "Potwór")
     log.info("Hunt: %s vs a monster of rarity %s, hp %s.", [str(hunter) for hunter in hunters], rarity, mob_hp)
 
+    def decided() -> None:  # (the hunt is lost - from here on nothing gives the attempt back: lossmsg.lose)
+        if progress is not None:
+            progress["decided"] = True
+
     fightlog.begin(channel, fightlog.KIND_HUNT, hunters, detail=rarity)
     started = time.monotonic()
     turn = 0
@@ -1019,41 +1030,39 @@ async def hunt_mobs(scene: "Scene", rarity: int, is_player_boss: bool, player_bo
             timed_out = False
             correct = True
 
-        if correct:
-            if roll(pet["CRIT_PERC"]):
-                turn += 1
-            if turn >= mob_hp:
-                break
-            continue
+        if not correct:
+            if roll(pet["DEF_PERC"]):
+                fightlog.saved(channel)
+                await scene.send(MSG_TOO_SLOW_PROTECTED if timed_out else MSG_MISTAKE_PROTECTED)
+                continue
+            if await items.dust_saves(scene, dust, items.dust_culprit(result, hunter, hunters), timed_out=timed_out):
+                mob_hp += 1  # the round counts for nothing: the monster needs one word more
+                continue
 
-        if roll(pet["DEF_PERC"]):
-            fightlog.saved(channel)
-            await scene.send(MSG_TOO_SLOW_PROTECTED if timed_out else MSG_MISTAKE_PROTECTED)
-            continue
-        if await items.dust_saves(scene, dust, items.dust_culprit(result, hunter, hunters), timed_out=timed_out):
-            mob_hp += 1  # the round counts for nothing: the monster needs one word more
-            continue
+            # The loss first, before any bookkeeping (owner, 2026-12-04: "nie zdążyłeś" came after the answer);
+            # the traits' lines and "Wróć do Panelu gry" are put on it by an edit at the end (lossmsg).  A missed
+            # word typed in time but stuck on its way to Discord retracts it (owner, 2026-12-06: lossmsg.lose).
+            loss = await lose(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST, timed_out=timed_out,
+                              decide=decided)
+            if loss.retracted is None:
+                await items.settle_dust(bot, dust)  # (not under "progress": the Mroczny las passes none)
+                closing = await boss._closing(scene, hunters)  # (the hunt's last message)
+                await trait_fight.finish(False)  # (the traits' lines go into the loss message)
+                # (the bans before the link: an Obol's notice must not come after "Wróć do Panelu gry" - lossmsg
+                # then puts the link under a message of its own after it)
+                await _settle_lost_hunt(scene, hunters, rarity, mods["ban_loser"] > 0, is_player_boss, player_boss)
+                await loss.close(trait_fight.closing_text(), view=closing)
+                log.info("Hunt lost by %s (%s) in turn %s.", hunter, "timeout" if timed_out else "mistake", turn)
+                # (a shared day with the pet at one's side: features/bond.py; credited by boss._closing)
+                await bond.after_fight(scene, hunters, credited=True, view=shortcuts.panel_view(bot, channel))
+                await trait_fight.close()
+                return False
+            # (retracted: the word was typed in time after all - on as after a right answer)
 
-        # The hunt is lost - decided: from here on nothing gives the attempt back.
-        fightlog.lost(channel, timed_out=timed_out)
-        challenge.fight_over(channel)  # (decided: the channel is free at once)
-        if progress is not None:
-            progress["decided"] = True
-        # The loss first, before any bookkeeping (owner, 2026-12-04: "nie zdążyłeś" came after the answer);
-        # the traits' lines and "Wróć do Panelu gry" are put on it by an edit at the end (lossmsg).
-        loss = await say_lost(scene, MSG_TOO_SLOW_LOST if timed_out else MSG_MISTAKE_LOST)
-        await items.settle_dust(bot, dust)  # (not under "progress": the Mroczny las passes none)
-        closing = await boss._closing(scene, hunters)  # (the hunt's last message)
-        await trait_fight.finish(False)  # (the traits' lines go into the loss message)
-        # (the bans before the link: an Obol's notice must not come after "Wróć do Panelu gry" - lossmsg
-        # then puts the link under a message of its own after it)
-        await _settle_lost_hunt(scene, hunters, rarity, mods["ban_loser"] > 0, is_player_boss, player_boss)
-        await loss.close(trait_fight.closing_text(), view=closing)
-        log.info("Hunt lost by %s (%s) in turn %s.", hunter, "timeout" if timed_out else "mistake", turn)
-        # (a shared day with the pet at one's side: features/bond.py; credited by boss._closing)
-        await bond.after_fight(scene, hunters, credited=True, view=shortcuts.panel_view(bot, channel))
-        await trait_fight.close()
-        return False
+        if roll(pet["CRIT_PERC"]):
+            turn += 1
+        if turn >= mob_hp:
+            break
 
     # -- the monster is dead: from here on nothing may turn the victory into a failure --
     fightlog.won(channel)
