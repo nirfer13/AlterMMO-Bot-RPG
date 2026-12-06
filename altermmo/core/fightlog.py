@@ -1302,18 +1302,22 @@ STUCK_MIN_EXCESS = 0.75
 STUCK_MAX_EXCESS = 3.0
 #: His answers with a send time (a nonce) earlier in the same fight: without as many his best is not known.
 STUCK_MIN_SAMPLES = 3
+#: Retractions one player may get in one fight: a device clock stepping back mid-fight would make every
+#: later answer look "stuck" - the lag must also be sudden (:func:`judge_stuck`: the answer before was normal).
+STUCK_MAX_PER_FIGHT = 1
 
 
 def judge_stuck(upload: float | None, uploads: Iterable[float | None], after: float,
                 limit: float) -> Retraction | None:
     """The maths: an answer created ``after`` s after the prompt was typed in time, but stuck on its way?
 
-    ``upload``: its nonce -> Discord time; ``uploads``: those of the player's earlier answers in the fight;
-    ``limit``: the round's (stretched) limit.  Enter was pressed at ``after - excess`` where ``excess`` is
-    ``upload`` minus the best of ``uploads``.  A :class:`Retraction` when every one holds: at least
-    :data:`STUCK_MIN_SAMPLES` earlier send times, an excess from :data:`STUCK_MIN_EXCESS` to
-    :data:`STUCK_MAX_EXCESS`, Enter pressed after the prompt and no later than ``limit`` +
-    :data:`IN_TIME_TOLERANCE`; else None.  Never raises.
+    ``upload``: its nonce -> Discord time; ``uploads``: those of the player's earlier answers in the fight,
+    oldest first; ``limit``: the round's (stretched) limit.  Enter was pressed at ``after - excess`` where
+    ``excess`` is ``upload`` minus the best of ``uploads``.  A :class:`Retraction` when every one holds: at
+    least :data:`STUCK_MIN_SAMPLES` earlier send times, the newest of them normal (less than
+    :data:`STUCK_MIN_EXCESS` over the best: the lag is sudden, not a device clock that stepped back), an
+    excess from :data:`STUCK_MIN_EXCESS` to :data:`STUCK_MAX_EXCESS`, Enter pressed after the prompt and no
+    later than ``limit`` + :data:`IN_TIME_TOLERANCE`; else None.  Never raises.
     """
     try:
         if upload is None:
@@ -1322,6 +1326,8 @@ def judge_stuck(upload: float | None, uploads: Iterable[float | None], after: fl
         if len(samples) < STUCK_MIN_SAMPLES:
             return None
         best = min(samples)
+        if samples[-1] - best >= STUCK_MIN_EXCESS:  # (the answer before was "stuck" too: not a sudden lag)
+            return None
         excess = float(upload) - best
         press = float(after) - excess
         if not STUCK_MIN_EXCESS <= excess <= STUCK_MAX_EXCESS:
@@ -1335,9 +1341,9 @@ def judge_stuck(upload: float | None, uploads: Iterable[float | None], after: fl
 
 
 def send_times(fight: Fight, player_id: int | None, *, besides: Round | None = None) -> list[float]:
-    """The send times (``Arrival.upload``) of ``player_id``'s answers in ``fight`` - once per message.
+    """The send times (``Arrival.upload``) of ``player_id``'s answers in ``fight`` - once per message, oldest first.
 
-    The answers that decided a round (given in time, or a retracted late one), ``besides`` excluded.
+    The answers given in time (a retracted round's late answer is not one), ``besides`` excluded.
     """
     seen: set[int] = set()
     found: list[float] = []
@@ -1363,11 +1369,16 @@ def may_be_stuck(fight: Fight, entry: Round) -> bool:
     """True when an answer of ``entry`` coming now could still retract its timeout (:func:`stuck_in_time`).
 
     A typed round asked of one player that timed out, not retracted yet, the player with at least
-    :data:`STUCK_MIN_SAMPLES` send times in the fight.  Never raises.
+    :data:`STUCK_MIN_SAMPLES` send times in the fight and fewer than :data:`STUCK_MAX_PER_FIGHT`
+    retractions in it.  Never raises.
     """
     try:
-        return (entry.outcome is Outcome.TIMEOUT and entry.click is None and entry.asked_id is not None
-                and entry.retracted is None
+        if entry.outcome is not Outcome.TIMEOUT or entry.click is not None or entry.asked_id is None:
+            return False
+        if entry.retracted is not None:
+            return False
+        retracted = sum(1 for other in fight.rounds if other.retracted is not None and other.asked_id == entry.asked_id)
+        return (retracted < STUCK_MAX_PER_FIGHT
                 and len(send_times(fight, entry.asked_id, besides=entry)) >= STUCK_MIN_SAMPLES)
     except Exception:  # noqa: BLE001 - see _never_raises
         log.exception("Fight journal: judging a timeout failed (the fight is not affected).")
@@ -1421,9 +1432,10 @@ def late_answer(entry: Round) -> asyncio.Future | None:
 def retract(fight: Fight, entry: Round, retraction: Retraction) -> None:
     """The timeout of ``entry`` is retracted: its late answer counts as given in time - the right one.
 
-    The round becomes CORRECT, answered by the asked player with the late answer (which stays in
-    :attr:`Round.late`: it did come late), and says so (:attr:`Round.retracted`, archived).  The fight
-    goes on in the same journal.
+    The round becomes CORRECT, answered by the asked player with the late answer - which stays in
+    :attr:`Round.late` only (it did come late; :attr:`Round.arrival` is for an answer given in time, so the
+    message is counted once: :func:`send_times`, the archive's readers) - and says so
+    (:attr:`Round.retracted`, archived).  The fight goes on in the same journal.
     """
     late = entry.late
     entry.outcome = Outcome.CORRECT
@@ -1432,7 +1444,6 @@ def retract(fight: Fight, entry: Round, retraction: Retraction) -> None:
     entry.typed_by_id, entry.typed_by_name = entry.asked_id, entry.asked_name
     if late is not None:
         entry.typed = late.text
-        entry.arrival = late.arrival
     log.warning("Loss retracted (typed in time, stuck on the way to Discord): %s | %s | %s",
                 kind_text(fight), fighters_text(fight), _round_text(fight, entry) + ": " + _outcome_text(entry))
 

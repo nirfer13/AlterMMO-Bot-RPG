@@ -47,7 +47,7 @@ from ..core import challenge, fightlog, guards, io, ui
 from ..core.challenge import Outcome
 from ..core.state import BossPhase
 from ..settings import ASSETS_DIR
-from . import bond, boss, daily, database, items, shortcuts
+from . import bond, boss, daily, database, items, lossmsg, shortcuts
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..bot import AlterBot
@@ -342,7 +342,12 @@ async def tower_fight(scene: "Scene", tower_level: int, player: Any = None, *,
             correct = True
 
         if not correct:
-            if daily.roll(pet["DEF_PERC"]):
+            protected = daily.roll(pet["DEF_PERC"])
+            if timed_out and (protected or items.dust_ready(dust, hunter)):
+                # (a save would be spent on a missed word: first, was it typed in time after all? - owner, 2026-12-06)
+                correct = await lossmsg.in_time_after_all(scene)
+        if not correct:
+            if protected:
                 fightlog.saved(channel)
                 await scene.send(daily.MSG_TOO_SLOW_PROTECTED if timed_out else daily.MSG_MISTAKE_PROTECTED)
                 continue

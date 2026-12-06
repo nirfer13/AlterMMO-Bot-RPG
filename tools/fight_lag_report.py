@@ -19,6 +19,11 @@ the end - their fights and results, the reaction and the time from a click to
 the next layout, both by Discord's clock (the owner asked on 2026-11-30 how
 fast a click comes back).
 
+A round whose timeout was retracted ("Jednak zdążyłeś", owner 2026-12-06: the
+word was typed in time but stuck on its way - the round's ``"retracted"``) is
+not a lost round: it gets its own lines, and its answer counts once (the late
+one), whatever an older record put into its ``"arrival"`` as well.
+
 Usage (from the bot's folder)::
 
     .venv\\Scripts\\python.exe tools\\fight_lag_report.py            # every archived day
@@ -97,12 +102,19 @@ def samples_of(fights: Iterable[dict[str, Any]]) -> list[Sample]:
         day = str(fight.get("started_at") or "")[:10]
         who = names(fight)
         for entry in fight.get("rounds", []):
-            pairs = [(entry.get("arrival"), entry.get("typed_by_id"), False)]
             late = entry.get("late") or {}
+            pairs = [(entry.get("arrival"), entry.get("typed_by_id"), False)]
+            if entry.get("retracted"):
+                pairs = []  # (its answer is the late one - once: an older record has it in "arrival" too)
             pairs.append((late.get("arrival"), entry.get("asked_id"), True))
+            seen: set[Any] = set()
             for arrival, player_id, is_late in pairs:
                 if not arrival or player_id is None:
                     continue
+                message_id = arrival.get("message_id")
+                if message_id is not None and message_id in seen:
+                    continue  # (one message, one sample)
+                seen.add(message_id)
                 found.append(Sample(day, player_id, who.get(player_id, str(player_id)), fight, entry, is_late,
                                     arrival.get("upload"), arrival.get("delivery"), arrival.get("nonce")))
     return found
@@ -256,7 +268,8 @@ def report(fights: list[dict[str, Any]], player: str | None) -> str:
 
     out.append("")
     out.append("Rundy przegrane czasem (z odpowiedzią po czasie):")
-    lost = [s for s in samples if s.late and (s.entry.get("late") or {}).get("over") is not None]
+    lost = [s for s in samples if s.late and (s.entry.get("late") or {}).get("over") is not None
+            and not s.entry.get("retracted")]  # (retracted: not lost - below)
     if not lost:
         out.append("  brak")
     for sample in sorted(lost, key=lambda s: s.fight.get("started_at") or ""):
@@ -275,6 +288,19 @@ def report(fights: list[dict[str, Any]], player: str | None) -> str:
               and not e.get("coach_extra")]  # (a newcomer told to type without spaces did answer)
     if silent:
         out.append(f"  + rundy bez żadnej odpowiedzi w {20} s: {len(silent)}")
+
+    out.append("")
+    out.append("Przegrane cofnięte („Jednak zdążyłeś” - słowo wpisane na czas, utknęło po drodze):")
+    retracted = [(f, e) for f in fights for e in f.get("rounds", []) if e.get("retracted")]
+    if not retracted:
+        out.append("  brak")
+    for fight, entry in sorted(retracted, key=lambda pair: pair[0].get("started_at") or ""):
+        numbers = entry["retracted"]
+        who = names(fight).get(entry.get("asked_id"), str(entry.get("asked_id")))
+        out.append(f"  {str(fight.get('started_at'))[:16].replace('T', ' ')} UTC {who}, {kind_text(fight)}, "
+                   f"runda {entry.get('number')} '{entry.get('word')}': Enter po {numbers.get('press', 0):.2f} s "
+                   f"przy limicie {numbers.get('limit', 0):.2f} s, wysyłanie {numbers.get('excess', 0):+.2f} s "
+                   f"ponad najlepsze z {numbers.get('samples')}")
 
     out.append("")
     out.append(f"Odpowiedzi w czasie mimo lagu wysyłania ≥{LAG:.1f} s:")

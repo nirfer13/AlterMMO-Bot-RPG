@@ -808,6 +808,10 @@ async def _ask(bot: discord.Client, channel: discord.abc.Messageable, prompt_tex
                 entry.answered(message, max(elapsed, 0.0), net=net, since=started)
                 return RoundResult(Outcome.ANSWERED, prompt, message, max(elapsed, 0.0))
             log.debug("Answer arrived %.2fs after the prompt (limit %.2fs).", elapsed, timeout)
+            if asked is not None and getattr(message.author, "id", None) != int(getattr(asked, "id", asked)):
+                # (another fighter's late word: the asked player's own may be queued behind it - the journal
+                # must see it, a loss may still be retracted by it - lossmsg; the round is judged on)
+                continue
             entry.late_in_grace(message, elapsed)
             break
         overshoot = time.monotonic() - deadline

@@ -446,7 +446,12 @@ async def _fight(scene: _Tracked, hunter: Any, deity: Deity, *, test: bool) -> f
             timed_out, correct = False, True
 
         if not correct:
-            if boss._roll(pet["DEF_PERC"]):
+            protected = boss._roll(pet["DEF_PERC"])
+            if timed_out and (protected or items.dust_ready(dust, hunter)):
+                # (a save would be spent on a missed word: first, was it typed in time after all? - owner, 2026-12-06)
+                correct = await lossmsg.in_time_after_all(scene)
+        if not correct:
+            if protected:
                 fightlog.saved(channel)
                 await scene.send(boss.MSG_TOO_SLOW_PROTECTED if timed_out else boss.MSG_MISTAKE_PROTECTED)
                 continue

@@ -1572,7 +1572,12 @@ async def single_fight(scene: "Scene", hunter: Any, rarity: int, is_player_boss:
             correct = True
 
         if not correct:
-            if _roll(pet["DEF_PERC"]):
+            protected = _roll(pet["DEF_PERC"])
+            if timed_out and (protected or items.dust_ready(dust, hunter)):
+                # (a save would be spent on a missed word: first, was it typed in time after all? - owner, 2026-12-06)
+                correct = await lossmsg.in_time_after_all(scene)
+        if not correct:
+            if protected:
                 fightlog.saved(channel)
                 await scene.send(MSG_TOO_SLOW_PROTECTED if timed_out else MSG_MISTAKE_PROTECTED)
                 continue
@@ -2229,7 +2234,13 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
             correct = True
 
         if not correct:
-            if _roll(pet["DEF_PERC"]):
+            protected = _roll(pet["DEF_PERC"])
+            culprit = items.dust_culprit(result, hunter, players)
+            if timed_out and (protected or chances > 0 or items.dust_ready(dust, culprit)):
+                # (a save would be spent on a missed word: first, was it typed in time after all? - owner, 2026-12-06)
+                correct = await lossmsg.in_time_after_all(scene)
+        if not correct:
+            if protected:
                 fightlog.saved(channel)
                 await scene.send(MSG_TOO_SLOW_PROTECTED if timed_out else MSG_MISTAKE_PROTECTED)
                 continue
@@ -2237,7 +2248,7 @@ async def group_fight(scene: "Scene", players: Sequence[Any], is_player_boss: bo
                 chances -= 1  # the party's spare chance is used up silently
                 fightlog.saved(channel, fightlog.SAVED_BY_SPARE)
                 continue
-            if await items.dust_saves(scene, dust, items.dust_culprit(result, hunter, players), timed_out=timed_out):
+            if await items.dust_saves(scene, dust, culprit, timed_out=timed_out):
                 boss_hp += 1  # the round counts for nothing: the boss needs one word more
                 continue
 

@@ -42,7 +42,13 @@ player's right word, Enter pressed in time by his app's own stamp).  When it
 comes, :data:`MSG_RETRACTED` follows the loss message, the owner is told the
 numbers (:data:`LOG_RETRACTED` - the stamp is the player's app's, it could be
 faked), and the fight goes on from the round answered in time
-(:attr:`LossMessage.retracted`).  A wrong word is never retracted.
+(:attr:`LossMessage.retracted`) - after :data:`RESUME_PAUSE` s, so that what
+the players write about the loss meanwhile ("lag", "nieee") comes before the
+next prompt and is no answer to it.  A wrong word is never retracted.
+
+A missed word that a save would undo (the pet's protection, the party's spare
+chance, a Nieuchwytny pył) is judged first, silently (:func:`in_time_after_all`):
+typed in time, it costs no save - :data:`MSG_IN_TIME` and the fight goes on.
 """
 
 from __future__ import annotations
@@ -54,7 +60,7 @@ from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
 import discord
 
-from ..core import challenge, fightlog, io
+from ..core import challenge, fightlog, io, timing
 
 if TYPE_CHECKING:
     from ..core.scene import Scene
@@ -68,14 +74,23 @@ MSG_CLOSING = "Koniec walki."
 #: created by Discord at most 3 s after the limit (+ tolerance), i.e. at most about 3 s after the verdict.
 RETRACT_WINDOW = 3.0
 #: Posted after the loss message when the loss is retracted (the owner's words); the fight goes on.
-MSG_RETRACTED = "<@{player_id}> ✅ Jednak zdążyłeś! Wykryto lag po stronie Discorda."
-#: The owner's line (his log channel, no ping) about every retracted loss - the nonce is set by the player's app.
-LOG_RETRACTED = ("✅ Cofnięto przegraną - „Jednak zdążyłeś” (lag po stronie Discorda): {kind} | {who} | runda {turn}, "
+MSG_RETRACTED = "<@{player_id}> ✅ Jednak zdążyłeś! Wykryto lag po stronie Discorda. Walka trwa dalej!"
+#: Posted when a missed word that a save would have undone turns out typed in time (:func:`in_time_after_all`):
+#: no loss message came before it, no save is spent.
+MSG_IN_TIME = "<@{player_id}> ✅ Zdążyłeś! Wykryto lag po stronie Discorda."
+#: After either line the fight waits this long (seconds, ``timing.pause``) before its next prompt: what the
+#: players write meanwhile is older than that prompt and is no answer to it (``challenge.ask``).
+RESUME_PAUSE = 3.0
+#: The owner's line (his log channel, no ping) about every retraction - the nonce is set by the player's app.
+LOG_RETRACTED = ("✅ {what} - „Jednak zdążyłeś” (lag po stronie Discorda): {kind} | {who} | runda {turn}, "
                  "słowo `{word}`, wpisano `{typed}`. Enter wciśnięty {press:.2f} s po pokazaniu słowa (limit "
                  "{limit:.2f} s + {tolerance:.2f} s tolerancji), Discord dostał wiadomość po {after:.2f} s: wysyłka "
                  "trwała {excess:.2f} s dłużej niż najlepsza tego gracza w tej walce ({upload:+.2f} s wobec "
                  "{best:+.2f} s, {samples} odpowiedzi). Czas wciśnięcia Entera podaje aplikacja gracza (nonce) - "
                  "gdyby to się często powtarzało u jednej osoby, warto się przyjrzeć.")
+#: ... its ``what``: a loss retracted / a save not spent.
+LOG_WHAT_LOSS = "Cofnięto przegraną"
+LOG_WHAT_SAVE = "Runda uznana bez zużycia ochrony"
 #: A retraction mentions the player without pinging him.
 _NO_PINGS = discord.AllowedMentions.none()
 
@@ -205,7 +220,7 @@ async def lose(scene: "Scene", post: Callable[[], Awaitable[LossMessage]], *, ti
     if timed_out:
         with challenge.round_running(channel):  # (nothing else starts on the channel while the loss may be undone)
             loss = await post()
-            loss.retracted = await second_chance(scene)
+            loss.retracted = await second_chance(scene, MSG_RETRACTED, LOG_WHAT_LOSS)
         if loss.retracted is not None:
             return loss
     fightlog.lost(channel, timed_out=timed_out)
@@ -234,16 +249,34 @@ def _decide(decide: Decide | None) -> "Awaitable[Any] | None":
         return None
 
 
-async def second_chance(scene: "Scene") -> "challenge.RoundResult | None":
-    """Wait for the stuck answer of the timed-out round just lost on ``scene``'s channel - retract the loss?
+async def in_time_after_all(scene: "Scene") -> bool:
+    """A missed word that a save would undo: was it typed in time after all?  Asked BEFORE the save is spent.
+
+    The pet's protection, the party's spare chance and a Nieuchwytny pył used to be spent on a word typed
+    in time that got stuck on its way - and the stuck word then came as the answer to the next prompt (a
+    mistake).  So, when such a word could still come (``fightlog.may_be_stuck``), the fight waits for it
+    silently - nothing is posted - up to :data:`RETRACT_WINDOW` s after the verdict (:func:`second_chance`).
+    True: it came - the round is answered in time, :data:`MSG_IN_TIME` was posted, no save is spent, the
+    fight goes on after :data:`RESUME_PAUSE`.  False at once when no such word can come.  Never raises.
+    """
+    found = fightlog.last_round(scene.channel)
+    if found is None or not fightlog.may_be_stuck(*found):
+        return False
+    with challenge.round_running(scene.channel):  # (the channel stays the fight's while it waits)
+        return await second_chance(scene, MSG_IN_TIME, LOG_WHAT_SAVE) is not None
+
+
+async def second_chance(scene: "Scene", text: str = MSG_RETRACTED,
+                        what: str = LOG_WHAT_LOSS) -> "challenge.RoundResult | None":
+    """Wait for the stuck answer of the timed-out round just played on ``scene``'s channel - retract it?
 
     Waits until :data:`RETRACT_WINDOW` s after the round's verdict, for the first message the asked
     player writes after the time (the journal's late-answer watch: ``fightlog.late_answer``) - not at all
     when it is already known or when none could do (``fightlog.may_be_stuck``: fewer than
-    ``STUCK_MIN_SAMPLES`` send times of his).  When it is his right word typed in time
-    (``fightlog.stuck_in_time``) the round is retracted in the journal, :data:`MSG_RETRACTED` posted, the
-    owner told (:data:`LOG_RETRACTED`, no ping) and the round's result returned as answered in time;
-    else None.  Never raises (but a cancellation).
+    ``STUCK_MIN_SAMPLES`` send times of his, a retraction of his in this fight already).  When it is his
+    right word typed in time (``fightlog.stuck_in_time``) the round is retracted in the journal, ``text``
+    posted, the owner told (:data:`LOG_RETRACTED` with ``what``, no ping), :data:`RESUME_PAUSE` s waited
+    and the round's result returned as answered in time; else None.  Never raises (but a cancellation).
     """
     try:
         found = fightlog.last_round(scene.channel)
@@ -267,8 +300,10 @@ async def second_chance(scene: "Scene") -> "challenge.RoundResult | None":
         if retraction is None or late is None:
             return None
         fightlog.retract(fight, entry, retraction)
-        _tell_owner(scene, fight, entry, retraction)
-        await _say_retracted(scene, entry)
+        _tell_owner(scene, fight, entry, retraction, what)
+        await _say_retracted(scene, entry, text)
+        # (the reactions to "nie zdążyłeś" written meanwhile come before the next prompt: no answer to it)
+        await timing.pause(RESUME_PAUSE)
         return challenge.RoundResult(challenge.Outcome.ANSWERED, None, late.message, retraction.after)
     except asyncio.CancelledError:
         raise
@@ -277,11 +312,11 @@ async def second_chance(scene: "Scene") -> "challenge.RoundResult | None":
         return None
 
 
-def _tell_owner(scene: "Scene", fight: Any, entry: Any, retraction: Any) -> None:
+def _tell_owner(scene: "Scene", fight: Any, entry: Any, retraction: Any, what: str) -> None:
     """The owner's line about the retraction (in the background: the fight goes on at once).  Never raises."""
     try:
         text = LOG_RETRACTED.format(
-            kind=fightlog.kind_text(fight), who=f"{entry.asked_name} ({entry.asked_id})", turn=entry.number,
+            what=what, kind=fightlog.kind_text(fight), who=f"{entry.asked_name} ({entry.asked_id})", turn=entry.number,
             word=entry.word, typed=entry.typed, press=retraction.press, limit=retraction.limit,
             tolerance=fightlog.IN_TIME_TOLERANCE, after=retraction.after, excess=retraction.excess,
             upload=retraction.upload, best=retraction.best, samples=retraction.samples)
@@ -290,10 +325,10 @@ def _tell_owner(scene: "Scene", fight: Any, entry: Any, retraction: Any) -> None
         log.exception("Could not tell the owner about a retracted loss.")
 
 
-async def _say_retracted(scene: "Scene", entry: Any) -> None:
-    """Post :data:`MSG_RETRACTED` under the loss message.  Never raises (the fight goes on without it)."""
+async def _say_retracted(scene: "Scene", entry: Any, text: str) -> None:
+    """Post ``text`` (:data:`MSG_RETRACTED` / :data:`MSG_IN_TIME`).  Never raises (the fight goes on without it)."""
     try:
-        await scene.send(MSG_RETRACTED.format(player_id=entry.asked_id), allowed_mentions=_NO_PINGS)
+        await scene.send(text.format(player_id=entry.asked_id), allowed_mentions=_NO_PINGS)
     except asyncio.CancelledError:
         raise
     except Exception:  # noqa: BLE001

@@ -13,20 +13,22 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import json
 import time
 from datetime import timedelta
 
 import pytest
 
-from altermmo.core import challenge, fightlog
+from altermmo.core import challenge, fightlog, timing
 from altermmo.core.fightlog import End, Late, Outcome
-from altermmo.features import boss, daily, deity, lossmsg, tower
+from altermmo.features import boss, daily, deity, items, lossmsg, tower
 from altermmo.features.traits import core as traits_core
 
 from fakes import FakeMessage, requested_word
 from test_deity import fighter, loot, panel, sentence_in  # noqa: F401 - (loot: a fixture)
 from test_fight_archive import Fight as Journal
 from test_fight_archive import snowflake
+from test_items import stored
 from test_panel_link import links, plain_loot, remember  # noqa: F401 - (plain_loot: autouse)
 from test_tower import drops, skills  # noqa: F401 - (fixtures)
 
@@ -123,7 +125,7 @@ async def test_the_right_word_stuck_on_its_way_is_retracted_in_the_journal(game)
     assert found is not None and found.press == pytest.approx(1.5, abs=0.01) and found.samples == 3
     fightlog.retract(fight.fight, entry, found)
     assert entry.outcome is Outcome.CORRECT and entry.retracted is found and entry.typed_by_id == ala.id
-    assert entry.elapsed == pytest.approx(3.8) and entry.arrival is entry.late.arrival
+    assert entry.elapsed == pytest.approx(3.8) and entry.arrival is None            # (the late one: counted once)
     record = fightlog.round_record(entry)
     assert record["outcome"] == "correct" and record["retracted"]["press"] == pytest.approx(1.5, abs=0.01)
     assert "retracted" not in fightlog.round_record(fight.fight.rounds[0])   # (only where it happened)
@@ -163,14 +165,18 @@ async def test_in_a_party_only_the_asked_members_word_counts(game):
 class Stuck:
     """``member`` answers every prompt in time (his app's nonce :data:`BEST` s before Discord's stamp), except
     round ``stuck_on``: Discord stamps that word ``after`` s after its prompt, ``upload`` s after his Enter,
-    and the bot gets it ``deliver`` s after the loss message ``loss`` was posted."""
+    and the bot gets it ``deliver`` s after the loss message ``loss`` was posted (``loss`` None: after the
+    prompt - no loss message comes when a save waits for it).  ``chatter``: what he writes right after the
+    bot's "✅ ... zdążyłeś" line (the players' reaction to the loss)."""
 
     BEST = 0.2
 
-    def __init__(self, game, member, *, stuck_on: int, loss: str, deliver: float, after: float = 2.3,
-                 upload: float = 2.3, progress: dict | None = None, word_of=requested_word) -> None:
+    def __init__(self, game, member, *, stuck_on: int, loss: str | None, deliver: float, after: float = 2.3,
+                 upload: float = 2.3, progress: dict | None = None, word_of=requested_word,
+                 chatter: str | None = None) -> None:
         self.game, self.member, self.stuck_on, self.loss = game, member, stuck_on, loss
-        self.word_of = word_of
+        self.word_of, self.chatter = word_of, chatter
+        self.chattered: list = []
         self.deliver, self.after, self.upload, self.progress = deliver, after, upload, progress
         self.counter = itertools.count(1)
         self.pending = None
@@ -188,7 +194,11 @@ class Stuck:
                 "open": fightlog.open_fight(self.game.channel) is not None}
 
     def hook(self, message) -> None:
-        if message.content.startswith(self.loss) and self.pending is not None and self.loss_at is None:
+        if self.chatter is not None and message.content.startswith(f"<@{self.member.id}> ✅"):
+            self.tasks.append(asyncio.ensure_future(self._chat()))
+            return
+        if (self.loss is not None and message.content.startswith(self.loss) and self.pending is not None
+                and self.loss_at is None):
             self.loss_at = time.monotonic()
             self.at_loss = self.state()
             self.tasks.append(asyncio.ensure_future(self._look(0.1)))
@@ -201,6 +211,8 @@ class Stuck:
             return
         if next(self.counter) == self.stuck_on:
             self.pending = (message, word)
+            if self.loss is None:
+                self.tasks.append(asyncio.ensure_future(self._stuck_word(message, word)))
             return
         self.tasks.append(asyncio.ensure_future(self._answer(word)))
 
@@ -208,6 +220,13 @@ class Stuck:
         await asyncio.sleep(0)
         message = FakeMessage(self.game.channel, self.member, word)
         message.nonce = str(snowflake(message.created_at - timedelta(seconds=self.BEST)))
+        self.game.channel.messages.append(message)
+        self.game.bot.dispatch("message", message)
+
+    async def _chat(self) -> None:
+        await asyncio.sleep(0.05)
+        message = FakeMessage(self.game.channel, self.member, self.chatter)
+        self.chattered.append(message)
         self.game.channel.messages.append(message)
         self.game.bot.dispatch("message", message)
 
@@ -272,7 +291,7 @@ async def test_a_hunt_goes_on_when_the_missed_word_was_typed_in_time(game_db, mo
     # The loss message stays, the retraction line under it, and the hunt went on from round 5.
     shown = after_the_loss(game_db.channel, daily.MSG_TOO_SLOW_LOST)
     assert shown[0] == daily.MSG_TOO_SLOW_LOST
-    assert shown[1] == f"<@{ala.id}> ✅ Jednak zdążyłeś! Wykryto lag po stronie Discorda."
+    assert shown[1] == f"<@{ala.id}> ✅ Jednak zdążyłeś! Wykryto lag po stronie Discorda. Walka trwa dalej!"
     assert shown[2].startswith("5. ")
     loss = next(message for message in game_db.channel.sent if message.content == daily.MSG_TOO_SLOW_LOST)
     assert loss.edits == [] and links(loss) == []                                     # (never completed)
@@ -411,3 +430,159 @@ async def test_a_hunter_without_three_send_times_is_not_waited_for(game_db, monk
     started = time.monotonic()
     assert await daily.hunt_mobs(game_db.scene(ala), 0, False, None) is False
     assert time.monotonic() - started < 4.0 and not challenge.fight_on(game_db.channel)
+
+
+# -- review of 2026-12-06 -----------------------------------------------------------------------------------
+
+@pytest.fixture
+def real_resume(monkeypatch):
+    """The pause after a "✅ ... zdążyłeś" line takes real time here (0.4 s); every other pause none."""
+    monkeypatch.setattr(lossmsg, "RESUME_PAUSE", 0.4)
+    sleep = asyncio.sleep
+
+    async def pause(seconds):
+        await sleep(seconds if seconds == lossmsg.RESUME_PAUSE else 0)
+
+    monkeypatch.setattr(timing, "pause", pause)
+
+
+async def test_what_the_players_write_about_the_loss_is_no_answer_to_the_next_word(game_db, monkeypatch, real_resume,
+                                                                                   short_timeouts):
+    """Review 1: "lag" written right after "Jednak zdążyłeś" used to be the answer to the next word (a mistake)."""
+    remember(game_db, True)
+    monkeypatch.setattr(lossmsg, "RETRACT_WINDOW", 2.0)
+    monkeypatch.setattr(daily, "random_boss_hp", lambda rarity: 6)
+    ala = game_db.add_member("Ala")
+    player = Stuck(game_db, ala, stuck_on=4, loss=daily.MSG_TOO_SLOW_LOST, deliver=0.1, chatter="lag")
+    assert await daily.hunt_mobs(game_db.scene(ala), 0, False, None) is True
+    await player.done()
+    [said] = player.chattered
+    after = after_the_loss(game_db.channel, daily.MSG_TOO_SLOW_LOST)
+    assert after[1].endswith("Walka trwa dalej!") and after[2].startswith("5. ")
+    fifth = next(message for message in game_db.channel.sent if message.content.startswith("5. "))
+    assert said.id < fifth.id                                                  # (written before the next word)
+    rounds = fightlog.last_fight(ala.id).rounds
+    assert [entry.outcome for entry in rounds] == [Outcome.CORRECT] * 6 and rounds[4].typed != "lag"
+
+
+async def test_a_pet_that_would_protect_waits_for_the_stuck_word_first(game, skills, drops, monkeypatch, finishes,
+                                                                       short_timeouts):
+    """Review 2: the save is not spent on a word typed in time - no loss message, no "chroni", "Zdążyłeś!"."""
+    remember(game, True)
+    monkeypatch.setattr(lossmsg, "RETRACT_WINDOW", 2.0)
+    monkeypatch.setattr(tower, "random_tower_hp", lambda level: 6)
+    ala = game.add_member("Ala")
+    skills[ala.id] = {"DEF_PERC": 100}
+    player = Stuck(game, ala, stuck_on=4, loss=None, deliver=0.6)
+    assert await tower.tower_fight(game.scene(ala), 3) is True
+    await player.done()
+    texts = [message.content for message in game.channel.sent]
+    assert lossmsg.MSG_IN_TIME.format(player_id=ala.id) in texts
+    assert daily.MSG_TOO_SLOW_PROTECTED not in texts and not any(tower.MSG_TOO_SLOW_LOST in text for text in texts)
+    assert player.at_delivery["busy"] and finishes == [True]
+    entry = retracted_round(ala)
+    assert entry.number == 4 and entry.saved is None
+    [line] = told(game.bot)
+    assert line.startswith("✅ " + lossmsg.LOG_WHAT_SAVE)
+
+
+async def test_a_pet_still_protects_when_no_stuck_word_comes(game, skills, drops, monkeypatch, short_timeouts):
+    remember(game, True)
+    monkeypatch.setattr(lossmsg, "RETRACT_WINDOW", 0.3)
+    monkeypatch.setattr(tower, "random_tower_hp", lambda level: 6)
+    ala = game.add_member("Ala")
+    skills[ala.id] = {"DEF_PERC": 100}
+    player = Stuck(game, ala, stuck_on=4, loss=None, deliver=1.5)         # (later than the window)
+    assert await tower.tower_fight(game.scene(ala), 3) is True
+    await player.done()
+    assert game.channel.sent_count(daily.MSG_TOO_SLOW_PROTECTED) == 1 and not game.channel.ever_sent("dążyłeś!")
+    fourth = [entry for entry in fightlog.last_fight(ala.id).rounds if entry.number == 4]
+    assert fourth[0].outcome is Outcome.TIMEOUT and fourth[0].saved == fightlog.SAVED_BY_PET
+
+
+async def test_a_dust_is_not_spent_on_a_word_typed_in_time(game_db, monkeypatch, short_timeouts):
+    """Review 2: the Nieuchwytny pył stays in the pocket - it used to be taken, even after a won fight."""
+    remember(game_db, True)
+    monkeypatch.setattr(lossmsg, "RETRACT_WINDOW", 2.0)
+    monkeypatch.setattr(boss, "random_boss_hp", lambda rarity: 6)
+    ala = await fighter(game_db)
+    await items.grant(game_db.bot, ala.id, items.DUST, 1)
+    player = Stuck(game_db, ala, stuck_on=4, loss=None, deliver=0.6)
+    assert (await boss.single_fight(game_db.scene(ala), ala, 0, False, None)).won
+    await player.done()
+    assert await stored(game_db.bot.db, ala.id, items.DUST) == 1
+    assert game_db.channel.ever_sent(lossmsg.MSG_IN_TIME.format(player_id=ala.id))
+    assert not game_db.channel.ever_sent(items.dust_line(ala, timed_out=True))
+    assert retracted_round(ala).saved is None
+
+
+def test_a_lag_that_was_already_there_is_not_sudden():
+    """Review 3: a device clock that stepped back makes every later send look slow - not believed."""
+    assert fightlog.judge_stuck(2.6, [0.3, 0.3, 0.3], 3.8, 2.5) is not None
+    assert fightlog.judge_stuck(2.6, [0.3, 0.3, 0.3, 1.3], 3.8, 2.5) is None    # (the answer before: +1.0 s)
+    assert fightlog.judge_stuck(2.6, [0.3, 1.3, 0.3, 0.4], 3.8, 2.5) is not None  # (an older one does not matter)
+
+
+async def test_one_retraction_per_player_per_fight(game):
+    ala = game.add_member("Ala")
+    fight = Journal(game, ala)
+    answered_three(fight)
+    first = fight.timeout(4, "parada", 2.5)
+    waiting = fightlog.late_answer(first)
+    await fight.late(4, "parada", 3.8, upload=2.6)
+    fightlog.retract(fight.fight, first, fightlog.stuck_in_time(fight.fight, first, waiting.result()))
+    for turn in (5, 6, 7):
+        fight.answer(turn, "unik", 2.5, 1.2, upload=0.3)
+    second = fight.timeout(8, "parada", 2.5)
+    assert not fightlog.may_be_stuck(fight.fight, second)
+    await fight.late(8, "parada", 3.8, upload=2.6)
+    assert fightlog.stuck_in_time(fight.fight, second, second.late) is None
+
+
+async def test_the_lag_report_counts_a_retracted_answer_once_and_not_as_a_loss(game):
+    """Review 4: tools/fight_lag_report.py - also for a record that has the answer in "arrival" as well."""
+    from test_fight_archive import load_report
+
+    report = load_report()
+    ala = game.add_member("Ala")
+    fight = Journal(game, ala)
+    answered_three(fight)
+    entry = fight.timeout(4, "parada", 2.5)
+    waiting = fightlog.late_answer(entry)
+    await fight.late(4, "parada", 3.8, upload=2.6)
+    fightlog.retract(fight.fight, entry, fightlog.stuck_in_time(fight.fight, entry, waiting.result()))
+    record = fightlog.fight_record(fight.fight)
+    assert record["rounds"][3]["arrival"] is None and record["rounds"][3]["late"]["arrival"]
+    older = json.loads(json.dumps(record))
+    older["rounds"][3]["arrival"] = older["rounds"][3]["late"]["arrival"]    # (as ef7d6f9 wrote it)
+    for fights in ([record], [older]):
+        samples = report.samples_of(fights)
+        assert len(samples) == 4 and [s.late for s in samples].count(True) == 1
+        text = report.report(fights, None)
+        lost = text.split("Rundy przegrane czasem")[1].split("Przegrane cofnięte")[0]
+        assert "brak" in lost and "parada" not in lost
+        cut = text.split("Przegrane cofnięte")[1].split("Odpowiedzi w czasie")[0]
+        assert "Ala" in cut and "runda 4 'parada'" in cut and "Enter po 1.50 s" in cut
+
+
+async def test_another_members_late_word_does_not_hide_the_asked_ones(game):
+    """Review 5: in a party, the asked player's late word queued behind another member's is still seen."""
+    ala, bob = game.add_member("Ala"), game.add_member("Bob")
+    fightlog.begin(game.channel, fightlog.KIND_GROUP, [ala, bob], detail=3)
+    prompt_text = "1. **Ala**: wpisz **P A R A D A**"
+
+    def both_late(prompt):
+        if prompt.content != prompt_text:
+            return
+        for member in (bob, ala):                                         # (Bob's first in the queue)
+            word = FakeMessage(game.channel, member, "parada")
+            word.created_at = prompt.created_at + timedelta(seconds=5)
+            game.channel.messages.append(word)
+            game.bot.dispatch("message", word)
+
+    game.channel.send_hooks.append(both_late)
+    result = await challenge.ask(game.bot, game.channel, prompt_text, players=[ala, bob], timeout=0.5,
+                                 word="parada", asked=ala, turn=1)
+    assert result.outcome is challenge.Outcome.TIMEOUT
+    entry = fightlog.open_fight(game.channel).rounds[-1]
+    assert entry.late is not None and entry.late.message.author is ala and entry.late.in_grace

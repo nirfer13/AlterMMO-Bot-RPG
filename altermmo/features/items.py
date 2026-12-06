@@ -690,6 +690,18 @@ async def settle_dust(bot: "AlterBot", guard: DustGuard | None) -> None:
             log.info("Dust: a Nieuchwytny pył of %s was used up in a fight (%s left).", player_id, left)
 
 
+def dust_ready(guard: DustGuard | None, holder: Any) -> bool:
+    """True when :func:`dust_saves` would undo ``holder``'s failed round now - nothing is used.  Never raises.
+
+    Asked before a dust is spent on a missed word that may still turn out typed in time
+    (``lossmsg.in_time_after_all``, owner 2026-12-06).
+    """
+    try:
+        return guard is not None and _pid(holder) in guard.left
+    except (TypeError, ValueError):
+        return False
+
+
 def dust_culprit(result: Any, asked: Any, fighters: Sequence[Any]) -> Any:
     """Whose mistake a failed round was - whose dust may undo it.
 
