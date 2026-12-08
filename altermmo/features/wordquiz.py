@@ -19,7 +19,8 @@ jedna runda i tyle"):
   stays FREE (``OPEN_SIGN_UP_EVENTS``); it is held for the opening and for the questions
   (``events._channel_held``).  Nobody within the time: the scribe copes alone.
 * **The word**: one question drawn from the bank (the recently asked ones are avoided).  One message with
-  a button per answer (the right one and one or two wrong, shuffled); only the helper may click, ONE
+  a button per answer (the right one and one or two wrong, shuffled), addressed to the helper by name; only
+  he may click (anybody else is told privately whose word it is), ONE
   click - it ends the question.  The
   time is short (``Kind.seconds``) and judged by Discord's stamps: the question's message against the
   click (+ ``challenge.TOLERANCE``; a slow send of the question adds to it, as in every fight).  Then the
@@ -94,6 +95,8 @@ OUTCOMES = {
 }
 MSG_DISRUPTED = "⚠️ Discord zalagował - to słowo się nie liczy, skryba pokaże inne."
 MSG_DISRUPTED_LAST = "⚠️ Discord zalagował - to słowo się nie liczy."
+#: The answer to anybody else who clicks the helper's question (``{player_id}``; only the clicker sees it).
+MSG_NOT_YOURS = "To słowo zgaduje <@{player_id}> - poczekaj na następnego skrybę!"
 MSG_INTERRUPTED = "Discord laguje tak, że skryba nie da rady - może następnym razem."
 MSG_NO_LOOT = "*Skryba wzdycha, ale i tak dziękuje za pomoc.* Może następnym razem!"
 MSG_LOOT = "*Skryba odetchnął z ulgą* - dziękuje za pomoc i wręcza nagrodę!"
@@ -133,8 +136,10 @@ class Kind:
     def path(self) -> Path:
         return QUIZ_DIR / self.file
 
-    def question_text(self, question: Question) -> str:
-        text = self.ask.format(word=question.word, seconds=f"{timing.timeout(self.seconds):g}")
+    def question_text(self, question: Question, player: Any = None) -> str:
+        """The question, addressed to ``player`` (his mention, never a ping - see :func:`ask`)."""
+        mention = getattr(player, "mention", None) or "Pomocniku"
+        text = self.ask.format(word=question.word, seconds=f"{timing.timeout(self.seconds):g}", mention=mention)
         if question.context:
             text += f"\n*{question.context}*"
         return text
@@ -149,7 +154,7 @@ SPELLING = Kind(
            "Masz tylko **{seconds} s**, więc nie ma czasu na zaglądanie do słownika. "
            "Liczy się pierwsze kliknięcie.\n\n"
            "Pomóc może jedna osoba - kto pierwszy kliknie. Za dobrą odpowiedź jest nagroda."),
-    ask="✍️ **Jak to się pisze?** (⏱️ {seconds} s)",
+    ask="✍️ {mention}, **jak to się pisze?** (⏱️ {seconds} s)",
 )
 MEANINGS = Kind(
     name="meanings", file="meanings.json", pictures="meanings", seconds=7.0, emoji="📖", colour=0x6B4F2A,
@@ -158,7 +163,7 @@ MEANINGS = Kind(
            "Pomóż mu: pokaże Ci **jedno słowo** - kliknij, co ono znaczy. "
            "Masz tylko **{seconds} s**. Liczy się pierwsze kliknięcie.\n\n"
            "Pomóc może jedna osoba - kto pierwszy kliknie. Za dobrą odpowiedź jest nagroda."),
-    ask="📖 **Co znaczy słowo {word}?** (⏱️ {seconds} s)",
+    ask="📖 {mention}, **co znaczy słowo {word}?** (⏱️ {seconds} s)",
 )
 KINDS = (SPELLING, MEANINGS)
 
@@ -318,15 +323,17 @@ async def ask(scene: "Scene", kind: Kind, question: Question, player: Any, *, la
     # (auto_ack off: a click is queued AT ONCE and acknowledged by the flow without waiting for it - with
     # the acknowledgement first, a click of the last moment could miss the question; review 2026-12-02.)
     view = ui.ClickView([ui.Choice(key, option[:LABEL_MAX]) for key, option in keys.items()],
-                        only=[player], auto_ack=False)
+                        only=[player], auto_ack=False, not_yours=MSG_NOT_YOURS)
     acks: list[asyncio.Task] = []
     net = getattr(bot, "net", None)
-    text = kind.question_text(question)
+    # (The question names its player - owner's report 2026-12-08: another player clicked the right answer at
+    # once and took the silence for a broken button.  His mention pings nobody.)
+    text = kind.question_text(question, player)
     answer = Answer("none")
     try:
         with challenge.round_running(scene.channel):
             started = time.monotonic()
-            message = await view.send(scene.channel, text)
+            message = await view.send(scene.channel, text, allowed_mentions=discord.AllowedMentions.none())
             limit = timing.timeout(kind.seconds) + challenge.slow_send_bonus(time.monotonic() - started)
             deadline = time.monotonic() + limit + GRACE
             click = await view.next(deadline - time.monotonic())

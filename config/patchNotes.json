@@ -336,5 +336,13 @@
             "🛠️ Poprawiona diagnostyka lagów w walce.",
             "⏱️ Wiadomość o przegranej walce pojawia się teraz od razu po upływie czasu."
         ]
+        },
+    {
+        "id": 33,
+        "date": "2026-12-08",
+        "title": "Skryba mówi, czyje to słowo",
+        "changes": [
+            "✍️ Pytanie skryby wskazuje teraz z imienia gracza, który na nie odpowiada. Gdy klikniesz cudzą odpowiedź, skryba po cichu powie Ci, czyje to słowo - kanał zostaje czysty."
+        ]
     }
 ]

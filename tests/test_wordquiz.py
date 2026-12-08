@@ -39,7 +39,7 @@ def fixed(monkeypatch):
 
 
 def is_question(text: str) -> bool:
-    return "**Jak to się pisze?**" in text or "**Co znaczy słowo " in text
+    return "**jak to się pisze?**" in text or "**co znaczy słowo " in text
 
 
 def questions_posted(game) -> list:
@@ -147,7 +147,7 @@ async def test_one_word_and_the_right_answer_gets_loot(game, loot, roomy, fixed,
     clicks(game, ala, right)
     await wordquiz.play(game.scene(), wordquiz.MEANINGS, ala)
     (posted,) = questions_posted(game)                                       # "tylko po jednym słowie"
-    assert "Co znaczy słowo słowo1?" in posted.text and "✅ Dobrze! **dobrze1**" in posted.edits[-1]["content"]
+    assert "co znaczy słowo słowo1?" in posted.text and "✅ Dobrze! **dobrze1**" in posted.edits[-1]["content"]
     assert style_of(posted, "dobrze1") is discord.ButtonStyle.success
     assert [(rarity, member) for rarity, member, boost in loot] == [(2, ala)]
     assert 0 <= loot[0][2] <= wordquiz.MAX_BOOST and game.channel.contains(wordquiz.MSG_LOOT)
@@ -204,6 +204,27 @@ async def test_nobody_else_may_answer(game, loot, roomy, fixed):
     clicks(game, eve, right)
     await wordquiz.play(game.scene(), wordquiz.SPELLING, ala)
     assert loot == [] and "⏱️ Czas minął" in questions_posted(game)[0].edits[-1]["content"]
+
+
+async def test_the_question_names_its_player_and_tells_anybody_else_privately(game, loot, roomy, fixed):
+    # Owner's report 2026-12-08: another player clicked the right answer at once, his click was refused in
+    # silence (nothing is posted during a round) and he took it for a broken button.
+    ala, eve = game.add_member("Ala"), game.add_member("Eve")
+    refused: list = []
+
+    def hook(message) -> None:
+        if is_question(message.text) and message.view is not None:
+            refused.append(game.click_later(message, eve, right(1, [c.label for c in message.view.children])))
+
+    game.channel.send_hooks.append(hook)
+    clicks(game, ala, right, delay=0.05)
+    await wordquiz.play(game.scene(), wordquiz.SPELLING, ala)
+    (posted,) = questions_posted(game)
+    assert posted.text.startswith(f"✍️ {ala.mention}, **jak to się pisze?**")
+    assert posted.allowed_mentions is not None and not posted.allowed_mentions.users       # named, not pinged
+    interaction = await refused[0]
+    assert interaction.whispers == [wordquiz.MSG_NOT_YOURS.format(player_id=ala.id)] and not interaction.public
+    assert [member for _, member, _ in loot] == [ala]                                       # Eve's click: nothing
 
 
 async def test_the_question_ends_with_the_click(game, loot, monkeypatch, fixed):

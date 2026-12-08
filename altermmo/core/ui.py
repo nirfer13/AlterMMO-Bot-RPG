@@ -431,7 +431,11 @@ class Click:
 class ClickView(GameView):
     """Buttons whose clicks are queued for the flow that posted them.
 
-    ``only``          members (or ids) who may click; everybody else gets a refusal (:func:`reply`);
+    ``only``          members (or ids) who may click; everybody else gets a refusal (:func:`reply`) -
+                      ``not_yours`` (with ``{player_id}``) instead of the usual text when given; while a
+                      typed round runs on the channel (``challenge.fight_on``) the refusal is a private
+                      answer only the clicker sees: a public notice would be swallowed and the click would
+                      look dead (owner's report 2026-12-08: the scribe's quiz);
     ``allow``         ``async (interaction, key) -> str | None``: None accepts the click, a text
                       refuses it with that text (:func:`reply`), :data:`DROP` when the callback has
                       answered the click itself;
@@ -446,7 +450,7 @@ class ClickView(GameView):
 
     def __init__(self, choices: Sequence[Choice], *, only: Iterable[Any] | None = None,
                  allow: Callable[[Any, str], Awaitable[str | None]] | None = None,
-                 players_only: bool = True, auto_ack: bool = True) -> None:
+                 players_only: bool = True, auto_ack: bool = True, not_yours: str | None = None) -> None:
         super().__init__(timeout=None)
         self.clicks: asyncio.Queue[Click] = asyncio.Queue()
         self.message: Any = None
@@ -455,6 +459,7 @@ class ClickView(GameView):
         self._allow = allow
         self._players_only = players_only
         self._auto_ack = auto_ack
+        self._not_yours = not_yours
         self._buttons: dict[str, discord.ui.Button] = {}
         #: Keys of buttons the flow switched off (see :meth:`relabel`).
         self._switched_off: set[str] = set()
@@ -524,9 +529,9 @@ class ClickView(GameView):
             await ack(interaction)  # pressed again before the edit that switched it off was shown
             return
         if self._only is not None and user.id not in self._only:
-            text = (MSG_NOT_YOURS_NAMED.format(player_id=next(iter(self._only)))
-                    if len(self._only) == 1 else MSG_NOT_YOURS)
-            await reply(interaction, text)
+            named = (self._not_yours or MSG_NOT_YOURS_NAMED) if len(self._only) == 1 else None
+            text = named.format(player_id=next(iter(self._only))) if named is not None else MSG_NOT_YOURS
+            await reply(interaction, text, ephemeral=True if challenge.fight_on(interaction.channel) else None)
             return
         if self._players_only and not may_play(interaction.channel, user):
             await reply(interaction, MSG_CANNOT_PLAY)
