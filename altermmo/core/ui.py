@@ -432,10 +432,11 @@ class ClickView(GameView):
     """Buttons whose clicks are queued for the flow that posted them.
 
     ``only``          members (or ids) who may click; everybody else gets a refusal (:func:`reply`) -
-                      ``not_yours`` (with ``{player_id}``) instead of the usual text when given; while a
-                      typed round runs on the channel (``challenge.fight_on``) the refusal is a private
-                      answer only the clicker sees: a public notice would be swallowed and the click would
-                      look dead (owner's report 2026-12-08: the scribe's quiz);
+                      ``not_yours`` (with ``{player_id}``) instead of the usual text when given - and then,
+                      while a typed round runs on the channel (``challenge.fight_on``), as a private answer
+                      only the clicker sees: a public notice would be swallowed and the click would look
+                      dead (owner's report 2026-12-08: the scribe's quiz).  Without it such a refusal stays
+                      silent during a round (the Żniwiarz);
     ``allow``         ``async (interaction, key) -> str | None``: None accepts the click, a text
                       refuses it with that text (:func:`reply`), :data:`DROP` when the callback has
                       answered the click itself;
@@ -531,7 +532,8 @@ class ClickView(GameView):
         if self._only is not None and user.id not in self._only:
             named = (self._not_yours or MSG_NOT_YOURS_NAMED) if len(self._only) == 1 else None
             text = named.format(player_id=next(iter(self._only))) if named is not None else MSG_NOT_YOURS
-            await reply(interaction, text, ephemeral=True if challenge.fight_on(interaction.channel) else None)
+            private = named is not None and self._not_yours is not None and challenge.fight_on(interaction.channel)
+            await reply(interaction, text, ephemeral=True if private else None)
             return
         if self._players_only and not may_play(interaction.channel, user):
             await reply(interaction, MSG_CANNOT_PLAY)
