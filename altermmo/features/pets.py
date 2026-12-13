@@ -72,6 +72,10 @@ Cosmetics (new in v2, they give no stats):
   owner's ``!DajPieczec`` / ``!DajRamke`` ever changes it: not growing, the
   mirror (the class never changes), a new name, the stable, a new owner or the
   end of the support;
+* an egg whose foil roll gave a foil (partial or full) gets one more roll, for
+  its STYLE (owner's package of 2026-12-13, rarer alternatives of Holo:
+  :data:`STYLE_ROLL_BELOW` over ``petcards.HOLO_STYLES``), stored in
+  ``PETS.HOLO_STYLE`` ('' = the ordinary Holo) - shown and hidden with the foil;
 * the one exception to "ONE roll" (owner's request of 2026-11-22): the egg a
   supporter wins from a special boss (:mod:`altermmo.features.bossvariants`).
   When its roll gave only the base look, the whole roll is repeated - the
@@ -248,7 +252,8 @@ SCHEMA: tuple[str, ...] = (
            AURA_PERC NUMERIC NOT NULL DEFAULT 0,
            MISSION_PERC NUMERIC NOT NULL DEFAULT 0,
            EFFECT VARCHAR(24) NOT NULL DEFAULT '',
-           TRAIT VARCHAR(16) NOT NULL DEFAULT ''
+           TRAIT VARCHAR(16) NOT NULL DEFAULT '',
+           HOLO_STYLE VARCHAR(16) NOT NULL DEFAULT ''
        )""",
 )
 
@@ -282,6 +287,8 @@ NEW_COLUMNS: tuple[tuple[str, str, str], ...] = (
     # The companion's character trait (2026-12-04, ``features/traits``): '' = hatched before the traits,
     # 'neutralny' = rolled without one, else the trait's id.
     ("pets", traits.TRAIT_COLUMN, traits.TRAIT_DEFINITION),
+    # The foil's rarer style (2026-12-13, ``petcards.HOLO_STYLES``): '' = the ordinary Holo.
+    ("pets", "holo_style", "VARCHAR(16) NOT NULL DEFAULT ''"),
 )
 #: The columns of ``PETOWNER`` the merchant's stable places and egg pouch need (all there, or
 #: those goods are off and the stable keeps its four places: :func:`upgrades_available`).
@@ -304,6 +311,9 @@ AURA_COLUMNS: tuple[str, ...] = ("aura", "aura_perc")
 #: The effect's column of ``PETS`` (:func:`effect_columns_available`; without it no egg gets an effect
 #: - :func:`_insert_egg` drops the key - and ``!DajEfekt`` refuses).
 EFFECT_COLUMNS: tuple[str, ...] = ("effect",)
+#: The column of the foil's style (:func:`style_columns_available`; without it an egg's style is lost -
+#: :func:`_insert_egg` drops the key - and ``!DajStylHolo`` refuses).
+STYLE_COLUMNS: tuple[str, ...] = ("holo_style",)
 #: The character trait's column of ``PETS`` (``traits.columns_available``; without it no pet hatches with a
 #: trait - :func:`_grow_in` asks the row's keys - none is shown or read before a fight, ``!DajCeche`` refuses).
 TRAIT_COLUMNS: tuple[str, ...] = traits.TRAIT_COLUMNS
@@ -355,6 +365,28 @@ SEAL_ROLL_BELOW: tuple[tuple[int, int], ...] = ((6, 3), (150, 2), (450, 1))
 FOIL_ROLL_BELOW: tuple[tuple[int, int], ...] = ((3, petcards.FOIL_FULL), (33, petcards.FOIL_PARTIAL))
 #: Seal tiers are 0 (none) .. MAX_SEAL; their names are ``petcards.SEAL_NAMES``.
 MAX_SEAL = 3
+#: The style roll, only for an egg whose foil roll gave a foil: ``random.randrange(STYLE_ROLL)``, and the
+#: first entry whose bound is above it gives the style (``petcards.HOLO_STYLES``, their ``share`` in the
+#: same units, in catalogue order); a roll past the last bound keeps the ordinary Holo.
+STYLE_ROLL = 1000
+
+
+def _style_table() -> tuple[tuple[int, str], ...]:
+    """``(bound, style id)`` of :data:`STYLE_ROLL`, from the shares of ``petcards.HOLO_STYLES``."""
+    bound, table = 0, []
+    for ident, style in petcards.HOLO_STYLES.items():
+        if int(style.share) != style.share or style.share <= 0:
+            raise ValueError(f"style {ident}: share {style.share} is not a positive whole number")
+        bound += int(style.share)
+        table.append((bound, ident))
+    if bound >= STYLE_ROLL:
+        raise ValueError(f"the foil styles take {bound} of {STYLE_ROLL}: nothing is left for the ordinary Holo")
+    return tuple(table)
+
+
+#: The style roll, see :func:`_style_table`: 0-79 Pryzmat, 80-139 Widmowy pył, 140-179 Płynny opal,
+#: 180-199 Złoty szlif, 200-999 the ordinary Holo.
+STYLE_ROLL_BELOW: tuple[tuple[int, str], ...] = _style_table()
 #: The third roll, only for an egg with a class (Shiny / Ultra Shiny / mythic):
 #: ``random.randrange(FRAME_ROLL)`` in units of 0.01%, so every percent of the owner's pools
 #: (``petcards.POOLS``, down to 0.3%) is a whole number of units - no rounding anywhere.
@@ -571,6 +603,9 @@ MSG_STABLE_CHANGED = "Stajnia zmieniła się w międzyczasie - wybierz jeszcze r
 MSG_RARE_COSMETICS = "Rzadka kosmetyka towarzysza: jajko gracza <@{player_id}> (PET_ID {pet_id}) ma {found}."
 MSG_RARE_SEAL = "pieczęć {name}"
 MSG_RARE_HOLO = "folię Holo"
+#: ... a foil with a rarer style (2026-12-13): full or partial, both worth a line.
+MSG_RARE_HOLO_STYLED = "folię Holo „{name}”"
+MSG_RARE_PARTIAL_STYLED = "częściową folię Holo „{name}”"
 MSG_RARE_FRAME = "ramkę {name}"
 PET_FOOTER = "Na zawsze ponosisz odpowiedzialność za to, co oswoiłeś."
 #: The ornaments in the pet's statistics (a base frame is not named: every pet of the class has it).
@@ -748,11 +783,13 @@ def ornaments_of(pet: Any) -> Ornaments:
 
 class Rolled(NamedTuple):
     """The cosmetic rolls of one egg: seal tier, ``petcards.FOIL_*`` and the frame to store
-    ('' = the base of the class; always '' for an egg without a class)."""
+    ('' = the base of the class; always '' for an egg without a class), and the foil's style
+    ('' = the ordinary Holo; always '' without a foil)."""
 
     seal: int
     foil: int
     frame: str
+    style: str = ""
 
 
 def _seal_for(roll: int) -> int:
@@ -763,6 +800,11 @@ def _seal_for(roll: int) -> int:
 def _foil_for(roll: int) -> int:
     """The foil of a foil roll (``0 .. COSMETIC_ROLL - 1``), see :data:`FOIL_ROLL_BELOW`."""
     return next((foil for below, foil in FOIL_ROLL_BELOW if roll < below), petcards.FOIL_NONE)
+
+
+def _style_for(roll: int) -> str:
+    """The foil's style of a style roll (``0 .. STYLE_ROLL - 1``), see :data:`STYLE_ROLL_BELOW`."""
+    return next((style for below, style in STYLE_ROLL_BELOW if roll < below), "")
 
 
 def _frame_for(tier: str, roll: int) -> str:
@@ -781,13 +823,16 @@ def _roll_cosmetics(tier: str = "", *, frames: bool = True) -> Rolled:
     Always in this order: the seal roll, the foil roll (both
     ``randrange(COSMETIC_ROLL)``), then - only for an egg with a class, and only
     when ``frames`` (``PETS`` can keep the frame, see :func:`frames_available`) -
-    the frame roll ``randrange(FRAME_ROLL)``.  Each roll is used by exactly one
-    result, so the three are independent.
+    the frame roll ``randrange(FRAME_ROLL)``, and last - only when the foil roll
+    gave a foil - the style roll ``randrange(STYLE_ROLL)`` (2026-12-13; so an egg
+    without a foil draws exactly what it drew before).  Each roll is used by
+    exactly one result, so they are independent.
     """
     seal = _seal_for(random.randrange(COSMETIC_ROLL))
     foil = _foil_for(random.randrange(COSMETIC_ROLL))
     frame = _frame_for(tier, random.randrange(FRAME_ROLL)) if frames and tier in FRAME_ROLL_BELOW else ""
-    return Rolled(seal, foil, frame)
+    style = _style_for(random.randrange(STYLE_ROLL)) if foil != petcards.FOIL_NONE else ""
+    return Rolled(seal, foil, frame, style)
 
 
 def _only_base_look(rolled: Rolled, *, frames: bool = True) -> bool:
@@ -962,6 +1007,18 @@ async def aura_columns_available(bot: "AlterBot", *, refresh: bool = False) -> b
             log.warning("PETS has no %s column(s): no pet hatches with an aura, and none is added to a fight.",
                         " / ".join(column.upper() for column in AURA_COLUMNS if column not in present))
         bot._pet_auras = known  # type: ignore[attr-defined]
+    return bool(known)
+
+
+async def style_columns_available(bot: "AlterBot", *, refresh: bool = False) -> bool:
+    """Whether ``PETS`` has the column of the foil's style (:data:`STYLE_COLUMNS`), remembered like the aura's."""
+    known = getattr(bot, "_pet_styles", None)
+    if known is None or (refresh and not known):
+        present = {str(row[0]) for row in await bot.db.fetch(_SQL_PRESENT_COLUMNS, list(STYLE_COLUMNS))}
+        known = present.issuperset(STYLE_COLUMNS)
+        if not known:
+            log.warning("PETS has no HOLO_STYLE column: every foil is the ordinary Holo.")
+        bot._pet_styles = known  # type: ignore[attr-defined]
     return bool(known)
 
 
@@ -1546,7 +1603,7 @@ def ornament_lines(pet: Any) -> list[str]:
     if seal in petcards.SEAL_NAMES:
         lines.append(MSG_SEAL_LINE.format(name=petcards.SEAL_NAMES[seal]))
     if foil in FOIL_WORDS:
-        lines.append(MSG_FOIL_LINE.format(name=FOIL_WORDS[foil]))
+        lines.append(MSG_FOIL_LINE.format(name=petcards.foil_label(foil, petcards.style_of(pet), FOIL_WORDS)))
     return lines
 
 
@@ -2056,13 +2113,17 @@ def _roll_egg(player: Any, *, cosmetics: bool = True, frames: bool = True, rerol
                 repeats += 1
             if repeats:
                 log.info("Special boss: the cosmetic roll of a new %s egg was repeated %d time(s) of %d allowed; "
-                         "result: seal %s, foil %s, frame %r.", pet.value, repeats, allowed,
-                         rolled.seal, rolled.foil, rolled.frame)
+                         "result: seal %s, foil %s, frame %r, style %r.", pet.value, repeats, allowed,
+                         rolled.seal, rolled.foil, rolled.frame, rolled.style)
         egg["SEAL"], egg["HOLO"] = rolled.seal, rolled.foil == petcards.FOIL_FULL
         if frames:
             egg["FRAME"], egg["HOLO_PARTIAL"] = rolled.frame, rolled.foil == petcards.FOIL_PARTIAL
         elif rolled.foil == petcards.FOIL_PARTIAL:
             log.info("PETS has no HOLO_PARTIAL column: the partial Holo of a new %s egg is lost.", pet.value)
+        if rolled.style and (egg["HOLO"] or egg.get("HOLO_PARTIAL")):
+            # Only with a stored foil, and only when there is one (the column may be missing:
+            # _insert_egg then drops the key, and an egg without a style never asks for it).
+            egg["HOLO_STYLE"] = rolled.style
     return egg
 
 
@@ -2072,14 +2133,16 @@ _SQL_INSERT_EGG = """INSERT INTO PETS (PET_ID, PET_NAME, PET_LVL, PET_SKILLS, QU
                      VALUES ($1, $2, 0, 0, $3, $4, $5, $6, $7, $8, 0, 0, 0, 0, 0, 0, 0, FALSE{values})"""
 #: The cosmetic keys of a rolled egg, as the groups of columns that come (and go) together:
 #: the frame / partial Holo, then the seal / full Holo.  ``_insert_egg`` tries the richest first.
-_EGG_COSMETICS: tuple[tuple[str, ...], ...] = (("EFFECT",), ("FRAME", "HOLO_PARTIAL"), ("SEAL", "HOLO"))
+#: The foil's style (2026-12-13) is the newest: the first to go when its column is missing.
+_EGG_COSMETICS: tuple[tuple[str, ...], ...] = (("HOLO_STYLE",), ("EFFECT",), ("FRAME", "HOLO_PARTIAL"),
+                                               ("SEAL", "HOLO"))
 
 
 def _egg_value(egg: dict[str, Any], key: str) -> Any:
     """The value an egg's cosmetic key is stored with (its column's type)."""
     if key == "SEAL":
         return int(egg.get(key, 0))
-    if key in ("FRAME", "EFFECT"):
+    if key in ("FRAME", "EFFECT", "HOLO_STYLE"):
         return str(egg.get(key, "") or "")
     return bool(egg.get(key, False))
 
@@ -2126,8 +2189,11 @@ def _rare_finds(egg: dict[str, Any]) -> list[str]:
     seal = int(egg.get("SEAL", 0) or 0)
     if seal >= MAX_SEAL:
         found.append(MSG_RARE_SEAL.format(name=petcards.SEAL_NAMES.get(seal, seal)))
+    style = petcards.style_name(egg.get("HOLO_STYLE"))
     if egg.get("HOLO"):
-        found.append(MSG_RARE_HOLO)
+        found.append(MSG_RARE_HOLO_STYLED.format(name=style) if style else MSG_RARE_HOLO)
+    elif style and egg.get("HOLO_PARTIAL"):
+        found.append(MSG_RARE_PARTIAL_STYLED.format(name=style))
     frame = _rare_frame(str(egg.get("FRAME", "") or ""))
     if frame is not None:
         found.append(MSG_RARE_FRAME.format(name=frame.label))
@@ -2162,8 +2228,8 @@ async def _egg_stored(bot: "AlterBot", player_id: int, pet_id: int, egg: dict[st
     found = _rare_finds(egg)
     if not found:
         return
-    log.info("Pet egg %s of player %s has rare cosmetics: seal %s, holo %s, frame %r.", pet_id, player_id,
-             egg.get("SEAL"), egg.get("HOLO"), egg.get("FRAME", ""))
+    log.info("Pet egg %s of player %s has rare cosmetics: seal %s, holo %s, style %r, frame %r.", pet_id,
+             player_id, egg.get("SEAL"), egg.get("HOLO"), egg.get("HOLO_STYLE", ""), egg.get("FRAME", ""))
     await bot.log_to_owner(MSG_RARE_COSMETICS.format(player_id=player_id, pet_id=pet_id, found=_and(found)))
 
 
@@ -2756,6 +2822,32 @@ async def set_effect(bot: "AlterBot", player_id: Any, effect: Any) -> tuple[str,
                                  pet["pet_id"], stored)
     now = {"pet_id": _int(row["pet_id"]), "effect": str(row["effect"] or "")}
     log.info("Effect of pet %s (player %s) set by an administrator: %s", now["pet_id"], player_id, now)
+    return _OK, now
+
+
+async def set_holo_style(bot: "AlterBot", player_id: Any, style: Any) -> tuple[str, dict[str, Any] | None]:
+    """Set the foil's style of the player's active pet (``!DajStylHolo``; QA and screenshots).
+
+    ``style``: an id of ``petcards.HOLO_STYLES`` or one of :data:`NO_EFFECT_WORDS` (the ordinary Holo).  The
+    foil itself is ``!DajPieczec``'s: a style on a pet without a foil is stored but shows nothing.  Returns
+    ``(status, data)``: ``no_style_column``, ``bad_style``, ``alone`` (no active pet) or ``_OK`` with
+    ``pet_id`` / ``style`` / ``foil`` (``petcards.FOIL_*`` of the pet).
+    """
+    player_id = _pid(player_id)
+    wanted = str(style or "").strip().lower()
+    stored = "" if wanted in NO_EFFECT_WORDS else wanted
+    if stored and stored not in petcards.HOLO_STYLES:
+        return "bad_style", None
+    if not await style_columns_available(bot, refresh=True):
+        return "no_style_column", None
+    async with bot.db.transaction() as con:
+        pet = await con.fetchrow(_SQL_LOCK_ACTIVE_PET, player_id)
+        if pet is None:
+            return "alone", None
+        row = await con.fetchrow("UPDATE PETS SET HOLO_STYLE = $2 WHERE PET_ID = $1 RETURNING *",
+                                 pet["pet_id"], stored)
+    now = {"pet_id": _int(row["pet_id"]), "style": str(row["holo_style"] or ""), "foil": ornaments_of(row).foil}
+    log.info("Foil style of pet %s (player %s) set by an administrator: %s", now["pet_id"], player_id, now)
     return _OK, now
 
 
@@ -4265,7 +4357,7 @@ def egg_row(egg: dict[str, Any]) -> dict[str, Any]:
             "shiny": bool(egg["SHINY"]), "ultra_shiny": bool(egg["ULTRA_SHINY"]), "mythic": bool(egg["MYTHIC"]),
             "seal": int(egg.get("SEAL", 0) or 0), "holo": bool(egg.get("HOLO", False)),
             "frame": str(egg.get("FRAME", "") or ""), "holo_partial": bool(egg.get("HOLO_PARTIAL", False)),
-            "effect": str(egg.get("EFFECT", "") or "")}
+            "effect": str(egg.get("EFFECT", "") or ""), "holo_style": str(egg.get("HOLO_STYLE", "") or "")}
 
 
 async def egg_shown(bot: "AlterBot", guild: Any, player: Any, egg: dict[str, Any]) -> tuple[list[str], Path | None]:

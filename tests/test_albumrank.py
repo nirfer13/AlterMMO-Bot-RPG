@@ -433,7 +433,11 @@ def test_the_later_columns_are_tried_most_first():
     # Only the card's ornaments count for the value: the later stat columns (the aura, "Zaradność",
     # 2026-11-26) are never read by the ranking.
     assert [album_column for album_column, _ in album.LATER_COSMETIC_COLUMNS] == ["FRAME", "HOLO_PARTIAL"]
-    assert albumrank._later_choices() == [("FRAME", "HOLO_PARTIAL"), ("FRAME",), ("HOLO_PARTIAL",), ()]
+    # ... and the foil's style (2026-12-13): three columns, every subset, the most first.
+    assert [album_column for album_column, _ in album.LATER_STYLE_COLUMNS] == ["HOLO_STYLE"]
+    assert albumrank._later_choices() == [
+        ("FRAME", "HOLO_PARTIAL", "HOLO_STYLE"), ("FRAME", "HOLO_PARTIAL"), ("FRAME", "HOLO_STYLE"),
+        ("HOLO_PARTIAL", "HOLO_STYLE"), ("FRAME",), ("HOLO_PARTIAL",), ("HOLO_STYLE",), ()]
 
 
 async def test_the_overview_shows_the_value_the_place_was_given_for(cogs, monkeypatch):

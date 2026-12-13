@@ -168,15 +168,20 @@ LATER_EFFECT_COLUMNS: tuple[tuple[str, str], ...] = (
 LATER_TRAIT_COLUMNS: tuple[tuple[str, str], ...] = (
     ("TRAIT", "VARCHAR(16) NOT NULL DEFAULT ''"),
 )
+#: ... and the foil's rarer style of 2026-12-13 (``petcards.HOLO_STYLES``): drawn on the album's card, and
+#: the collection's value counts it (``albumrank``).
+LATER_STYLE_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("HOLO_STYLE", "VARCHAR(16) NOT NULL DEFAULT ''"),
+)
 LATER_COLUMNS: tuple[tuple[str, str], ...] = (LATER_COSMETIC_COLUMNS + LATER_STAT_COLUMNS + LATER_EFFECT_COLUMNS
-                                              + LATER_TRAIT_COLUMNS)
+                                              + LATER_TRAIT_COLUMNS + LATER_STYLE_COLUMNS)
 #: The defaults of :data:`LATER_COLUMNS`.  When such a column could not be added to an existing
 #: album (start-up, ``schema.add_new_columns``), :func:`keep` leaves it out for a pet whose value
 #: IS the default (nothing is lost); a pet that really has a frame / partial Holo / an aura /
 #: "Zaradność" is not kept - the sacrifice is refused (:class:`NotSaved`) rather than the entry
 #: losing what the pet had.
 LATER_DEFAULTS: dict[str, Any] = {"FRAME": "", "HOLO_PARTIAL": False, "EFFECT": "", "AURA": "", "AURA_PERC": 0,
-                                  "MISSION_PERC": 0, "TRAIT": ""}
+                                  "MISSION_PERC": 0, "TRAIT": "", "HOLO_STYLE": ""}
 #: Every copied column (:func:`keep` copies those the pet's row has).
 SNAPSHOT_COLUMNS: tuple[tuple[str, str], ...] = BASE_COLUMNS + LATER_COLUMNS
 
@@ -706,7 +711,7 @@ def entry_embed(row: Any, position: int, total: int, rows: Sequence[Any] | None 
         lines.append(f"Pieczęć: **{petcards.SEAL_NAMES[look.seal]}**")
     foil_names = getattr(petcards, "FOIL_NAMES", {})
     if look is not None and look.foil in foil_names:
-        lines.append(f"Folia: **{foil_names[look.foil]}**")
+        lines.append(f"Folia: **{petcards.foil_label(look.foil, look.style, foil_names)}**")
     if effect := petcards.effect_name(petcards.effect_of(row)):
         lines.append(f"Efekt: **{effect}**")
     if trait := traits.name_of(traits.stored_trait(row)):   # (the character trait, 2026-12-04)
@@ -899,7 +904,7 @@ def card_words(row: Any) -> str:
     if seal in petcards.SEAL_NAMES:
         parts.append(MSG_EGG_NOTE_SEAL.format(name=petcards.SEAL_NAMES[seal]))
     if foil in pets.FOIL_WORDS:
-        parts.append(pets.FOIL_WORDS[foil])
+        parts.append(petcards.foil_label(foil, petcards.style_of(row), pets.FOIL_WORDS))
     if effect := petcards.effect_name(petcards.effect_of(row)):
         parts.append(MSG_EGG_NOTE_EFFECT.format(name=effect))
     return ", ".join(parts) or MSG_EGG_NOTE_PLAIN

@@ -222,11 +222,12 @@ def test_a_forced_mythic_egg_draws_nothing_but_the_cosmetics(monkeypatch, specie
 
 def test_a_supporters_forced_egg_rolls_the_cosmetics_of_the_mythic_class(monkeypatch, game):
     pools, ranges = rig(monkeypatch)
-    rolls = iter([0, 0, pets.FRAME_ROLL - 1])                                # Arcyłowcy, full Holo, rarest frame
+    rolls = iter([0, 0, pets.FRAME_ROLL - 1, pets.STYLE_ROLL - 1])        # Arcyłowcy, full Holo, rarest frame, no style
     monkeypatch.setattr(random, "randrange", lambda *args: next(rolls))
     egg = pets.roll_egg(game.add_member("Patron", roles=[PATRON]), species=PetType.NERETH)
     assert pools == [] and ranges == []
     assert (egg["TYPE"], egg["SEAL"], egg["HOLO"], egg["FRAME"]) == ("Nereth", 3, True, petcards.POOLS["M"][-1].id)
+    assert "HOLO_STYLE" not in egg
 
 
 @pytest.mark.parametrize("species", [PetType.CAT, "Ghost", "Nope"])

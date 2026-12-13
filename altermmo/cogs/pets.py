@@ -16,6 +16,8 @@ partial Holo, ``nie`` none, left out: unchanged), ``!DajRamke <player_id> <id|ba
 its frame result (``S1``, ``R9-A`` ... of the pet's own class; ``baza`` = the
 base frame of the class): the owner's way to look at the cards and to put a
 mistake right - players get their cosmetics only from the rolls of a new egg.
+``!DajStylHolo @gracz <styl|brak>`` sets the style of that foil (``pryzmat``,
+``widmowy_pyl``, ``plynny_opal``, ``zloty_szlif``; ``brak`` = the ordinary Holo).
 
 ``!towarzysz @gracz`` shows another player's companion (no buttons) - its
 character trait too (owner, 2026-12-04: "inni mogą zobaczyć cechę").
@@ -84,6 +86,19 @@ MSG_EFFECT_NO_PET = "<@{player_id}> nie ma przy sobie towarzysza - nie ma komu d
 MSG_EFFECT_NO_COLUMN = ("W tabeli PETS nie ma kolumny EFFECT (nie udało się jej dodać przy starcie bota), więc "
                         "efektu nie da się ustawić. Uruchom bota ponownie - kolumnę dodaje sam przy starcie.")
 MSG_EFFECT_WHO = "Podaj gracza: **!DajEfekt @gracz mgla** (albo jego ID)."
+
+# -- !DajStylHolo (administrators) ------------------------------------------------------
+MSG_STYLE_SET = ("Towarzysz gracza <@{player_id}> (PET_ID {pet_id}) ma teraz folię w stylu **{style}**. "
+                 "Widać to na karcie towarzysza (**!towarzysz**).")
+MSG_STYLE_CLEARED = "Towarzysz gracza <@{player_id}> (PET_ID {pet_id}) ma teraz zwykłą folię Holo."
+#: Added when the pet has no foil: the style waits for one (``!DajPieczec ... tak / częściowa``).
+MSG_STYLE_NO_FOIL = (" Uwaga: ten towarzysz nie ma folii, więc stylu nie widać - nadaj ją przez "
+                     "**!DajPieczec {player_id} <0-3> tak** (albo **częściowa**).")
+MSG_STYLE_BAD = "Nie ma stylu **{given}**. Możliwe: {ids} albo **brak**, np. **!DajStylHolo @gracz pryzmat**."
+MSG_STYLE_NO_PET = "<@{player_id}> nie ma przy sobie towarzysza - nie ma komu dać stylu folii."
+MSG_STYLE_NO_COLUMN = ("W tabeli PETS nie ma kolumny HOLO_STYLE (nie udało się jej dodać przy starcie bota), więc "
+                       "stylu folii nie da się ustawić. Uruchom bota ponownie - kolumnę dodaje sam przy starcie.")
+MSG_STYLE_WHO = "Podaj gracza i styl: **!DajStylHolo @gracz pryzmat** (albo ID gracza)."
 
 # -- !DajCeche (administrators) ---------------------------------------------------------
 MSG_TRAIT_SET = ("Towarzysz gracza <@{player_id}> (PET_ID {pet_id}) ma teraz charakter **{trait}**. "
@@ -460,6 +475,33 @@ class PetsCog(commands.Cog, name="Pets"):
         else:
             await io.send(ctx.channel, MSG_EFFECT_CLEARED.format(player_id=player_id, pet_id=now["pet_id"]),
                           allowed_mentions=quiet)
+
+    @commands.command(name="DajStylHolo",
+                      brief="Set the foil's style (pryzmat / widmowy_pyl / plynny_opal / zloty_szlif / brak) of a "
+                            "member's active pet (admin).")
+    @guards.owner_or_admin()
+    async def give_holo_style(self, ctx: commands.Context, player: str = "", style: str = "") -> None:
+        player_id = _player_id_of(player)
+        if player_id is None or not style:
+            await io.send(ctx.channel, MSG_STYLE_WHO)
+            return
+        status, now = await pets.set_holo_style(self.bot, player_id, style)
+        quiet = discord.AllowedMentions.none()
+        if status == "bad_style":
+            await io.send(ctx.channel, MSG_STYLE_BAD.format(
+                given=discord.utils.escape_markdown(style[:32]),
+                ids=", ".join(f"**{key}** ({item.name})" for key, item in petcards.HOLO_STYLES.items())))
+        elif status == "no_style_column":
+            await io.send(ctx.channel, MSG_STYLE_NO_COLUMN)
+        elif status == "alone":
+            await io.send(ctx.channel, MSG_STYLE_NO_PET.format(player_id=player_id), allowed_mentions=quiet)
+        else:
+            text = (MSG_STYLE_SET.format(player_id=player_id, pet_id=now["pet_id"],
+                                         style=petcards.style_name(now["style"])) if now["style"] else
+                    MSG_STYLE_CLEARED.format(player_id=player_id, pet_id=now["pet_id"]))
+            if now["style"] and now["foil"] == petcards.FOIL_NONE:
+                text += MSG_STYLE_NO_FOIL.format(player_id=player_id)
+            await io.send(ctx.channel, text, allowed_mentions=quiet)
 
     @commands.command(name="DajCeche", aliases=["DajCechę"],
                       brief="Set the character trait (an id, neutralny or brak) of a member's active pet (admin).")

@@ -747,7 +747,7 @@ def test_a_first_result_with_an_ornament_is_never_rolled_again(monkeypatch, capl
         asked = dice(monkeypatch, *first, 0, 0)
         with caplog.at_level(logging.INFO, logger="altermmo.features.pets"):
             egg = pets._roll_egg(crafter(), rerolls=10)
-        assert asked == [(1000,), (1000,)]
+        assert asked == [(1000,), (1000,)] + ([(1000,)] if first[1] < 33 else [])   # (a foil: + its style)
         assert (egg["SEAL"], egg["HOLO"] or egg["HOLO_PARTIAL"]) != (0, False)
     assert not any("repeated" in record.getMessage() for record in caplog.records)
 
@@ -807,25 +807,25 @@ def test_nothing_is_rolled_for_a_non_supporter_whatever_the_boss(monkeypatch):
 def test_without_the_frame_columns_a_partial_holo_counts_as_the_base_look(monkeypatch, caplog):
     """It cannot be stored there, so the egg would look like any other: the roll is repeated."""
     rig(monkeypatch, randint=lambda low, high: 985 if high == 1000 else 0)     # an ultra shiny egg
-    asked = dice(monkeypatch, 999, 5, 999, 20, 999, 0, 0, 0)                   # partial, partial, full Holo
+    asked = dice(monkeypatch, 999, 5, 999, 999, 5, 999, 999, 0, 999)           # partial, partial, full Holo
     with caplog.at_level(logging.INFO, logger="altermmo.features.pets"):
         egg = pets._roll_egg(crafter(), frames=False, rerolls=5)
     assert (egg["SEAL"], egg["HOLO"]) == (0, True) and "FRAME" not in egg and "HOLO_PARTIAL" not in egg
-    assert asked == [(1000,), (1000,)] * 3                        # no frame die without the columns
+    assert asked == [(1000,), (1000,), (1000,)] * 3               # no frame die without the columns (+ the style)
     assert not any("partial Holo of a new" in record.getMessage() for record in caplog.records)
 
     # Only partial results until the repeats run out: the last one is lost, as it always was (logged once).
-    asked = dice(monkeypatch, 999, 5, 999, 5)
+    asked = dice(monkeypatch, 999, 5, 999, 999, 5, 999)
     caplog.clear()
     with caplog.at_level(logging.INFO, logger="altermmo.features.pets"):
         egg = pets._roll_egg(crafter(), frames=False, rerolls=1)
-    assert (egg["SEAL"], egg["HOLO"]) == (0, False) and len(asked) == 4
+    assert (egg["SEAL"], egg["HOLO"]) == (0, False) and len(asked) == 6
     assert len([record for record in caplog.records if "partial Holo of a new" in record.getMessage()]) == 1
 
     # With the columns a partial Holo is an ornament like any other: kept at once.
     asked = dice(monkeypatch, 999, 5, 0, 0, 0, 9999)
     egg = pets._roll_egg(crafter(), rerolls=5)
-    assert look(egg) == (0, False, "", True) and asked == [(1000,), (1000,), (10000,)]
+    assert look(egg) == (0, False, "", True) and asked == [(1000,), (1000,), (10000,), (1000,)]
 
 
 async def test_assign_pet_stores_what_the_repeated_roll_gave(game_db, monkeypatch):

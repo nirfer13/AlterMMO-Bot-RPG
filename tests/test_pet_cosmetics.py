@@ -49,8 +49,11 @@ _AURA_LINES = (",\n           AURA VARCHAR(16) NOT NULL DEFAULT '',"
 _EFFECT_LINE = ",\n           EFFECT VARCHAR(24) NOT NULL DEFAULT ''"
 #: ... and the character trait (2026-12-04).
 _TRAIT_LINE = ",\n           TRAIT VARCHAR(16) NOT NULL DEFAULT ''"
-#: ``PETS`` before the monster's effect (2026-12-03) - and the character trait (2026-12-04).
-TODAYS_PETS = pets.SCHEMA[1].replace(_TRAIT_LINE, "").replace(_EFFECT_LINE, "")
+#: ... and the foil's style (2026-12-13).
+_STYLE_LINE = ",\n           HOLO_STYLE VARCHAR(16) NOT NULL DEFAULT ''"
+#: ``PETS`` before the monster's effect (2026-12-03) - and the character trait (2026-12-04), the foil's style.
+TODAYS_PETS = pets.SCHEMA[1].replace(_STYLE_LINE, "").replace(_TRAIT_LINE, "").replace(_EFFECT_LINE, "")
+assert TODAYS_PETS.count("\n") == pets.SCHEMA[1].count("\n") - 3    # (every later line really went)
 V3_PETS = TODAYS_PETS.replace(_AURA_LINES, "")
 #: ``PETS`` as the v2 bot of 2026-11-20 made it: with SEAL / HOLO, without the frame columns.
 V2_PETS = V3_PETS.replace(_FRAME_LINES, "")
@@ -265,7 +268,7 @@ def test_only_supporters_roll_and_only_once(monkeypatch):
 
     egg = pets._roll_egg(crafter())
     assert (egg["SEAL"], egg["HOLO"], egg["FRAME"], egg["HOLO_PARTIAL"]) == (3, True, "R7-A", False)
-    assert asked == [(1000,), (1000,), (10000,)]
+    assert asked == [(1000,), (1000,), (10000,), (1000,)]    # (a foil: its style's die comes last)
 
     # Several roles do not multiply the tries.
     rich = crafter()
@@ -273,7 +276,7 @@ def test_only_supporters_roll_and_only_once(monkeypatch):
     asked = dice(monkeypatch, 200, 5, 6000)
     egg = pets._roll_egg(rich)
     assert (egg["SEAL"], egg["HOLO"], egg["FRAME"], egg["HOLO_PARTIAL"]) == (1, False, "S1", True)
-    assert asked == [(1000,), (1000,), (10000,)]
+    assert asked == [(1000,), (1000,), (10000,), (1000,)]
 
 
 def test_a_mission_egg_is_better_by_class_only(monkeypatch):
@@ -293,7 +296,7 @@ def test_a_mission_egg_is_better_by_class_only(monkeypatch):
     asked = dice(monkeypatch, 999, 999, 0, 999, 999, 0, 0, 0, 9999)
     egg = pets.roll_egg(crafter(), min_class=900, rerolls=3)
     assert egg["SHINY"] is True and egg["ULTRA_SHINY"] is False
-    assert (egg["SEAL"], egg["HOLO"], egg["FRAME"]) == (3, True, "R7-A") and len(asked) == 9
+    assert (egg["SEAL"], egg["HOLO"], egg["FRAME"]) == (3, True, "R7-A") and len(asked) == 10   # (+ the style)
 
 
 @pytest.mark.parametrize("egg_roll, shiny, ultra, mythic, tier", [
@@ -309,7 +312,7 @@ def test_seal_and_foil_do_not_depend_on_the_class_of_the_pet(monkeypatch, egg_ro
         assert (egg["SEAL"], egg["HOLO"], egg["HOLO_PARTIAL"]) == expected     # a mythic egg rolls too
         # The frame: only an egg with a class rolls in the pool of its class (9999: its rarest result).
         assert egg["FRAME"] == ("" if not tier else petcards.POOLS[tier][-1].id)
-        assert len(asked) == (3 if tier else 2)
+        assert len(asked) == (3 if tier else 2) + (1 if expected[1] or expected[2] else 0)   # (+ a foil's style)
         # The legacy draws are what they were: the cosmetic rolls come after them, from another die.
         assert ranges[0] == (0, 1000) and pools == [list(pets.ROLLED_MYTHIC_EGGS if mythic else pets.PATRON_EGGS)]
 
@@ -342,7 +345,8 @@ def test_without_the_frame_columns_seal_and_full_holo_work_as_before(monkeypatch
     asked = dice(monkeypatch, 1, foil_roll, 9999)
     with caplog.at_level(logging.INFO, logger="altermmo.features.pets"):
         egg = pets._roll_egg(crafter(), frames=False)
-    assert asked == [(1000,), (1000,)]                       # the frame die is not cast
+    assert asked[:2] == [(1000,), (1000,)]                   # the frame die is not cast ...
+    assert asked[2:] == ([(1000,)] if foil_roll < 33 else [])  # (... the style's is, after a foil)
     assert (egg["SEAL"], egg["HOLO"]) == (3, holo) and "FRAME" not in egg and "HOLO_PARTIAL" not in egg
     lost = [record for record in caplog.records if "partial Holo of a new" in record.message]
     assert len(lost) == (1 if foil_roll == 5 else 0)
@@ -379,7 +383,7 @@ async def test_frame_and_partial_holo_are_stored_with_the_egg(game_db, monkeypat
     assert pets.ornaments_of(await pet_row(db, 1)) == pets.Ornaments("R1", 0, PARTIAL)
 
     assert await pets.assign_pet(game_db.scene(), plain) is True               # a shiny egg, no supporter
-    assert await everything(db, 2) == (0, False, "", False) and len(asked) == 3
+    assert await everything(db, 2) == (0, False, "", False) and len(asked) == 4   # (+ the partial foil's style)
     assert petcards.frame_of(await pet_row(db, 2)).id == "S0"                  # the base of its class
 
     # An ordinary supporter's egg: no frame roll, nothing stored but the default.
@@ -387,7 +391,7 @@ async def test_frame_and_partial_holo_are_stored_with_the_egg(game_db, monkeypat
     rig(monkeypatch, randint=0)
     asked = dice(monkeypatch, 500, 0, 9999)
     assert await pets.assign_pet(game_db.scene(), lucky) is True
-    assert await everything(db, 3) == (0, True, "", False) and len(asked) == 2
+    assert await everything(db, 3) == (0, True, "", False) and len(asked) == 3   # (+ the foil's style)
 
 
 @pytest.mark.parametrize("seal_roll, holo_roll, frame_roll, mythic, stored, frame, told, achieved", [
@@ -1160,12 +1164,14 @@ async def test_migration_adds_the_columns_to_the_old_table(db, monkeypatch):
     assert await schema.verify(db) == ["pets: brak kolumny seal", "pets: brak kolumny holo",
                                        "pets: brak kolumny frame", "pets: brak kolumny holo_partial",
                                        "pets: brak kolumny aura", "pets: brak kolumny aura_perc", "pets: brak kolumny mission_perc",
-        "pets: brak kolumny effect", "pets: brak kolumny trait"]
+        "pets: brak kolumny effect", "pets: brak kolumny trait",
+        "pets: brak kolumny holo_style"]
 
     assert await schema.add_new_columns(db) == []
     columns = await pets_columns(db)
     assert list(columns) == [*before, "seal", "holo", "frame", "holo_partial",
-                             "aura", "aura_perc", "mission_perc", "effect", "trait"]       # appended, nothing else touched
+                             "aura", "aura_perc", "mission_perc", "effect", "trait",
+                             "holo_style"]                                                  # appended, nothing else touched
     assert {name: columns[name] for name in before} == before
     assert columns["seal"] == ("numeric", "NO", "0") and columns["holo"] == ("boolean", "NO", "false")
     assert columns["frame"] == ("character varying", "NO", "''::character varying")
@@ -1196,10 +1202,12 @@ async def test_migration_adds_the_frame_columns_to_the_v2_table(db):
     before = await pets_columns(db)
     assert "seal" in before and "frame" not in before
     assert await schema.verify(db) == ["pets: brak kolumny frame", "pets: brak kolumny holo_partial", "pets: brak kolumny aura", "pets: brak kolumny aura_perc", "pets: brak kolumny mission_perc",
-        "pets: brak kolumny effect", "pets: brak kolumny trait"]
+        "pets: brak kolumny effect", "pets: brak kolumny trait",
+        "pets: brak kolumny holo_style"]
     assert await schema.add_new_columns(db) == []
     columns = await pets_columns(db)
-    assert list(columns) == [*before, "frame", "holo_partial", "aura", "aura_perc", "mission_perc", "effect", "trait"]
+    assert list(columns) == [*before, "frame", "holo_partial", "aura", "aura_perc", "mission_perc", "effect", "trait",
+                             "holo_style"]
     assert {name: columns[name] for name in before} == before
     assert await everything(db, 5) == (3, True, "", False)                     # the base frame of its class
     assert petcards.frame_of(await pet_row(db, 5)).id == "S0"
@@ -1229,18 +1237,21 @@ async def test_migration_is_what_the_feature_modules_declare(db):
                                     ("pets", "effect", "VARCHAR(24) NOT NULL DEFAULT ''"),
                                     # the character trait (2026-12-04)
                                     ("pets", "trait", "VARCHAR(16) NOT NULL DEFAULT ''"),
+                                    # the foil's style (2026-12-13)
+                                    ("pets", "holo_style", "VARCHAR(16) NOT NULL DEFAULT ''"),
                                     ("pet_album", "frame", "VARCHAR(16) NOT NULL DEFAULT ''"),
                                     ("pet_album", "holo_partial", "BOOLEAN NOT NULL DEFAULT FALSE"),
                                     ("pet_album", "aura", "VARCHAR(16) NOT NULL DEFAULT ''"),
                                     ("pet_album", "aura_perc", "NUMERIC NOT NULL DEFAULT 0"),
                                     ("pet_album", "mission_perc", "NUMERIC NOT NULL DEFAULT 0"),
                                     ("pet_album", "effect", "VARCHAR(24) NOT NULL DEFAULT ''"),
-                                    ("pet_album", "trait", "VARCHAR(16) NOT NULL DEFAULT ''")]
+                                    ("pet_album", "trait", "VARCHAR(16) NOT NULL DEFAULT ''"),
+                                    ("pet_album", "holo_style", "VARCHAR(16) NOT NULL DEFAULT ''")]
     assert pets.COSMETIC_COLUMNS == ("seal", "holo") and pets.FRAME_COLUMNS == ("frame", "holo_partial")
     assert pets.AURA_COLUMNS == ("aura", "aura_perc") and pets.MISSION_PERC_COLUMN == "mission_perc"
     assert [column for table, column, _ in pets.NEW_COLUMNS if table == "pets"] == [
         *pets.COSMETIC_COLUMNS, *pets.FRAME_COLUMNS, *pets.AURA_COLUMNS, pets.MISSION_PERC_COLUMN,
-        *pets.EFFECT_COLUMNS, *pets.TRAIT_COLUMNS]
+        *pets.EFFECT_COLUMNS, *pets.TRAIT_COLUMNS, *pets.STYLE_COLUMNS]
     assert [column for table, column, _ in pets.NEW_COLUMNS if table == "petowner"] == [*pets.UPGRADE_COLUMNS,
                                                                                        *pets.MISSION_COLUMNS]
     assert {column: schema.EXPECTED_COLUMNS["petowner"][column] for column in pets.MISSION_COLUMNS} == {
@@ -1270,7 +1281,7 @@ async def test_migration_gives_up_on_a_busy_table_instead_of_hanging(db, monkeyp
         problems = await schema.add_new_columns(db)
         assert time.monotonic() - started < 5
     assert len(problems) == 1
-    assert problems[0].startswith("pets (seal, holo, frame, holo_partial, aura, aura_perc, mission_perc, effect, trait): "
+    assert problems[0].startswith("pets (seal, holo, frame, holo_partial, aura, aura_perc, mission_perc, effect, trait, holo_style): "
                                   "LockNotAvailableError")
     assert "seal" not in await pets_columns(db) and await count(db, "PETS") == 1
     assert await schema.add_new_columns(db) == []                              # the next start: the table is free
@@ -1305,7 +1316,7 @@ async def test_start_up_adds_the_columns_or_tells_the_owner_once(game_db, monkey
         await bot.setup_hook()                                                 # starts all the same
     [note] = bot._startup_notes                                                # one note, saying what it means
     problem = note.removeprefix("Nie udało się dodać do bazy danych kolumn nowych w v2: ").split(". Kosmetyka")[0]
-    assert problem.startswith("pets (seal, holo, frame, holo_partial, aura, aura_perc, mission_perc, effect, trait): "
+    assert problem.startswith("pets (seal, holo, frame, holo_partial, aura, aura_perc, mission_perc, effect, trait, holo_style): "
                               "LockNotAvailableError")
     assert note == bot_module.MSG_NEW_COLUMNS_FAILED.format(problems=problem)
     assert "aury towarzyszy i Zaradność w zleceniach też są wyłączone" in note           # (those came later)
@@ -1340,7 +1351,7 @@ async def test_start_up_note_when_only_the_frame_columns_are_missing(game_db, mo
         await bot.setup_hook()
     [note] = bot._startup_notes
     problem = note.removeprefix("Nie udało się dodać do bazy danych kolumn nowych w v2: ").split(". Pieczęcie")[0]
-    assert problem.startswith("pets (frame, holo_partial, aura, aura_perc, mission_perc, effect, trait): LockNotAvailableError")
+    assert problem.startswith("pets (frame, holo_partial, aura, aura_perc, mission_perc, effect, trait, holo_style): LockNotAvailableError")
     assert note == bot_module.MSG_FRAME_COLUMNS_FAILED.format(problems=problem)
     assert "Pieczęcie i pełna folia Holo działają normalnie" in note and "NOWE RAMKI" in note
     assert "Kosmetyka towarzyszy (pieczęcie, folia Holo) jest WYŁĄCZONA" not in note
@@ -1368,7 +1379,7 @@ async def test_start_up_note_when_only_the_album_lacks_its_columns(game_db, monk
         await bot.setup_hook()
     [note] = bot._startup_notes
     problem = note.removeprefix("Nie udało się dodać do bazy danych kolumn nowych w v2: ").split(". Kosmetyka")[0]
-    assert problem.startswith("pet_album (frame, holo_partial, aura, aura_perc, mission_perc, effect, trait): "
+    assert problem.startswith("pet_album (frame, holo_partial, aura, aura_perc, mission_perc, effect, trait, holo_style): "
                               "LockNotAvailableError")
     assert note == bot_module.MSG_ALBUM_COLUMNS_FAILED.format(problems=problem)
     assert "Kosmetyka towarzyszy działa normalnie" in note and "porzucenie jest ODRZUCANE" in note
@@ -1387,10 +1398,11 @@ async def test_migration_adds_the_aura_columns_to_todays_table(db):
     before = await pets_columns(db)
     assert await schema.verify(db) == ["pets: brak kolumny aura", "pets: brak kolumny aura_perc",
                                        "pets: brak kolumny mission_perc",
-        "pets: brak kolumny effect", "pets: brak kolumny trait"]
+        "pets: brak kolumny effect", "pets: brak kolumny trait",
+        "pets: brak kolumny holo_style"]
     assert await schema.add_new_columns(db) == []
     columns = await pets_columns(db)
-    assert list(columns) == [*before, "aura", "aura_perc", "mission_perc", "effect", "trait"]
+    assert list(columns) == [*before, "aura", "aura_perc", "mission_perc", "effect", "trait", "holo_style"]
     assert {name: columns[name] for name in before} == before
     row = await pet_row(db, 5)
     assert (row["aura"], row["aura_perc"], row["mission_perc"]) == ("", 0, 0) and await everything(db, 5) == (
@@ -1411,7 +1423,7 @@ async def test_start_up_note_when_only_the_aura_columns_are_missing(game_db, mon
         await bot.setup_hook()
     [note] = bot._startup_notes
     problem = note.removeprefix("Nie udało się dodać do bazy danych kolumn nowych w v2: ").split(". Kosmetyka")[0]
-    assert problem.startswith("pets (aura, aura_perc, mission_perc, effect, trait): LockNotAvailableError")
+    assert problem.startswith("pets (aura, aura_perc, mission_perc, effect, trait, holo_style): LockNotAvailableError")
     assert note == bot_module.MSG_AURA_COLUMNS_FAILED.format(problems=problem)
     assert "AURY TOWARZYSZY i ZARADNOŚĆ W ZLECENIACH są WYŁĄCZONE" in note and "Kosmetyka towarzyszy działa" in note
     assert "Baza danych różni się" not in note
@@ -1662,7 +1674,7 @@ async def test_egg_is_stored_even_when_the_columns_vanished_after_the_bot_looked
     await add_owner(db, player.id, 0, reroll_scroll=4)
     with caplog.at_level(logging.INFO, logger="altermmo.features.pets"):
         assert await pets.assign_pet(game_db.scene(), player) is True
-    assert len(asked) == 2                                                     # rolled, but there is nowhere to keep it
+    assert len(asked) == 3                                  # rolled (+ the style), but there is nowhere to keep it
     owner = await owner_row(db, player.id)
     assert (owner["pet_id"], owner["reroll_scroll"]) == (1, 4)                 # the whole transaction went through
     assert (await pet_row(db, 1))["pet_name"] == "Towarzysz" and await count(db, "PETS") == 1
@@ -1685,7 +1697,7 @@ async def test_egg_is_stored_when_only_the_frame_columns_vanished(game_db, monke
     player = crafter(game_db)
     with caplog.at_level(logging.INFO, logger="altermmo.features.pets"):
         assert await pets.assign_pet(game_db.scene(), player) is True
-    assert len(asked) == 3                                                     # rolled, the frame has nowhere to go
+    assert len(asked) == 4                                     # rolled (+ the style), the frame has nowhere to go
     row = await pet_row(db, 1)
     assert (row["seal"], row["holo"]) == (3, True) and "frame" not in row
     assert any("PETS has no FRAME / HOLO_PARTIAL columns: these cosmetics of pet egg 1 are lost "
@@ -1708,7 +1720,7 @@ async def test_game_goes_on_with_the_old_cosmetics_when_only_the_frame_columns_a
     rig(monkeypatch, randint=lambda low, high: 985 if high == 1000 else 0)     # an ultra shiny egg
     asked = dice(monkeypatch, 30, 0, 9999)
     assert await pets.assign_pet(game_db.scene(), player) is True
-    assert asked == [(1000,), (1000,)] and await cosmetics(db, 1) == (2, True)
+    assert asked == [(1000,), (1000,), (1000,)] and await cosmetics(db, 1) == (2, True)   # (+ the style)
     assert (await pets._cosmetic_state(bot)) == (True, False)
 
     assert await pets.show_pet(game_db.scene(player), player) is True
@@ -1965,13 +1977,13 @@ async def test_backup_copies_the_table_with_and_without_the_columns(db, tmp_path
     made = await backup.create_backup(db, tmp_path / "data", tmp_path / "new", tables=("pets",))
     with zipfile.ZipFile(made.path) as archive:
         header, row = archive.read("db/pets.csv").decode("utf-8").splitlines()
-        assert header.split(",")[-10:] == ["mythic", "seal", "holo", "frame", "holo_partial",
-                                           "aura", "aura_perc", "mission_perc", "effect", "trait"]
-        assert row.split(",")[-9:-5] == ["2", "t", "S1-A", "t"]
+        assert header.split(",")[-11:] == ["mythic", "seal", "holo", "frame", "holo_partial",
+                                           "aura", "aura_perc", "mission_perc", "effect", "trait", "holo_style"]
+        assert row.split(",")[-10:-6] == ["2", "t", "S1-A", "t"]
         assert "SEAL NUMERIC NOT NULL DEFAULT 0" in archive.read("schema.sql").decode("utf-8")
         assert "FRAME VARCHAR(16) NOT NULL DEFAULT ''" in archive.read("schema.sql").decode("utf-8")
-    assert made.tables[0].columns[-9:] == ("seal", "holo", "frame", "holo_partial", "aura", "aura_perc", "mission_perc",
-                                           "effect", "trait")
+    assert made.tables[0].columns[-10:] == ("seal", "holo", "frame", "holo_partial", "aura", "aura_perc", "mission_perc",
+                                            "effect", "trait", "holo_style")
 
     await old_database(db)
     await add_pet(db, 6)

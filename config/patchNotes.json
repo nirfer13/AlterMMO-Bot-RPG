@@ -344,5 +344,13 @@
         "changes": [
             "✍️ Pytanie skryby wskazuje teraz z imienia gracza, który na nie odpowiada. Gdy klikniesz cudzą odpowiedź, skryba po cichu powie Ci, czyje to słowo - kanał zostaje czysty."
         ]
+    },
+    {
+        "id": 34,
+        "date": "2026-12-13",
+        "title": "Nowe połyski kart",
+        "changes": [
+            "✨ Lśniące karty towarzyszy wspierających mogą teraz trafić na jeden z czterech nowych, jeszcze rzadszych połysków. Sprawdź swoje jajka w **!towarzysz** - to tylko elementy kosmetyczne."
+        ]
     }
 ]

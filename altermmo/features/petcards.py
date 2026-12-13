@@ -42,6 +42,11 @@ The frame, the bond and the seal lie above the foil and are not tinted by it.
   alpha-composited over the WHOLE illustration.  Partial Holo
   (:data:`FOIL_PARTIAL`) is the same layer seen only through a mask of the
   pet's details, computed from the picture (see "Partial Holo" below).
+* A foil may have a rarer *style* (owner's package ``AlterMMO-4-efekty-holo-v2.zip`` of 2026-12-13,
+  :data:`HOLO_STYLES`: Pryzmat, Widmowy pył, Płynny opal, Złoty szlif): another light layer in place of
+  ``holo.apng`` - the same 64 x 50 ms RGBA format (512 px), drawn the same way (full, or through the
+  partial mask).  Stored in ``PETS.HOLO_STYLE`` ('' = the ordinary Holo); a style without a foil is
+  nothing (:attr:`Look.style`).
 
 Static overlays are 1024x1024, animated frames 512x512; both are stretched to
 the size of the picture they go on - also when that picture is not square
@@ -300,6 +305,27 @@ EFFECTS: dict[str, Effect] = {
     "mgla": Effect("Mgła cienia", "effects/mgla-cienia.apng"),
     "kaligrafia": Effect("Kaligrafia skryby", "effects/kaligrafia-skryby.apng"),
 }
+
+
+@dataclass(frozen=True)
+class HoloStyle:
+    """A rarer style of the foil: another light layer in place of ``holo.apng`` (owner, 2026-12-13)."""
+
+    name: str        # as the players read it ("Pryzmat")
+    file: str        # the APNG, relative to :data:`ASSETS` (64 x 50 ms, like holo.apng)
+    share: int       # of every foil roll that gave a foil, in units of 0.1% (``pets.STYLE_ROLL``)
+
+
+#: The styles by their stored id (``PETS.HOLO_STYLE``), in the owner's order, from the most common to the
+#: rarest; anything else stored is the ordinary Holo.  The shares are my defaults (2026-12-13, the owner asked
+#: only for "rzadsze alternatywy holo"): 20% of the foils get a style - Pryzmat 8%, Widmowy pył 6%, Płynny opal
+#: 4%, Złoty szlif 2%; the rest keep the ordinary Holo.
+HOLO_STYLES: dict[str, HoloStyle] = {
+    "pryzmat": HoloStyle("Pryzmat", "holo/pryzmat.apng", 80),
+    "widmowy_pyl": HoloStyle("Widmowy pył", "holo/widmowy-pyl.apng", 60),
+    "plynny_opal": HoloStyle("Płynny opal", "holo/plynny-opal.apng", 40),
+    "zloty_szlif": HoloStyle("Złoty szlif", "holo/zloty-szlif.apng", 20),
+}
 #: Duration of a foil frame when the file does not say (the owner's foil: 64 x 50 ms).
 HOLO_FRAME_MS = 50
 #: Duration of an animated frame's picture when the file does not say (84 x 60 ms).
@@ -437,6 +463,7 @@ class Look:
     foil: int = FOIL_NONE
     bond: int = 0        # 0 (none) or a stage of BOND_FILES
     effect: str = ""     # "" (none) or an id of EFFECTS
+    style: str = ""      # "" (the ordinary Holo) or an id of HOLO_STYLES; "" whenever there is no foil
 
     def __post_init__(self) -> None:
         # A result that draws nothing (M0) is the same look as no frame at all:
@@ -445,6 +472,8 @@ class Look:
         if not self.frame or (known is not None and not known.file):
             object.__setattr__(self, "frame", "")
         object.__setattr__(self, "foil", _foil_value(self.foil))
+        if not self.foil or not self.style:   # a style is a kind of foil: without one it is nothing
+            object.__setattr__(self, "style", "")
 
     @property
     def plain(self) -> bool:
@@ -537,7 +566,40 @@ def look_of(pet: Mapping) -> Look:
     else:
         foil = FOIL_NONE
     return Look(frame=frame.id if frame is not None else "", seal=min(max(seal, 0), max(SEAL_NAMES)),
-                foil=foil)
+                foil=foil, style=style_of(pet))
+
+
+def style_of(pet: Any) -> str:
+    """The foil's style id of a ``PETS`` row (``holo_style``), "" for the ordinary Holo - no column, NULL, an
+    unknown id, garbage.  Whether the row HAS a foil is not asked here (:class:`Look` drops a lone style)."""
+    stored = _field(pet, "holo_style")
+    if not isinstance(stored, str):
+        return ""
+    stored = stored.strip().lower()
+    return stored if stored in HOLO_STYLES else ""
+
+
+def style_name(style_id: Any) -> str:
+    """The players' name of a style id ("Pryzmat"), "" for the ordinary Holo or an unknown id."""
+    style = HOLO_STYLES.get(style_id) if isinstance(style_id, str) else None
+    return style.name if style is not None else ""
+
+
+#: How a foil with a style reads: "Holo pełne „Pryzmat”" (``foil``: the foil's own words).
+STYLED_FOIL = "{foil} „{style}”"
+
+
+def foil_label(foil: int, style: Any, names: Mapping[int, str] | None = None) -> str:
+    """A foil in words, its style named: ``names[foil]`` (:data:`FOIL_NAMES` by default) or that with
+    :data:`STYLED_FOIL`; "" for no foil (or one ``names`` does not know)."""
+    words = (FOIL_NAMES if names is None else names).get(foil, "")
+    name = style_name(style) if words else ""
+    return STYLED_FOIL.format(foil=words, style=name) if name else words
+
+
+def foil_file(look: Look) -> str:
+    """The light layer of ``look``'s foil, relative to :data:`ASSETS`: its style's file or ``holo.apng``."""
+    return HOLO_STYLES[look.style].file if look.style else HOLO_FILE
 
 
 def effect_of(pet: Any) -> str:
@@ -593,7 +655,9 @@ def _overlays(look: Look) -> list[Path]:
         raise CardError(f"unknown bond stage {look.bond!r}")
     if look.effect and (not isinstance(look.effect, str) or look.effect not in EFFECTS):
         raise CardError(f"unknown effect {look.effect!r}")
-    files = [HOLO_FILE] if look.foil else []
+    if look.style and (not isinstance(look.style, str) or look.style not in HOLO_STYLES):
+        raise CardError(f"unknown foil style {look.style!r}")
+    files = [foil_file(look)] if look.foil else []
     if look.effect:   # over the foil, under the frame (the owner's order)
         files.append(EFFECTS[look.effect].file)
     if frame is not None:
@@ -645,11 +709,14 @@ def _stem(source: Path, look: Look, max_bytes: int) -> str:
     add(RENDER_VERSION, source.resolve(), stat.st_size, stat.st_mtime_ns,
         look.frame, look.seal, int(look.foil), int(max_bytes),
         *((f"bond{look.bond}",) if look.bond else ()),   # (no bond: the digests of before stay)
-        *((f"effect:{look.effect}",) if look.effect else ()))  # (nor without an effect)
+        *((f"effect:{look.effect}",) if look.effect else ()),  # (nor without an effect)
+        *((f"style:{look.style}",) if look.style else ()))     # (nor without a foil's style)
     for overlay in _overlays(look):
         stat = overlay.stat()
         add(overlay.relative_to(ASSETS).as_posix(), stat.st_size, stat.st_mtime_ns)
     foil = {FOIL_PARTIAL: "holopart", FOIL_FULL: "holo"}.get(look.foil, "")
+    if foil and look.style:
+        foil += "_" + _ascii(look.style, "")
     what = [f"fx{_ascii(look.effect, '')}" if look.effect else "",
             _ascii(look.frame, "") if look.frame else "", f"bond{look.bond}" if look.bond else "",
             f"seal{look.seal}" if look.seal else "", foil]
@@ -1131,7 +1198,7 @@ def _animated(source: Image.Image, look: Look, max_bytes: int) -> tuple[bytes, s
     try:
         if look.foil:
             mask = _partial_mask(source, moving) if look.foil == FOIL_PARTIAL else None
-            layers.foil = _Layer(ASSETS / HOLO_FILE, HOLO_FRAME_MS, mask)
+            layers.foil = _Layer(ASSETS / foil_file(look), HOLO_FRAME_MS, mask)
         if frame is not None and frame.animated:
             layers.frame = _Layer(ASSETS / frame.file, FRAME_ANIMATION_MS)
         if _bond_moves(look):

@@ -345,7 +345,8 @@ async def test_schema_is_exactly_the_production_one(game_db):
         ("aura", text), ("aura_perc", "numeric"),                 # ... the aura and "Zaradność w zleceniach"
         ("mission_perc", "numeric"),                              #     of 2026-11-26
         ("effect", "character varying"),                          # the monster's effect of 2026-12-03
-        ("trait", "character varying")]                           # the character trait of 2026-12-04
+        ("trait", "character varying"),                           # the character trait of 2026-12-04
+        ("holo_style", "character varying")]                      # the foil's style of 2026-12-13
     by_name = {row["column_name"]: row for row in rows}
     assert all(by_name[name]["character_maximum_length"] == 255 for name in ("pet_name", "quality", "type", "variant"))
     assert by_name["mythic"]["is_nullable"] == "NO" and by_name["mythic"]["column_default"] == "false"
@@ -357,7 +358,10 @@ async def test_schema_is_exactly_the_production_one(game_db):
     assert by_name["aura"]["column_default"] == "''::character varying"
     assert by_name["aura_perc"]["column_default"] == "0" and by_name["mission_perc"]["column_default"] == "0"
     assert [name for name, row in by_name.items() if row["is_nullable"] == "NO"] == [
-        "mythic", "seal", "holo", "frame", "holo_partial", "aura", "aura_perc", "mission_perc", "effect", "trait"]
+        "mythic", "seal", "holo", "frame", "holo_partial", "aura", "aura_perc", "mission_perc", "effect", "trait",
+        "holo_style"]
+    assert by_name["holo_style"]["character_maximum_length"] == 16
+    assert by_name["holo_style"]["column_default"] == "''::character varying"
     assert by_name["effect"]["character_maximum_length"] == 24
     assert by_name["trait"]["character_maximum_length"] == 16
     assert by_name["trait"]["column_default"] == "''::character varying"
@@ -409,7 +413,7 @@ async def test_first_egg_creates_the_owner_row(game_db, monkeypatch):
         "shiny": True, "type": "Sheep", "variant": "7", "crit_perc": 0, "replace_perc": 0, "def_perc": 0,
         "drop_perc": 0, "lowhp_perc": 0, "slow_perc": 0, "init_perc": 0, "detection": False,
         "ultra_shiny": False, "mythic": False, "seal": 0, "holo": False, "frame": "", "holo_partial": False,
-        "aura": "", "aura_perc": 0, "mission_perc": 0, "effect": "", "trait": ""}
+        "aura": "", "aura_perc": 0, "mission_perc": 0, "effect": "", "trait": "", "holo_style": ""}
     # A second egg is refused and nothing is generated for it.
     assert await pets.assign_pet(game_db.scene(), player) is False
     assert await count(db, "PETS") == 1 and await count(db, "PETOWNER") == 1
@@ -1650,6 +1654,7 @@ async def test_cog_registers_the_legacy_commands(cog):
         "createPetOwnersDatabase": [], "createPetsDatabase": [], "ReassignPet": [], "DajPieczec": [],
         "DajRamke": ["DajRamkę"], "DajMitycznegoTowarzysza": [], "DajEfekt": [],   # (DajEfekt: 2026-12-03)
         "DajCeche": ["DajCechę"],                                                       # (DajCeche: 2026-12-04)
+        "DajStylHolo": [],                                                              # (DajStylHolo: 2026-12-13)
         "SpawnAtencja": ["Atencja"]}                                                    # (Atencjusz: 2026-12-04)
     cooldown = cog.name_pet._buckets._cooldown
     assert (cooldown.rate, cooldown.per, cog.name_pet._buckets.type) == (1, 23 * 3600, commands.BucketType.user)

@@ -102,6 +102,11 @@ SEAL_PERCENT: dict[int, float] = {1: 10.0, 2: 4.8, 3: 0.2}
 #: The foil, from the foil roll of pets.py (``FOIL_ROLL_BELOW``): partial Holo 1%, full Holo 0.1%
 #: (both flags set: full Holo, as :func:`petcards.look_of` draws it).
 FOIL_PERCENT: dict[int, float] = {petcards.FOIL_PARTIAL: 1.0, petcards.FOIL_FULL: 0.1}
+#: The foil's rarer style (2026-12-13, ``petcards.HOLO_STYLES``): the percent of the foils that get it (the
+#: style roll of pets.py, ``STYLE_ROLL_BELOW``).  A foil with a style scores as a foil of
+#: ``FOIL_PERCENT * STYLE_PERCENT / 100`` (full Holo „Złoty szlif”: 0.1% x 2% = 0.002%); a stored style
+#: missing here scores by its own ``share``.
+STYLE_PERCENT: dict[str, float] = {"pryzmat": 8.0, "widmowy_pyl": 6.0, "plynny_opal": 4.0, "zloty_szlif": 2.0}
 #: The frame: the result the card is DRAWN with (:func:`petcards.frame_of` - a stored id that is
 #: unknown or of another class is the base of the class).  A base frame (S0 / U0 / M0) gets
 #: nothing, every other result its chance below - the catalogue's chances of 2026-11-21, kept when the
@@ -214,8 +219,13 @@ def seal_points(row: Any) -> int:
 
 
 def foil_points(row: Any) -> int:
-    foil = petcards.look_of(row).foil
-    return bonus(FOIL_PERCENT[foil]) if foil in FOIL_PERCENT else 0
+    look = petcards.look_of(row)
+    if look.foil not in FOIL_PERCENT:
+        return 0
+    if not look.style:
+        return bonus(FOIL_PERCENT[look.foil])
+    share = STYLE_PERCENT.get(look.style, petcards.HOLO_STYLES[look.style].share / 10)
+    return bonus(FOIL_PERCENT[look.foil] * share / 100)
 
 
 def base_points(row: Any) -> int:
@@ -284,7 +294,8 @@ def plain_duplicates(rows: Iterable[Any]) -> list[Any]:
 
 #: Every column :func:`card_points` reads: the memo key of :class:`_Scorer` (``pet_lvl`` is in
 #: it: since the stage multiplier the same ornaments are worth more at a higher stage).
-_SCORED_COLUMNS = ("type", "pet_lvl", "mythic", "ultra_shiny", "shiny", "frame", "seal", "holo", "holo_partial")
+_SCORED_COLUMNS = ("type", "pet_lvl", "mythic", "ultra_shiny", "shiny", "frame", "seal", "holo", "holo_partial",
+                   "holo_style")
 
 
 class _Scorer:
@@ -484,7 +495,7 @@ def _later_choices() -> list[tuple[str, ...]]:
     and the value beside his place would otherwise disagree with the place.
     """
     # (Only the card's ornaments: the later stat columns - the aura, "Zaradność" - are worth nothing here.)
-    names = tuple(column for column, _ in album.LATER_COSMETIC_COLUMNS)
+    names = tuple(column for column, _ in (*album.LATER_COSMETIC_COLUMNS, *album.LATER_STYLE_COLUMNS))
     return [choice for size in range(len(names), -1, -1) for choice in itertools.combinations(names, size)]
 
 

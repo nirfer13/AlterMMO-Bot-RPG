@@ -171,6 +171,17 @@ MSG_ALBUM_TRAIT_COLUMNS_FAILED = (
     "charakterem (także Neutralnego) nie da się zapisać w albumie, więc jego porzucenie jest ODRZUCANE (gracz "
     "dostaje komunikat, towarzysz zostaje u niego). Towarzysze wykluci przed wprowadzeniem charakteru trafiają do "
     "albumu normalnie - reszta gry działa normalnie. Bot spróbuje ponownie przy następnym starcie.")
+#: ``PETS`` lacks the column of the foil's style (2026-12-13): reported on its own, beside any other note.
+MSG_STYLE_COLUMNS_FAILED = (
+    "Nie udało się dodać do bazy danych kolumny stylów folii Holo (Pryzmat, Widmowy pył, Płynny opal, Złoty "
+    "szlif): {problems}. Style są WYŁĄCZONE - każda folia jest zwykłym Holo, **!DajStylHolo** nie działa - reszta "
+    "gry działa normalnie. Bot spróbuje ponownie przy następnym starcie.")
+#: ``PET_ALBUM`` lacks the style column: a pet WITH a foil's style cannot be kept in the album.
+MSG_ALBUM_STYLE_COLUMNS_FAILED = (
+    "Nie udało się dodać do bazy danych kolumny stylów folii Holo w albumie: {problems}. Towarzysza z folią w "
+    "rzadszym stylu nie da się zapisać w albumie, więc jego porzucenie jest ODRZUCANE (gracz dostaje komunikat, "
+    "towarzysz zostaje u niego). Pozostali towarzysze trafiają do albumu normalnie - reszta gry działa "
+    "normalnie. Bot spróbuje ponownie przy następnym starcie.")
 #: ``PETOWNER`` lacks the merchant's columns (stable places 5-10, the egg pouch; then also the missions');
 MSG_OWNER_COLUMNS_FAILED = (
     "Nie udało się dodać do bazy danych kolumn nowych w v2: {problems}. Miejsca w stajni 5-10, Sakwa na jajko, "
@@ -235,6 +246,9 @@ def new_columns_note(not_added: list[str], problems: list[str]) -> str | None:
     elif any(("pets", column) in missing for column in getattr(pets, "TRAIT_COLUMNS", ())):
         # Only the character trait's column (2026-12-04, the newest): its own note, as the effect's.
         pets_note = MSG_TRAIT_COLUMNS_FAILED.format(problems=details)
+    elif any(("pets", column) in missing for column in getattr(pets, "STYLE_COLUMNS", ())):
+        # Only the foil style's column (2026-12-13, the newest): its own note, as the effect's.
+        pets_note = MSG_STYLE_COLUMNS_FAILED.format(problems=details)
     else:
         try:
             from .features import album
@@ -244,15 +258,18 @@ def new_columns_note(not_added: list[str], problems: list[str]) -> str | None:
             table = album.TABLE.lower()
             effect_columns = {(table, column.lower()) for column, _ in getattr(album, "LATER_EFFECT_COLUMNS", ())}
             trait_columns = {(table, column.lower()) for column, _ in getattr(album, "LATER_TRAIT_COLUMNS", ())}
+            style_columns = {(table, column.lower()) for column, _ in getattr(album, "LATER_STYLE_COLUMNS", ())}
             if any((table, column.lower()) in missing for column, _ in album.LATER_COSMETIC_COLUMNS):
                 pets_note = MSG_ALBUM_COLUMNS_FAILED.format(problems=details)
-            elif any(name == table and (name, column) not in effect_columns | trait_columns
+            elif any(name == table and (name, column) not in effect_columns | trait_columns | style_columns
                      for name, column in missing):
                 pets_note = MSG_ALBUM_AURA_COLUMNS_FAILED.format(problems=details)
             elif effect_columns & missing:  # (only the album's effect column: not the aura's note - review)
                 pets_note = MSG_ALBUM_EFFECT_COLUMNS_FAILED.format(problems=details)
             elif trait_columns & missing:  # (only the album's trait column, 2026-12-04)
                 pets_note = MSG_ALBUM_TRAIT_COLUMNS_FAILED.format(problems=details)
+            elif style_columns & missing:  # (only the album's column of the foil's style, 2026-12-13)
+                pets_note = MSG_ALBUM_STYLE_COLUMNS_FAILED.format(problems=details)
     return " ".join(note for note in (pets_note, owner_note) if note) or None
 
 

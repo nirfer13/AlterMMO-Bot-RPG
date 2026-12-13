@@ -100,13 +100,16 @@ def _places(upgrades: bool, big: bool) -> list[tuple[int, str]]:
     return places
 
 
-def _sql(*, upgrades: bool, big: bool, cosmetics: bool, frames: bool, effects: bool = False) -> str:
+def _sql(*, upgrades: bool, big: bool, cosmetics: bool, frames: bool, effects: bool = False,
+         styles: bool = False) -> str:
     """The one query of :func:`candidates`: every held pet once, with its owner."""
     columns = list(_PET_COLUMNS)
     if cosmetics:
         columns += [column.upper() for column in pets.COSMETIC_COLUMNS]
         if frames:
             columns += [column.upper() for column in pets.FRAME_COLUMNS]
+        if styles:   # (the foil's style: scored and drawn, petcards.style_of)
+            columns += [column.upper() for column in pets.STYLE_COLUMNS]
     if effects:   # (the monster's effect, drawn on the card: petcards.effect_of)
         columns += [column.upper() for column in pets.EFFECT_COLUMNS]
     held = ", ".join(f"({place}, {value})" for place, value in _places(upgrades, big))
@@ -125,8 +128,9 @@ async def candidates(bot: "AlterBot") -> list[Any]:
     cosmetics = await pets.cosmetics_available(bot)
     frames = cosmetics and await pets.frames_available(bot)
     effects = await pets.effect_columns_available(bot)
+    styles = cosmetics and await pets.style_columns_available(bot)
     held = list(await bot.db.fetch(_sql(upgrades=upgrades, big=big, cosmetics=cosmetics, frames=frames,
-                                        effects=effects)))
+                                        effects=effects, styles=styles)))
     return held + await album_cards(bot)
 
 
