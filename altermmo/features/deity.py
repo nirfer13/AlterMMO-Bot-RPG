@@ -597,7 +597,7 @@ MSG_BOSS_THERE = ("Boss już jest na kanale albo właśnie nadciąga, <@{player_
 MSG_BUSY = ("Na kanale bossa coś się teraz dzieje, <@{player_id}> - Cząstka Boga poczeka, aż się skończy "
             "<a:AlterKolejka:1587501634261487709>")
 MSG_ASLEEP = ("Bóstwa śpią, <@{player_id}> - bossowie chwilowo się nie pojawiają, więc Cząstka Boga musi poczekać "
-              "<:Bedge:970576892874854400>")
+              "<:AlterSpi:1587514113863716944>")
 #: Public, right before the deity comes (the channel is cleared for it).
 MSG_RELEASED = ("🌟 <@{player_id}> unosi **Cząstkę Boga**. Niebo pęka, a przez szczelinę spogląda coś, co pamięta "
                 "początek świata...")

@@ -119,8 +119,8 @@ MSG_NOT_A_BELIEVER = ("Nie umiesz pacierza. Poczekaj na kogoś bardziej wierząc
                       "<a:AlterProsze:1587501455219363922>")
 MSG_NO_SHRINE = "Do kogo Ty chcesz się modlić? Przecież tu nic nie ma..."
 MSG_RITUAL_BOSS_GONE = ("Przywołany potwór rozpłynął się w powietrzu - nadciąga coś innego... "
-                        "<:Hmm:984767035617730620>")
-MSG_NO_CHEST = "Powiedz mi... Czy ta skrzynia jest tutaj z nami w pokoju? <:Hmm:984767035617730620>"
+                        "<:AlterHmm:1587514062961639555>")
+MSG_NO_CHEST = "Powiedz mi... Czy ta skrzynia jest tutaj z nami w pokoju? <:AlterHmm:1587514062961639555>"
 # The same for everybody who clicks: one line on the channel is enough (see ui.reply).
 ui.GENERAL_NOTICES.update({MSG_NO_CHEST, MSG_NO_SHRINE, MSG_NOT_A_BELIEVER})
 MSG_CHEST_OPENED = "🗝️ Skrzynię otwiera {mention}!"

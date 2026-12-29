@@ -591,7 +591,7 @@ MSG_ADV_REROLL_MENU = (
     "\nKażda wybrana statystyka to koszt 10 zwojów, maksymalnie 3 do wyboru."
     "\n\n*Potwierdź przyciskiem **Przelosuj**.*")
 MSG_RENAME_DONE = "Twój towarzysz ma teraz na imię **{name}** <:AlterLove:1587135675600212009>"
-MSG_RENAME_EMPTY = "Imię towarzysza nie może być puste <:Hmm:984767035617730620>"
+MSG_RENAME_EMPTY = "Imię towarzysza nie może być puste <:AlterHmm:1587514062961639555>"
 MSG_RENAME_COOLDOWN = ("Poczekaj na odnowienie komendy! Imię zmienisz ponownie {when} "
                        "<a:AlterKolejka:1587501634261487709>")
 #: A panel button under a pet that is no longer the active one (another pet came out of the stable).
@@ -637,7 +637,7 @@ def _msg_other_alone(player: Any) -> str:
 
 def _msg_alone(player_id: int) -> str:
     return ("Niestety jesteś sam jak palec na tym świecie <@" + str(player_id) + "> "
-            "<:Sadge:936907659142111273> Spróbuj zawalczyć z potworami, a może i są inne sposoby "
+            "<:AlterSad:1587514085233402047> Spróbuj zawalczyć z potworami, a może i są inne sposoby "
             "na zdobycie towarzysza?")
 
 
@@ -3375,11 +3375,11 @@ async def reroll_pet(scene: "Scene", player: Any, remove_list: Sequence[int] = (
     return await _confirmed_change(
         scene, player, check=check, apply=apply,
         prompt=("Czy jesteś pewien, że chcesz przelosować statystyki swojego towarzysza " + mention
-                + "? <:Hmm:984767035617730620> " + CONFIRM_HINT),
+                + "? <:AlterHmm:1587514062961639555> " + CONFIRM_HINT),
         messages={
             "alone": _msg_alone(player_id),
             "no_data": MSG_NO_PET_DATA,
-            "poor": ("Nie masz wystarczająco zwojów odrodzenia " + mention + " <:Sadge:936907659142111273> "
+            "poor": ("Nie masz wystarczająco zwojów odrodzenia " + mention + " <:AlterSad:1587514085233402047> "
                      "Wpisz **!towarzysz**, żeby sprawdzić ich ilość. Zwoje możesz zdobyć na polowaniu "
                      "lub po zabiciu bossów."),
         })
@@ -3523,7 +3523,7 @@ async def transform_pet(scene: "Scene", player: Any, *, expected_pet: int | None
     return await _confirmed_change(
         scene, player, check=check, apply=apply,
         prompt=("Czy jesteś pewien, że chcesz zmienić wygląd swojego towarzysza " + mention
-                + "? <:Hmm:984767035617730620> " + CONFIRM_HINT),
+                + "? <:AlterHmm:1587514062961639555> " + CONFIRM_HINT),
         messages={
             "alone": _msg_alone(player_id),
             "no_data": MSG_NO_PET_DATA,
@@ -3531,9 +3531,9 @@ async def transform_pet(scene: "Scene", player: Any, *, expected_pet: int | None
             "mythic": "Mitycznego towarzysza nie można transformować, " + mention + "!",
             "no_rank": ("Musisz mieć rangę Patrona, Craftera, subskrybenta Twitch lub wspierającego na "
                         "YouTube " + mention + ", żeby przetransformować "
-                        "towarzysza <:Sadge:936907659142111273> Rangi do zdobycia możesz zobaczyć na tym "
+                        "towarzysza <:AlterSad:1587514085233402047> Rangi do zdobycia możesz zobaczyć na tym "
                         "kanale <#688296443156365354>."),
-            "poor": ("Nie masz żadnych lustr wizualiów " + mention + " <:Sadge:936907659142111273> "
+            "poor": ("Nie masz żadnych lustr wizualiów " + mention + " <:AlterSad:1587514085233402047> "
                      "Wpisz **!przedmioty**, żeby sprawdzić ich ilość. Lustra możesz zdobyć na polowaniu "
                      "lub po zabiciu bossów, jednak są one bardzo rzadkie."),
         })
@@ -3570,7 +3570,7 @@ async def enlight_pet(scene: "Scene", player: Any, *, expected_pet: int | None =
     player_id = _pid(player)
     mention = "<@" + str(player_id) + ">"
     unworthy = ("Niestety Twój towarzysz nie jest godny dostąpić oświecenia " + mention
-                + " <:Sadge:936907659142111273> Wpisz **!towarzysz**, żeby sprawdzić jego poziom.")
+                + " <:AlterSad:1587514085233402047> Wpisz **!towarzysz**, żeby sprawdzić jego poziom.")
     feather = f"{items.BY_KEY[items.FEATHER].emoji} **{items.BY_KEY[items.FEATHER].name}**"
 
     async def check(q: Any, lock: bool) -> tuple[str, Any]:
@@ -3627,7 +3627,7 @@ async def enlight_pet(scene: "Scene", player: Any, *, expected_pet: int | None =
         cost = (f" To oświecenie kosztuje {feather} i **{FEATHER_STONES} Kamienie olśnienia** - towarzysz "
                 "zyska jeden talent." if _feather_way(pet) else "")
         return ("Czy jesteś pewien, że chcesz zwiększyć talent swojego towarzysza " + mention + "?" + cost
-                + " <:Hmm:984767035617730620> " + CONFIRM_HINT)
+                + " <:AlterHmm:1587514062961639555> " + CONFIRM_HINT)
 
     return await _confirmed_change(
         scene, player, check=check, apply=apply, prompt=prompt,
@@ -3643,8 +3643,8 @@ async def enlight_pet(scene: "Scene", player: Any, *, expected_pet: int | None =
                            "olśnienia** zyska jeszcze jeden talent. Wpisz **!przedmioty**, żeby sprawdzić, co "
                            "nosisz."),
             "few_stones": (f"Oświecenie z {items.BY_KEY[items.FEATHER].emoji} **Piórem Żar-ptaka** wymaga też **{FEATHER_STONES} Kamieni olśnienia** " + mention
-                           + " <:Sadge:936907659142111273> Wpisz **!przedmioty**, żeby sprawdzić, co nosisz."),
-            "poor": ("Nie masz żadnych kamieni olśnienia " + mention + " <:Sadge:936907659142111273> "
+                           + " <:AlterSad:1587514085233402047> Wpisz **!przedmioty**, żeby sprawdzić, co nosisz."),
+            "poor": ("Nie masz żadnych kamieni olśnienia " + mention + " <:AlterSad:1587514085233402047> "
                      "Wpisz **!przedmioty**, żeby sprawdzić ich ilość. Kamienie olśnienia możesz zdobyć na "
                      "polowaniu lub po zabiciu bossów, jednak są one bardzo rzadkie."),
         })
@@ -3698,7 +3698,7 @@ async def discard_pet(scene: "Scene", *, expected_pet: int | None = None) -> boo
         answer = await _confirm(
             scene, player,
             "Czy jesteś pewien, że chcesz porzucić swojego towarzysza <@" + str(player_id)
-            + ">? <:MonkaS:882181709100097587> " + (warning + " " if warning else "")
+            + ">? <:AlterStrach:1587514037128667388> " + (warning + " " if warning else "")
             + (album.MSG_DISCARD_KEPT if supporter else "") + CONFIRM_HINT,
             extra=no_album_choice(supporter))
         if not answer:
@@ -3810,7 +3810,7 @@ async def _sacrificed(scene: "Scene", player: Any, kept: int | None, *, answer: 
     try:
         await modifiers.random_modifiers(scene, True, True)
         if answer is not None:
-            await _thank(answer, "<:MonkaS:882181709100097587>")
+            await _thank(answer, "<:AlterStrach:1587514037128667388>")
     finally:
         try:
             if kept is not None:
@@ -3993,7 +3993,7 @@ async def _unstore_text(bot: "AlterBot", player_id: int, status: str, slot: int)
 # -- the egg pouch (sold by the wandering merchant) --------------------------------------
 
 MSG_POUCH_NONE = ("Nie masz sakwy na jajko, <@{player_id}>. Czasem sprzedaje ją wędrowny kupiec, a czasem "
-                  "przynosi ją towarzysz ze zlecenia <:Hmm:984767035617730620>")
+                  "przynosi ją towarzysz ze zlecenia <:AlterHmm:1587514062961639555>")
 MSG_POUCH_EMPTY = "Twoja sakwa na jajko jest pusta, <@{player_id}>."
 MSG_POUCH_NO_ROOM = ("Nie ma gdzie odłożyć towarzysza, który jest teraz przy Tobie, <@{player_id}> - stajnia "
                      "jest pełna. Zwolnij w niej miejsce i spróbuj jeszcze raz.")
@@ -5092,7 +5092,7 @@ MSG_STABLE_FULL = ("W stajni nie ma wolnego miejsca, <@{player_id}>. Zwolnij je 
 #: (!schowajtowarzysza never touches the pouch - review 2026-12-03.)
 MSG_STABLE_FULL_EGG = ("W stajni nie ma wolnego miejsca, <@{player_id}>. Zwolnij w niej miejsce albo wyjmij jajko "
                        "przyciskiem **Wyjmij jajko**.")
-MSG_POUCH_DISCARD_ASK = "Czy jesteś pewien, że chcesz porzucić jajko z sakwy, <@{player_id}>? <:MonkaS:882181709100097587> "
+MSG_POUCH_DISCARD_ASK = "Czy jesteś pewien, że chcesz porzucić jajko z sakwy, <@{player_id}>? <:AlterStrach:1587514037128667388> "
 MSG_POUCH_DISCARD_NO = "*Jajko zostaje bezpiecznie w sakwie...*"
 
 

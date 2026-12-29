@@ -701,7 +701,7 @@ async def test_removing_by_typing_potwierdzam_and_cancelling(cogs, monkeypatch):
     await game.click(panel, ala, "Usuń z albumu")
     assert len(await album_rows(db, ala.id)) == 2
     typed = next(m for m in game.channel.messages if m.content == "!potwierdzam")
-    assert typed.reactions == ["<:MonkaS:882181709100097587>"]
+    assert typed.reactions == ["<:AlterStrach:1587514037128667388>"]
 
 
 async def test_a_double_click_removes_one_entry(cogs):

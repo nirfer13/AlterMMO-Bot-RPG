@@ -22,7 +22,7 @@ from test_pets import plain_cards  # noqa: F401 - autouse: pets are sent as thei
 QUESTION = "Czy jesteś pewien"
 UNSURE = "*Twój towarzysz spogląda na Ciebie niepewnie.*"
 PEPOG = "<:AlterGit:1587135193158787173>"
-MONKAS = "<:MonkaS:882181709100097587>"
+MONKAS = "<:AlterStrach:1587514037128667388>"
 
 
 @pytest.fixture(autouse=True)

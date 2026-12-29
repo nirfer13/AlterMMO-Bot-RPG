@@ -1308,7 +1308,7 @@ MSG_SUMMON_NONE = ("Nie masz Zwoju przywołania, <@{player_id}>. Czasem wypada z
                    "jakiś pod ladą.")
 MSG_SUMMON_OFF = "Zwoje przywołania są chwilowo niedostępne, <@{player_id}>."
 MSG_SUMMON_QUESTION = ("Czy na pewno chcesz odczytać **Zwój przywołania**, <@{player_id}>? Na kanał przybędzie "
-                       "🟥 **mityczny boss** - zaatakować go może każdy. <:Hmm:984767035617730620> Jeśli przez pół "
+                       "🟥 **mityczny boss** - zaatakować go może każdy. <:AlterHmm:1587514062961639555> Jeśli przez pół "
                        "godziny nikt go nie zaatakuje, bestia odejdzie, a zwój obróci się w popiół. "
                        + pets.CONFIRM_HINT)
 MSG_SUMMON_BOSS_THERE = ("Boss już jest na kanale albo właśnie nadciąga, <@{player_id}>! Zwój przywołania nie "
@@ -1620,7 +1620,7 @@ RESULT_TEXTS: dict[str, str] = {
     SUCCESS: "<@{player_id}>, Twój towarzysz wykonał zlecenie {square} **{mission}** (szansa była {chance}%).",
     GREAT: ("<@{player_id}>, Twój towarzysz wykonał zlecenie {square} **{mission}** brawurowo - zwojów i "
             "fragmentów jest dwa razy więcej! (szansa była {chance}%)"),
-    FAIL: ("<@{player_id}>, zlecenie {square} **{mission}** się nie powiodło <:Sadge:936907659142111273> "
+    FAIL: ("<@{player_id}>, zlecenie {square} **{mission}** się nie powiodło <:AlterSad:1587514085233402047> "
            "(szansa była {chance}%)."),
     "recalled": "<@{player_id}>, **{name}** przerwał zlecenie {square} **{mission}** i wrócił bez łupu.",
 }
@@ -1665,13 +1665,13 @@ MSG_GOT_ITEM_OFF = "{emoji} {name} - przedmioty są chwilowo niedostępne, więc
 MSG_UNAVAILABLE = ("Zlecenia są chwilowo niedostępne, <@{player_id}> <:AlterOMG:1587134856951767160> Spróbuj ponownie za "
                    "jakiś czas.")
 MSG_NO_PET = ("Nie masz towarzysza, który mógłby wyruszyć, <@{player_id}> - jajka zostają w domu. Wykluj jajko "
-              "(zdobądź dla niego poziom) i wróć tutaj <:Hmm:984767035617730620>")
+              "(zdobądź dla niego poziom) i wróć tutaj <:AlterHmm:1587514062961639555>")
 #: :data:`MSG_NO_PET` when a companion is injured (``features/shrineperks.py``: a lost boss fight's perk).
 MSG_NO_PET_INJURED = ("Twój towarzysz jest ranny, <@{player_id}> - wraca do sił {when} i dopiero wtedy wyruszy na "
-                      "zlecenie <:Sadge:936907659142111273>")
+                      "zlecenie <:AlterSad:1587514085233402047>")
 #: ... when it is a Leń's sleep (``features/traits``: the same out-of-play row, other words).
 MSG_NO_PET_ASLEEP = ("Twój towarzysz śpi, <@{player_id}> - wraca do walki {when} i dopiero wtedy wyruszy na "
-                     "zlecenie <:Bedge:970576892874854400>")
+                     "zlecenie <:AlterSpi:1587514113863716944>")
 MSG_PANEL_OLD = "Tablica zmieniła się w międzyczasie, <@{player_id}> - oto jej aktualny stan."
 MSG_SEND_CHANGED = ("Twoja stajnia zmieniła się od pokazania listy, <@{player_id}> - wybierz towarzysza jeszcze "
                     "raz.")
@@ -1693,12 +1693,12 @@ MSG_SEND_CHECK = ("Na liście wybrany jest inny towarzysz, <@{player_id}> - oto 
                   "jeszcze raz, jeśli to on ma wyruszyć.")
 MSG_REROLL_PRICE = ("Cena nowych zleceń zmieniła się, <@{player_id}> - teraz to {price}. Kliknij jeszcze raz, "
                     "jeśli nadal chcesz.")
-MSG_REROLL_POOR = "Nowe zlecenia kosztują {price}, a masz {have}, <@{player_id}> <:Sadge:936907659142111273>"
+MSG_REROLL_POOR = "Nowe zlecenia kosztują {price}, a masz {have}, <@{player_id}> <:AlterSad:1587514085233402047>"
 MSG_REROLL_USED = "Na dziś nowych zleceń już nie będzie, <@{player_id}> - kolejne {when}."
 # (rev. 2: not "dzisiejsze" - a 24 h mission recalled the next day belongs to the period before.)
 MSG_RECALL_QUESTION = ("Czy na pewno chcesz zawołać **{name}** z powrotem, <@{player_id}>? Wróci od razu, ale z "
                        "pustymi łapami - a to zlecenie przepadnie i nie zastąpi go żadne inne "
-                       "<:Hmm:984767035617730620> " + pets.CONFIRM_HINT)
+                       "<:AlterHmm:1587514062961639555> " + pets.CONFIRM_HINT)
 MSG_RECALL_LATE = "**{name}** właśnie wraca sam, <@{player_id}> - zobacz, co przyniósł."
 #: The notifier's post (its embed is the result).
 MSG_RETURN_PING = "🐾 <@{player_id}>, Twój towarzysz wrócił ze zlecenia!"

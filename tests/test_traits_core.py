@@ -951,7 +951,7 @@ async def test_a_sleeping_len_sleeps_in_the_refusals(game_db):
     until = await shrineperks.injured_of(bot, ala.id)
     assert game_db.channel.messages[-1].content == (
         f"Twój towarzysz śpi, <@{ala.id}> - wraca do walki {ui.when(until)} i dopiero wtedy wyruszy na zlecenie "
-        "<:Bedge:970576892874854400>")
+        "<:AlterSpi:1587514113863716944>")
     from altermmo.features import training
 
     sign_up = type("SignUp", (), {"_clicked": set(), "scene": game_db.scene()})()

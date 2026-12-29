@@ -395,7 +395,7 @@ async def test_a_sacrifice_warns_and_loses_the_aura(game_db, sacrifices):
     confirms(game_db, player)
     assert await pets.discard_pet(game_db.scene(player)) is True
     assert game_db.channel.contains(
-        f"Czy jesteś pewien, że chcesz porzucić swojego towarzysza <@{player.id}>? <:MonkaS:882181709100097587> "
+        f"Czy jesteś pewien, że chcesz porzucić swojego towarzysza <@{player.id}>? <:AlterStrach:1587514037128667388> "
         "Uwaga: ten towarzysz ma **Aurę Opieki** - porzucając go, stracisz ją na zawsze. "
         + album.MSG_DISCARD_KEPT)
     assert await pet_row(db, 5) is None

@@ -22,13 +22,13 @@ from altermmo.features import modifiers, skills
 
 from fakes import FakeMember, FakeMessage
 
-NO_SKILL = "Niestety nie posiadasz umiejętności <@{}> <:Sadge:936907659142111273> Klejnoty umiejętności są " \
+NO_SKILL = "Niestety nie posiadasz umiejętności <@{}> <:AlterSad:1587514085233402047> Klejnoty umiejętności są " \
            "bardzo rzadkie, więc musisz się bardzo postarać, żeby je zdobyć!"
 REST_DONE = "Wszyscy podróżnicy, którzy skorzystali z zaproszenia, mogą ponownie ruszyć na polowanie! " \
             "<a:AlterHealer:1587501787198390437>"
 ASK = "Oznacz użytkownika, którego towarzysz ma stać się wyjątkowy!"
 NO_TRAVELLER = "Niestety podany podróżnik nie istnieje. Moc Twojego kamienia umiejętności została wyczerpana."
-NO_PET = "Niestety podany podróżnik nie posiada aktualnie towarzysza <:Sadge:936907659142111273> " \
+NO_PET = "Niestety podany podróżnik nie posiada aktualnie towarzysza <:AlterSad:1587514085233402047> " \
          "Moc Twojego kamienia umiejętności została wyczerpana."
 BEDGE = "<a:AlterKolejka:1587501634261487709>"
 INVITATION = "zaprasza na odpoczynek!"

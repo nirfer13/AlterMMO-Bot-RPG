@@ -115,7 +115,7 @@ SHOW_STAMP_SLACK = 2.0
 
 MSG_SILENCE = "Dookoła rozlega się cisza, jedynie wiatr wzbija w powietrze tumany kurzu..."
 MSG_WIND = ("Wiatr wzmaga się coraz mocniej, z oddali słychać ryk, "
-            "a ziemią targają coraz mocniejsze wstrząsy... <:MonkaS:882181709100097587>")
+            "a ziemią targają coraz mocniejsze wstrząsy... <:AlterStrach:1587514037128667388>")
 MSG_NOT_ATTACKABLE = "Nie możesz zaatakować bossa, poczekaj na pojawienie się kolejnego <@{user_id}>!"
 MSG_FIGHT_INTERRUPTED_STAYS = ("Wystąpił problem techniczny i walka została przerwana "
                                "<:AlterOMG:1587134856951767160> Boss wciąż tu jest - kliknij **Zaatakuj** "
@@ -144,7 +144,7 @@ MSG_FIGHT_INTERRUPTED_GONE = ("Wystąpił problem techniczny i walka została pr
 MSG_BOSS_LEFT = ("Nikt nie odważył się stanąć do walki... Potwór odchodzi znudzony. "
                  "Boss pojawi się później! <:AlterRIP:1587509896394576004>")
 MSG_SUMMONED_LEFT = ("Nikt nie odważył się stanąć do walki... Przywołany potwór rozpływa się w powietrzu, "
-                     "bo z oddali nadciąga już coś innego <:MonkaS:882181709100097587>")
+                     "bo z oddali nadciąga już coś innego <:AlterStrach:1587514037128667388>")
 #: A boss of a Zwój przywołania that nobody attacked for ``timings.scroll_boss_stay`` (owner, 2026-11-26):
 #: it leaves whatever the schedule says, and the scroll is lost.
 MSG_SCROLL_BOSS_LEFT = ("Nikt nie odważył się stanąć do walki... Przywołana bestia ziewa, rozpływa się w kłębach "

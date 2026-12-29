@@ -91,7 +91,7 @@ DM_HOW_TO = ("Masz do wykorzystania **kradzież do {amount} doświadczenia** na 
              "zobaczy, kogo okradasz. Okazja nie przepada, użyj jej, kiedy chcesz.")
 
 MSG_NOTHING_TO_USE = ("<@{thief}>, nie masz żadnej kradzieży doświadczenia do wykorzystania "
-                      "<:Sadge:936907659142111273> Taką okazję można zdobyć na rzadkim bossie.")
+                      "<:AlterSad:1587514085233402047> Taką okazję można zdobyć na rzadkim bossie.")
 MSG_NO_TARGET = ("<@{thief}>, podaj kogo chcesz okraść: **!kradnijxp nick** albo ID tej osoby "
                  "(nie oznaczaj jej - dostałaby powiadomienie). Twoja okazja nie przepadła.")
 MSG_NOT_FOUND = ("<@{thief}>, nie znalazłem takiej osoby na serwerze. Wpisz dokładny nick albo ID "
@@ -120,7 +120,7 @@ MSG_RESULT_PARTIAL = ("🥷 <@{thief}>, Twoja kradzież przyniosła **{moved}** 
                       "możliwych) - ofiara po prostu nie miała więcej.")
 MSG_RESULT_NOTHING = ("🥷 <@{thief}>, Twoja kradzież nic nie przyniosła - ofiara nie miała ani odrobiny "
                       "doświadczenia, więc okazja przepadła. Następnym razem wybierz bogatszą ofiarę! "
-                      "<:Sadge:936907659142111273>")
+                      "<:AlterSad:1587514085233402047>")
 MSG_RESULT_ERROR = ("🥷 <@{thief}>, coś poszło nie tak przy rozliczaniu Twojej kradzieży i doświadczenie "
                     "nie zostało przeniesione. Właściciel gry już o tym wie i to sprawdzi.")
 

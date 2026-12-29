@@ -1153,7 +1153,7 @@ async def test_one_companion_finds_no_partner_and_gets_the_participants_reward(g
     assert await training.spawn_training(game.scene()) is None
     line = game.channel.messages[-1]
     assert line.content == (f"Towarzysz **Burek** ({burek.member.mention}) nie ma dziś z kim trenować "
-                            "<:Sadge:936907659142111273> Za same chęci dostaje fragment zwoju.")
+                            "<:AlterSad:1587514085233402047> Za same chęci dostaje fragment zwoju.")
     assert sent_with[line.id].users == [burek.member]
     assert rewards.shards == [(1, burek.member.id)] and rewards.scrolls == [] and rewards.loot == []
     assert fight_messages(game) == [] and not game.channel.contains("Runda")

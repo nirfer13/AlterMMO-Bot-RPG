@@ -362,5 +362,17 @@
             "🧠 Mędrzec Sanczo też ma nowy zestaw runicznych emotek do zapamiętania.",
             "🛠️ Skrzynie ze skarbami, które dziś się nie pojawiały, znów czekają na znalazców."
         ]
+    },
+    {
+        "id": 36,
+        "date": "2026-12-29",
+        "title": "Wszystkie nowe emotki",
+        "changes": [
+            "⚔️ Do walki: <:AlterAtak:1587134807391871087> <a:AlterWar:1587501917913874555> <a:AlterRajd:1587501962251993088> <a:AlterBunt:1587501708693610607> <a:AlterRogue:1587501870954586182> <a:AlterMag:1587501826482372608> <a:AlterHealer:1587501787198390437> <:AlterPotka:1587135269084078220> <:AlterRIP:1587509896394576004>",
+            "🎉 Do świętowania: <a:AlterHype:1587501588577001603> <a:AlterGZ:1587513908619382975> <a:AlterLvlUp:1587502023165747210> <:AlterDrop:1587135311476035736> <:Loot:1587135561733382327> <a:AlterGiveaway:1587501536966082713> <:AlterKEKW:1587135729920778280> <:AlterGit:1587135193158787173> <:AlterLove:1587135675600212009>",
+            "💬 Do rozmowy: <a:AlterHej:1587135849190133832> <:AlterSiema:1587135148476997723> <a:AlterProsze:1587501455219363922> <:AlterHmm:1587514062961639555> <a:AlterPisarz:1587508068827271209> <:AlterMeta:1587135230672773270> <a:AlterKolejka:1587501634261487709> <a:AlterP2W:1587513535204696075>",
+            "😱 Na gorsze chwile: <:AlterSad:1587514085233402047> <:AlterStrach:1587514037128667388> <:AlterOMG:1587134856951767160> <:AlterMad:1587135092612927641> <:AlterSpi:1587514113863716944>",
+            "🎨 Ostatnie stare emotki zniknęły z odpowiedzi bota - większość nowych spotkasz też w grze."
+        ]
     }
 ]

@@ -274,7 +274,7 @@ MSG_CLOSED_INSIDE = ("Lampa zgasła, zanim zdążyłeś wyjść. Kopalnia zamkn�
 
 MSG_CLOSED = "Kopalnia jest już zamknięta."
 #: The entrance is used up (as the chest's "there is no chest"): one line for everybody who clicks.
-MSG_TAKEN = "Do kopalni schodzi tylko jedna osoba, a wejście jest już zajęte <:Sadge:936907659142111273>"
+MSG_TAKEN = "Do kopalni schodzi tylko jedna osoba, a wejście jest już zajęte <:AlterSad:1587514085233402047>"
 MSG_NOTHING_CHANGED = "*Nic się nie zmieniło - wybierz jeszcze raz.*"
 MSG_TOO_LATE = "*Kopalnia zamknęła się w międzyczasie - o tym jaju zdecydowano już bez Ciebie.*"
 MSG_EGG_FAILED = ("⚠️ Zapis jaja przerwał błąd <:AlterOMG:1587134856951767160> Administracja dostała już znać i "

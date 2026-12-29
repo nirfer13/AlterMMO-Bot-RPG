@@ -130,21 +130,21 @@ TRAINING_DESCR = ('Na placu treningowym robi się tłoczno! Wyślijcie swoich to
 TRAINING_COLOUR = 0x2E8B57
 
 MSG_TRAINING_NO_PET = ("Nie masz przy sobie towarzysza, którego można wysłać na trening "
-                       "<:Sadge:936907659142111273> Zajrzyj do stajni (**!stajnia**).")
-MSG_TRAINING_EGG = ("Twój towarzysz to jeszcze jajko - na trening jest za wcześnie <:Bedge:970576892874854400> "
+                       "<:AlterSad:1587514085233402047> Zajrzyj do stajni (**!stajnia**).")
+MSG_TRAINING_EGG = ("Twój towarzysz to jeszcze jajko - na trening jest za wcześnie <:AlterSpi:1587514113863716944> "
                     "Wyciągnij ze stajni wyklutego towarzysza (**!stajnia**) i kliknij jeszcze raz.")
 #: The companion at his side is on a companion mission (features/missions.py) until ``when``.
 MSG_TRAINING_AWAY = ("Twój towarzysz jest na zleceniu - wróci {when} i dopiero wtedy będzie mógł trenować "
                      "<a:AlterKolejka:1587501634261487709>")
 #: The companion at his side is injured by the shrine's perk (features/shrineperks.py) until ``when``.
 MSG_TRAINING_INJURED = ("Twój towarzysz jest ranny - wraca do walki {when}, a do tego czasu nie może trenować "
-                        "<:Sadge:936907659142111273> Możesz wyciągnąć ze stajni innego (**!stajnia**).")
+                        "<:AlterSad:1587514085233402047> Możesz wyciągnąć ze stajni innego (**!stajnia**).")
 #: ... when it is a Leń's sleep (``features/traits``: the same out-of-play row, other words).
 MSG_TRAINING_ASLEEP = ("Twój towarzysz śpi - wraca do walki {when}, a do tego czasu nie może trenować "
-                       "<:Bedge:970576892874854400> Możesz wyciągnąć ze stajni innego (**!stajnia**).")
+                       "<:AlterSpi:1587514113863716944> Możesz wyciągnąć ze stajni innego (**!stajnia**).")
 MSG_TRAINING_NOBODY = "*Plac treningowy świeci pustkami...*"
 MSG_TRAINING_DROPPED = "🥚 Bez wyklutego towarzysza u boku nie ma treningu - tym razem odpadają: {players}."
-MSG_TRAINING_ALONE = ("Towarzysz **{pet}** ({mention}) nie ma dziś z kim trenować <:Sadge:936907659142111273> "
+MSG_TRAINING_ALONE = ("Towarzysz **{pet}** ({mention}) nie ma dziś z kim trenować <:AlterSad:1587514085233402047> "
                       "Za same chęci dostaje fragment zwoju.")
 MSG_TRAINING_CLOSED = "**Zapisy na trening zakończone!** Na plac wychodzą: {fighters}"
 #: One companion in the lines above and below: its name (or species) and its owner.

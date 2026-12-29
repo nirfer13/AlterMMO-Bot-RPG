@@ -26,9 +26,9 @@ from test_pets import ASK, PET_DEFAULTS, add_owner, add_pet, confirms, owner_row
 from test_pets import plain_cards  # noqa: F401 - autouse: no card is composed here
 
 PATRON = patrons.PATRON_ROLES[0]
-MONKAS = "<:MonkaS:882181709100097587>"
+MONKAS = "<:AlterStrach:1587514037128667388>"
 LEGACY_QUESTION = ("Czy jesteś pewien, że chcesz porzucić swojego towarzysza <@{player_id}>? "
-                   "<:MonkaS:882181709100097587> Kliknij **Potwierdzam** albo wpisz **!potwierdzam**.")
+                   "<:AlterStrach:1587514037128667388> Kliknij **Potwierdzam** albo wpisz **!potwierdzam**.")
 
 
 @pytest.fixture(autouse=True)

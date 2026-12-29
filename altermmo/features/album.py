@@ -482,7 +482,7 @@ CLASS_NAMES: dict[str, str] = {"M": "Mityczny", "U": "Ultra Shiny", "S": "Shiny"
 CLASS_COLOURS: dict[str, int] = {"M": 0xFF4815, "U": 0xFF8D15, "S": 0xFFDD00, "": 0xFFFFFC}
 
 MSG_REMOVE_ASK = ("<@{player_id}>, czy na pewno chcesz usunąć z albumu **{what}**{when}? Tego nie da się "
-                  "cofnąć - wpis przepadnie na zawsze. <:MonkaS:882181709100097587> " + pets.CONFIRM_HINT)
+                  "cofnąć - wpis przepadnie na zawsze. <:AlterStrach:1587514037128667388> " + pets.CONFIRM_HINT)
 #: ``{when}`` of :data:`MSG_REMOVE_ASK`: the moment the entry was kept (as on the entry's page).
 MSG_REMOVE_WHEN = " (w albumie od {when})"
 MSG_REMOVED = "Wpis **{what}** został usunięty z albumu na zawsze, <@{player_id}>."
@@ -492,7 +492,7 @@ PLAIN_LABEL = "Usuń zwykłe duplikaty"
 MSG_PLAIN_ASK = ("<@{player_id}>, czy na pewno chcesz usunąć z albumu **{count}** bez żadnych ozdób (bez klasy, "
                  "ramki, pieczęci i foli), które mają w albumie rzadszy odpowiednik - tego samego towarzysza na "
                  "tym samym etapie?\n{listed}\nWartość kolekcji się nie zmieni. Tego nie da się cofnąć - wpisy "
-                 "przepadną na zawsze. <:MonkaS:882181709100097587> " + pets.CONFIRM_HINT)
+                 "przepadną na zawsze. <:AlterStrach:1587514037128667388> " + pets.CONFIRM_HINT)
 MSG_PLAIN_LINE = "• {what}{times}"
 MSG_PLAIN_MORE = "• …i {more}"
 #: How many different lines the question lists (the rest is counted).
@@ -1425,7 +1425,7 @@ async def remove_from_panel(panel: AlbumPanel, interaction: Any) -> bool:
                         from . import collector
 
                         collector.request(bot, "an album entry was removed")
-                    await pets._thank(answer, "<:MonkaS:882181709100097587>")
+                    await pets._thank(answer, "<:AlterStrach:1587514037128667388>")
                 if challenge.fight_on(scene.channel):  # a typed fight began during the question
                     log.info("Album of %s: entry %s %s during a typed fight; nothing posted.", player_id,
                              entry_id, "removed" if removed else "not removed")

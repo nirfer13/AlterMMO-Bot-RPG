@@ -847,7 +847,7 @@ async def test_tournament_single_player_gets_loot(game, loot, loot_sources, duel
     assert duels.calls == []
     roster = panel(game, "Tygodniowy turniej PvP!")
     assert "Zapisani (1)" in roster.text and ala.mention in roster.text and events.MSG_SIGN_UP_CLOSED in roster.text
-    assert game.channel.contains(f"🏆 **Zwycięzca turnieju:** {ala.mention}! Gratulacje! 🏆")
+    assert game.channel.contains(f"🏆 **Zwycięzca turnieju:** {ala.mention}! Gratulacje! <a:AlterGZ:1587513908619382975>")
 
 
 async def test_tournament_bracket_with_bye_and_draw(game, loot, duels, quick, monkeypatch):

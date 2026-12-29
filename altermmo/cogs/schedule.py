@@ -25,7 +25,7 @@ TWITCH_JOB = "twitch-treasure"
 
 SEASON_END_MESSAGE = ("<@&{hunters}>! Ranking za tydzień polowań został zresetowany. "
                       "Nowa rola <@&{slayer}> została przydzielona <@{winner}>! "
-                      "Gratulacje <a:AlterHype:1587501588577001603>")
+                      "Gratulacje <a:AlterGZ:1587513908619382975>")
 
 
 class ScheduleCog(commands.Cog, name="Schedule"):

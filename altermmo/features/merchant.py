@@ -112,7 +112,7 @@ BUY_LABEL = "{name} ({price})"
 SOLD_LABEL = "Sprzedane"
 
 MSG_BOUGHT = "🛒 {mention} kupuje **{name}** za {price}! {detail}"
-MSG_ALREADY_SOLD = "Ktoś był szybszy - to już sprzedane <:Sadge:936907659142111273>"
+MSG_ALREADY_SOLD = "Ktoś był szybszy - to już sprzedane <:AlterSad:1587514085233402047>"
 MSG_POOR = "Za mało zwojów odrodzenia: **{name}** kosztuje {price}, a masz {have}."
 MSG_FAILED = ("Coś poszło nie tak przy wydawaniu towaru <:AlterOMG:1587134856951767160> "
               "Administracja dostała już znać.")

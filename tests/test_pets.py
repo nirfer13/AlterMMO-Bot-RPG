@@ -646,7 +646,7 @@ async def test_show_pet_without_a_pet(game_db):
     await add_owner(game_db.bot.db, player.id, 0, reroll_scroll_shard=25)
     assert await pets.show_pet(game_db.scene(player), player) is False
     assert game_db.channel.count(
-        f"{ALONE} <@{player.id}> <:Sadge:936907659142111273> Spróbuj zawalczyć z potworami, "
+        f"{ALONE} <@{player.id}> <:AlterSad:1587514085233402047> Spróbuj zawalczyć z potworami, "
         "a może i są inne sposoby na zdobycie towarzysza?") == 2
     assert (await owner_row(game_db.bot.db, player.id))["reroll_scroll_shard"] == 25   # only pet owners convert
 
@@ -762,7 +762,7 @@ async def test_reroll_spends_a_scroll_and_redistributes_the_talent(game_db, monk
 
     assert game_db.channel.contains(
         f"Czy jesteś pewien, że chcesz przelosować statystyki swojego towarzysza <@{player.id}>? "
-        "<:Hmm:984767035617730620> Kliknij **Potwierdzam** albo wpisz **!potwierdzam**.")
+        "<:AlterHmm:1587514062961639555> Kliknij **Potwierdzam** albo wpisz **!potwierdzam**.")
     row = await pet_row(db, 5)
     assert {name: row[name.lower()] for name in pets.SKILL_POOL} == {
         "CRIT_PERC": 5, "REPLACE_PERC": 0, "DEF_PERC": 0, "DROP_PERC": 0, "LOWHP_PERC": 0, "SLOW_PERC": 16,
@@ -787,7 +787,7 @@ async def test_reroll_needs_a_pet_and_a_scroll(game_db):
     await add_pet(db, 5, pet_lvl=1, pet_skills=1, crit_perc=4)
     assert await pets.reroll_pet(game_db.scene(player), player) is False
     assert game_db.channel.messages[-1].content == (
-        f"Nie masz wystarczająco zwojów odrodzenia <@{player.id}> <:Sadge:936907659142111273> Wpisz "
+        f"Nie masz wystarczająco zwojów odrodzenia <@{player.id}> <:AlterSad:1587514085233402047> Wpisz "
         "**!towarzysz**, żeby sprawdzić ich ilość. Zwoje możesz zdobyć na polowaniu lub po zabiciu bossów.")
     await db.execute("UPDATE PETOWNER SET REROLL_SCROLL = 9")
     assert await pets.reroll_pet(game_db.scene(player), player, [0, 5]) is False      # 20 scrolls needed
@@ -1006,7 +1006,7 @@ async def test_transform_changes_the_looks_for_a_mirror(game_db, monkeypatch):
     assert await pets.transform_pet(game_db.scene(player), player) is True
     assert game_db.channel.contains(
         f"Czy jesteś pewien, że chcesz zmienić wygląd swojego towarzysza <@{player.id}>? "
-        "<:Hmm:984767035617730620> Kliknij **Potwierdzam** albo wpisz **!potwierdzam**.")
+        "<:AlterHmm:1587514062961639555> Kliknij **Potwierdzam** albo wpisz **!potwierdzam**.")
     assert pools == [list(pets.TRANSFORM_TYPES)] and ranges == [(0, 1)]
     row = await pet_row(db, 5)
     assert (row["type"], row["quality"], row["variant"], row["crit_perc"], row["pet_skills"]) == (
@@ -1034,13 +1034,13 @@ async def test_transform_refusals(game_db):
     assert game_db.channel.messages[-1].content == (
         f"Musisz mieć rangę Patrona, Craftera, subskrybenta Twitch lub wspierającego na YouTube <@{plain.id}>, "
         "żeby przetransformować towarzysza "
-        "<:Sadge:936907659142111273> Rangi do zdobycia możesz zobaczyć na tym kanale <#688296443156365354>.")
+        "<:AlterSad:1587514085233402047> Rangi do zdobycia możesz zobaczyć na tym kanale <#688296443156365354>.")
 
     await _insert(db, "PETOWNER", {"player_id": rich.id, "pet_id": 6})            # MIRRORS is NULL
     await add_pet(db, 6, pet_lvl=1)
     assert await pets.transform_pet(game_db.scene(rich), rich) is False
     assert game_db.channel.messages[-1].content == (
-        f"Nie masz żadnych lustr wizualiów <@{rich.id}> <:Sadge:936907659142111273> Wpisz **!przedmioty**, "
+        f"Nie masz żadnych lustr wizualiów <@{rich.id}> <:AlterSad:1587514085233402047> Wpisz **!przedmioty**, "
         "żeby sprawdzić ich ilość. Lustra możesz zdobyć na polowaniu lub po zabiciu bossów, jednak są one "
         "bardzo rzadkie.")
     await db.execute("UPDATE PETOWNER SET MIRRORS = 1")
@@ -1063,7 +1063,7 @@ async def test_enlightenment_adds_talent_for_a_stone(game_db, monkeypatch):
     assert await pets.enlight_pet(game_db.scene(player), player) is True
     assert game_db.channel.contains(
         f"Czy jesteś pewien, że chcesz zwiększyć talent swojego towarzysza <@{player.id}>? "
-        "<:Hmm:984767035617730620> Kliknij **Potwierdzam** albo wpisz **!potwierdzam**.")
+        "<:AlterHmm:1587514062961639555> Kliknij **Potwierdzam** albo wpisz **!potwierdzam**.")
     row = await pet_row(db, 5)
     assert (row["pet_skills"], row["pet_lvl"], row["variant"]) == (9, 3, "1")
     assert (row["crit_perc"], row["drop_perc"], row["detection"]) == (15, 5, True)
@@ -1073,7 +1073,7 @@ async def test_enlightenment_adds_talent_for_a_stone(game_db, monkeypatch):
 
     assert await pets.enlight_pet(game_db.scene(player), player) is False
     assert game_db.channel.messages[-1].content == (
-        f"Nie masz żadnych kamieni olśnienia <@{player.id}> <:Sadge:936907659142111273> Wpisz **!przedmioty**, "
+        f"Nie masz żadnych kamieni olśnienia <@{player.id}> <:AlterSad:1587514085233402047> Wpisz **!przedmioty**, "
         "żeby sprawdzić ich ilość. Kamienie olśnienia możesz zdobyć na polowaniu lub po zabiciu bossów, "
         "jednak są one bardzo rzadkie.")
     await db.execute("UPDATE PETOWNER SET REBIRTH_STONES = 2")
@@ -1085,7 +1085,7 @@ async def test_enlightenment_adds_talent_for_a_stone(game_db, monkeypatch):
     assert await pets.enlight_pet(game_db.scene(player), player) is False
     assert game_db.channel.messages[-1].content == (
         f"Niestety Twój towarzysz nie jest godny dostąpić oświecenia <@{player.id}> "
-        "<:Sadge:936907659142111273> Wpisz **!towarzysz**, żeby sprawdzić jego poziom.")
+        "<:AlterSad:1587514085233402047> Wpisz **!towarzysz**, żeby sprawdzić jego poziom.")
     assert (await owner_row(db, player.id))["rebirth_stones"] == 2 and game_db.channel.count(ASK) == 1
 
 
@@ -1131,7 +1131,7 @@ async def test_the_feather_enlightens_a_talent_7_or_8_pet_once_more(game_db, mon
     assert game_db.channel.contains(
         f"Czy jesteś pewien, że chcesz zwiększyć talent swojego towarzysza <@{player.id}>? To oświecenie kosztuje "
         "🪶 **Pióro Żar-ptaka** i **2 Kamienie olśnienia** - towarzysz zyska jeden talent. "
-        "<:Hmm:984767035617730620> Kliknij **Potwierdzam** albo wpisz **!potwierdzam**.")
+        "<:AlterHmm:1587514062961639555> Kliknij **Potwierdzam** albo wpisz **!potwierdzam**.")
     row = await pet_row(db, 5)
     assert (row["pet_skills"], row["crit_perc"]) == (8, 22)                    # one point: the mythic 8-12
     assert ranges == [(8, 12)] and len(pools) == 1                             # no 1-3 roll, ONE skill roll
@@ -1142,7 +1142,7 @@ async def test_the_feather_enlightens_a_talent_7_or_8_pet_once_more(game_db, mon
     assert await pets.enlight_pet(game_db.scene(player), player) is False
     assert game_db.channel.messages[-1].content == (
         f"Oświecenie z 🪶 **Piórem Żar-ptaka** wymaga też **2 Kamieni olśnienia** <@{player.id}> "
-        "<:Sadge:936907659142111273> Wpisz **!przedmioty**, żeby sprawdzić, co nosisz.")
+        "<:AlterSad:1587514085233402047> Wpisz **!przedmioty**, żeby sprawdzić, co nosisz.")
     # No feather (stones enough): the text names both costs.
     await db.execute("UPDATE PETOWNER SET REBIRTH_STONES = 2")
     await items.take(game_db.bot, player.id, "feather")
@@ -1259,13 +1259,13 @@ async def test_discard_sacrifices_the_pet(game_db, sacrifices):
     assert await pets.discard_pet(game_db.scene(player)) is True
     assert game_db.channel.contains(
         f"Czy jesteś pewien, że chcesz porzucić swojego towarzysza <@{player.id}>? "
-        "<:MonkaS:882181709100097587> Kliknij **Potwierdzam** albo wpisz **!potwierdzam**.")
+        "<:AlterStrach:1587514037128667388> Kliknij **Potwierdzam** albo wpisz **!potwierdzam**.")
     row = await owner_row(db, player.id)
     assert (row["pet_id"], row["pet_id_alt1"], row["reroll_scroll"]) == (0, 6, 2)
     assert await pet_row(db, 5) is None and await pet_row(db, 6) is not None
     assert sacrifices == [(player, True, True)]
     answer = next(m for m in game_db.channel.messages if m.content == "!potwierdzam")
-    assert answer.reactions == ["<:MonkaS:882181709100097587>"]
+    assert answer.reactions == ["<:AlterStrach:1587514037128667388>"]
 
 
 async def test_discard_draws_a_real_boss_modifier(game_db, monkeypatch):

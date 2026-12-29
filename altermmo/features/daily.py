@@ -215,7 +215,7 @@ JOIN_EMOJI = "⚔️"
 ROSTER_NAME = "Łowcy ({count}/{limit})"
 MSG_JOIN_UNTIL = "⏳ Dołączanie kończy się {when}."
 MSG_ALREADY_HUNTING = "Już jesteś na tym polowaniu <:AlterGit:1587135193158787173>"
-MSG_JOIN_TOO_LATE = "Za późno - polowanie już się zaczęło <:Sadge:936907659142111273>"
+MSG_JOIN_TOO_LATE = "Za późno - polowanie już się zaczęło <:AlterSad:1587514085233402047>"
 MSG_JOIN_BROKEN = "To polowanie się nie odbyło <:AlterOMG:1587134856951767160> Spróbuj za chwilę."
 # The same for everybody who clicks: one line on the channel is enough (see ui.reply).
 ui.GENERAL_NOTICES.add(MSG_JOIN_TOO_LATE)

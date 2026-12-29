@@ -223,7 +223,7 @@ MSG_DUEL_NOBODY = "*Arena pozostaje pusta...*"
 MSG_ASSASSIN_NO_ACCOUNT = "Nie masz jeszcze peta/konta w systemie."
 MSG_ASSASSIN_POOR = "Potrzebujesz minimum 30 zwojów odrodzenia."
 MSG_ASSASSIN_CONFIRM = ("Czy jesteś pewien, że chcesz zatrudnić zabójcę za 30 zwojów odrodzenia, "
-                        "<@{player}>? <:Hmm:984767035617730620> Kliknij **Potwierdzam** "
+                        "<@{player}>? <:AlterHmm:1587514062961639555> Kliknij **Potwierdzam** "
                         "albo wpisz **!potwierdzam**.")
 MSG_ASSASSIN_NOT_CONFIRMED = "Nie potwierdzono zlecenia zabójstwa."
 MSG_ASSASSIN_BETRAYED = ("Zabójca Cię zdradził! Wbija Ci nóż w plecy i zabiera zwoje... "
@@ -240,16 +240,16 @@ MSG_TOURNAMENT_ROUND = "**Turniej PvP - Runda {round}**"
 MSG_TOURNAMENT_BYE = "{mention} szczęśliwie przechodzi do kolejnej rundy!"
 MSG_TOURNAMENT_DRAW = "Remis. Losowy zwycięzca: {mention}."
 MSG_TOURNAMENT_DUEL_WINNER = "**Zwycięzca:** {mention}"
-MSG_TOURNAMENT_WINNER = "🏆 **Zwycięzca turnieju:** {mention}! Gratulacje! 🏆"
+MSG_TOURNAMENT_WINNER = "🏆 **Zwycięzca turnieju:** {mention}! Gratulacje! <a:AlterGZ:1587513908619382975>"
 
 RITUAL_TITLE = ("<a:AlterMag:1587501826482372608> Rozpoczął się rytuał przywołania! "
                 "<a:AlterMag:1587501826482372608>")
 RITUAL_DESCR = ('Użyczcie swojej energii w rytuale przywołania!\n\n'
                 '**Zaoferujcie swoją pomoc, klikając „Dołącz” pod tym postem.** Im więcej Was będzie,'
                 ' tym potężniejszą istotę przywołacie!')
-MSG_RITUAL_FAILED = 'Rytuał przywołania nie powiódł się... <:Sadge:936907659142111273>'
+MSG_RITUAL_FAILED = 'Rytuał przywołania nie powiódł się... <:AlterSad:1587514085233402047>'
 MSG_RITUAL_OVERTAKEN = ('Rytuał został przerwany - z oddali nadciąga już inny potwór... '
-                        '<:MonkaS:882181709100097587>')
+                        '<:AlterStrach:1587514037128667388>')
 
 # -- panels: buttons, deadlines, rosters ---------------------------------------------
 
@@ -261,12 +261,12 @@ MSG_SIGN_UP_UNTIL = "⏳ Zapisy kończą się {when}."
 MSG_SIGN_UP_CLOSED = "⌛ Zapisy zakończone."
 MSG_WAITING_UNTIL = "⏳ Czekam na śmiałka - czas mija {when}."
 MSG_ALREADY_SIGNED = "Już jesteś na liście <:AlterGit:1587135193158787173>"
-MSG_TOO_LATE = "Ktoś był szybszy <:Sadge:936907659142111273>"
-MSG_SIGN_UP_TOO_LATE = "Za późno - zapisy już się zakończyły <:Sadge:936907659142111273>"
+MSG_TOO_LATE = "Ktoś był szybszy <:AlterSad:1587514085233402047>"
+MSG_SIGN_UP_TOO_LATE = "Za późno - zapisy już się zakończyły <:AlterSad:1587514085233402047>"
 #: The closing line of an event whose last drop failed ("Wróć do Panelu gry" comes with it).
 MSG_EVENT_OVER = "Wydarzenie zakończone."
 #: A sign-up with a limit (the bandits' raid) that is full.
-MSG_SIGN_UP_FULL = "Komplet - więcej osób już się nie zmieści <:Sadge:936907659142111273>"
+MSG_SIGN_UP_FULL = "Komplet - więcej osób już się nie zmieści <:AlterSad:1587514085233402047>"
 # The same for everybody who clicks: one line on the channel is enough (see ui.reply).
 ui.GENERAL_NOTICES.update({MSG_TOO_LATE, MSG_SIGN_UP_TOO_LATE, MSG_SIGN_UP_FULL})
 

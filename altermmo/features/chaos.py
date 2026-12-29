@@ -115,9 +115,9 @@ DESCR = ("Banda zbójów wpadła do wioski i plądruje wóz z zapasami! Potrzeba
 COLOUR = 0x8B4513
 JOIN_EMOJI = "⚔️"
 MSG_TOO_FEW = ("Nikt nie stanął do obrony... Zbóje odjechali z całym wozem zapasów. "
-               "<:Sadge:936907659142111273>")
+               "<:AlterSad:1587514085233402047>")
 MSG_TOO_FEW_SOME = ("Obrońców jest za mało ({count}/{min}) - w pojedynkę nie da się powstrzymać całej bandy. "
-                    "Zbóje odjechali z wozem zapasów. <:Sadge:936907659142111273>")
+                    "Zbóje odjechali z wozem zapasów. <:AlterSad:1587514085233402047>")
 MSG_START = ("Do obrony wioski stają: {names}!\nKażdy walczy w swoim tempie - po dobrym słowie od razu "
              "przychodzi następny zbój. Szukajcie swoich imion! <:AlterAtak:1587134807391871087>")
 MSG_FIRST = "**Zbóje atakują!** Na każde słowo masz **{seconds} s**."

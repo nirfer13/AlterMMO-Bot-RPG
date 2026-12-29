@@ -145,8 +145,8 @@ SKILL_EMBED_FOOTER = "Wielcy ludzie nie rodzą się wielkimi, tylko się nimi st
 REST_SECONDS, REST_SECONDS_DEBUG = 300, 15
 REST_IMAGES = 5  # assets/events/rest/0.png .. 4.png
 REST_COLOR = 0xFC0303
-REST_EMOJI = "<:Bedge:970576892874854400>"
-REST_EMOJI_ID = 970576892874854400
+REST_EMOJI = "<:AlterSpi:1587514113863716944>"
+REST_EMOJI_ID = 1587514113863716944
 FESTIVAL_EMOJI = "<a:AlterProsze:1587501455219363922>"
 #: The festival prays at the shrine this many times.
 FESTIVAL_PRAYERS = 5
@@ -158,7 +158,7 @@ LOOT_DROP_BONUS, LOOT_POINTS_BONUS = 40, 3
 #: The summoned boss: ``randint`` range of its rarity before the shrine boost.
 SUMMON_RARITY_RANGE = (2, 4)
 
-MSG_NO_SKILL = ("Niestety nie posiadasz umiejętności <@{player_id}> <:Sadge:936907659142111273> "
+MSG_NO_SKILL = ("Niestety nie posiadasz umiejętności <@{player_id}> <:AlterSad:1587514085233402047> "
                 "Klejnoty umiejętności są bardzo rzadkie, więc musisz się bardzo postarać, żeby je zdobyć!")
 MSG_NO_SUCH_GEM = "Taki klejnot umiejętności nie istnieje!"
 # ``{when}``: Discord's live countdown to the reset that ends the regeneration
@@ -179,7 +179,7 @@ REST_ROSTER_MORE = "\n...i {count} więcej"
 REST_ROSTER_SHOWN = 40
 MSG_REST_UNTIL = "⏳ Odpoczynek kończy się {when}."
 MSG_REST_OVER = "⌛ Odpoczynek dobiegł końca."
-MSG_ALREADY_RESTING = "Już odpoczywasz <:Bedge:970576892874854400>"
+MSG_ALREADY_RESTING = "Już odpoczywasz <:AlterSpi:1587514113863716944>"
 #: Seconds between two edits of the rest's roster.
 ROSTER_EDIT_GAP = 1.0
 # The pouch's menu (``!klejnoty``).
@@ -193,10 +193,10 @@ MSG_SHINY_TIMEOUT = "Moc kamienia zanikła..."
 MSG_NO_SUCH_TRAVELLER = ("Niestety podany podróżnik nie istnieje. "
                          "Moc Twojego kamienia umiejętności została wyczerpana.")
 MSG_TRAVELLER_WITHOUT_PET = ("Niestety podany podróżnik nie posiada aktualnie towarzysza "
-                             "<:Sadge:936907659142111273> Moc Twojego kamienia umiejętności została wyczerpana.")
+                             "<:AlterSad:1587514085233402047> Moc Twojego kamienia umiejętności została wyczerpana.")
 #: The traveller's companion is on a companion mission (features/missions.py) until ``when``.
 MSG_TRAVELLER_PET_AWAY = ("Towarzysz <@{player_id}> jest teraz na zleceniu (wróci {when}), więc moc klejnotu go "
-                          "nie dosięgła <:Hmm:984767035617730620>")
+                          "nie dosięgła <:AlterHmm:1587514062961639555>")
 MSG_FESTIVAL_DONE = ("Wygląda na to, że bossowie i potwory odczuwają efekty Twojego kamienia umiejętności "
                      "<a:AlterMag:1587501826482372608>")
 MSG_SLOW_DONE = "Klejnot sprawia, że przeciwnicy lepią się od błota i poruszają się znacznie wolniej."

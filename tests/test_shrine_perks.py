@@ -554,7 +554,7 @@ async def test_missions_say_the_companion_is_injured_rather_than_an_egg(game_db)
     assert await missions.show_board(game_db.scene(ala)) is False
     assert game_db.channel.messages[-1].content == (
         f"Twój towarzysz jest ranny, <@{ala.id}> - wraca do sił {ui.when(until)} i dopiero wtedy wyruszy na "
-        "zlecenie <:Sadge:936907659142111273>")
+        "zlecenie <:AlterSad:1587514085233402047>")
     assert await shrineperks.injured_of(bot, ala.id) == until
     await bot.db.execute("UPDATE PET_INJURIES SET UNTIL = now() - interval '1 second'")
     assert await shrineperks.injured_of(bot, ala.id) is None

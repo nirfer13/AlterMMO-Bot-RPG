@@ -1865,7 +1865,7 @@ async def test_a_mission_of_yesterday_leads_to_a_new_board(game_db, dice):
     message = await open_panel(game_db, ala)
     embed = embed_of(message)
     assert embed.title == "❌ Burek wrócił z pustymi łapami" and embed.color.value == missions.COLOUR_FAIL
-    assert "się nie powiodło <:Sadge:936907659142111273> (szansa była 60%)" in embed.description
+    assert "się nie powiodło <:AlterSad:1587514085233402047> (szansa była 60%)" in embed.description
     assert "Na pocieszenie przyniósł:\n👉 1 fragment zwoju" in embed.description
     assert missions.MSG_NEXT_NOW in embed.description
     assert labels(message) == ["Tablica zleceń", "Zamknij"]

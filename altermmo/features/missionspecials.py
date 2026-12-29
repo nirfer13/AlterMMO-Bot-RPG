@@ -847,7 +847,7 @@ RESULT_TITLES: dict[str, str] = {"won": "⚔️ {name} wygrał walkę w zasadzce
                                  "lost": "❌ {name} przegrał walkę w zasadzce"}
 MSG_RESULT_SUCCESS = "<@{player_id}>, Twój towarzysz wykonał zlecenie specjalne {mark} **{mission}** (szansa była {chance}%)."
 MSG_RESULT_FAIL = ("<@{player_id}>, zlecenie specjalne {mark} **{mission}** się nie powiodło "
-                   "<:Sadge:936907659142111273> (szansa była {chance}%).")
+                   "<:AlterSad:1587514085233402047> (szansa była {chance}%).")
 MSG_RESULT_AMBUSH = ("<@{player_id}>, zlecenie specjalne {mark} **{mission}**: Twój towarzysz napadł na towarzysza "
                      "**{pet}** gracza **{target}**.")
 MSG_LINE_AMBUSH_WON = "⚔️ **Wygrana!** Zabiera mu {what}."
