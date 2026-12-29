@@ -37,7 +37,7 @@ MSG_NONE = "Nie masz **Zestawu do odpoczynku**, <@{player_id}>."
 MSG_OFF = "Zestaw do odpoczynku jest chwilowo niedostępny, <@{player_id}>."
 MSG_USED = ("⛺ <@{player_id}> rozbija obóz przy ognisku, opatruje rany i ostrzy broń... Wypoczęty łowca może "
             "**zapolować jeszcze raz**!")
-MSG_FAILED = "Coś poszło nie tak, <@{player_id}> <:Sadge:936907659142111273> Zestaw został w sakwie."
+MSG_FAILED = "Coś poszło nie tak, <@{player_id}> <:AlterOMG:1587134856951767160> Zestaw został w sakwie."
 LOG_UNSURE = ("Nie wiadomo, czy Zestaw do odpoczynku gracza <@{player_id}> został zabrany - baza danych nie odpowiedziała "
               "(`{error}`). Sprawdź PLAYER_ITEMS i w razie potrzeby oddaj go: `!DajPrzedmiot @gracz Zestaw do "
               "odpoczynku 1`")

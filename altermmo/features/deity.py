@@ -593,16 +593,16 @@ MSG_OFF = "Cząstki Boga są chwilowo niedostępne, <@{player_id}>."
 MSG_QUESTION = ("Czy na pewno chcesz uwolnić moc **Cząstki Boga**, <@{player_id}>? Przybędzie jedno z bóstw - a ono "
                 "nie wybacza. " + pets.CONFIRM_HINT)
 MSG_BOSS_THERE = ("Boss już jest na kanale albo właśnie nadciąga, <@{player_id}> - Cząstka Boga poczeka "
-                  "<:Bedge:970576892874854400>")
+                  "<a:AlterKolejka:1587501634261487709>")
 MSG_BUSY = ("Na kanale bossa coś się teraz dzieje, <@{player_id}> - Cząstka Boga poczeka, aż się skończy "
-            "<:Bedge:970576892874854400>")
+            "<a:AlterKolejka:1587501634261487709>")
 MSG_ASLEEP = ("Bóstwa śpią, <@{player_id}> - bossowie chwilowo się nie pojawiają, więc Cząstka Boga musi poczekać "
               "<:Bedge:970576892874854400>")
 #: Public, right before the deity comes (the channel is cleared for it).
 MSG_RELEASED = ("🌟 <@{player_id}> unosi **Cząstkę Boga**. Niebo pęka, a przez szczelinę spogląda coś, co pamięta "
                 "początek świata...")
 MSG_GIVEN_BACK = "Bóstwa nie odpowiedziały, <@{player_id}> - Cząstka Boga wraca do Twojej sakwy. Spróbuj później."
-MSG_FAILED = "Coś poszło nie tak, <@{player_id}> <:Sadge:936907659142111273> Administracja dostała już znać."
+MSG_FAILED = "Coś poszło nie tak, <@{player_id}> <:AlterOMG:1587134856951767160> Administracja dostała już znać."
 LOG_UNSURE = ("Nie wiadomo, czy Cząstka Boga gracza <@{player_id}> została zabrana - baza danych nie odpowiedziała "
               "(`{error}`), żadne bóstwo nie przybyło. Sprawdź PLAYER_ITEMS i w razie potrzeby oddaj ją: "
               "`!DajPrzedmiot @gracz god_particle 1`")

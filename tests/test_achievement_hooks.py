@@ -190,7 +190,7 @@ async def test_supporter_who_kills_a_mythic_boss_still_becomes_the_mythic_slayer
     assert role_ids(hunter) == {SUPPORTER, bot.ids.mythic_slayer_role}
     assert keys_of(game, hunter) == {"mythic_boss"}              # the one achievement a deed still gives
     assert game.channel.contains(f"<@&{bot.ids.hunters_role}>! Łowca <@{hunter.id}> zabił mitycznego bossa! "
-                                 "<:POGGERS:936907543849078844> Jest to pierwszy łowca, który tego dokonał!")
+                                 "<a:AlterHype:1587501588577001603> Jest to pierwszy łowca, który tego dokonał!")
     assert await legacy_counter(game, hunter, "BOSS_KILLS") == 1
     assert not game.channel.contains(ANNOUNCEMENT)               # announced as always, not as "osiągnięcie"
     summary = achievements.summary_embed(bot, hunter).description

@@ -56,7 +56,7 @@ log = logging.getLogger(__name__)
 # -- texts ---------------------------------------------------------------------------------------
 
 MSG_TITLE = "💠 Najrzadszy towarzysz Wordianu"
-MSG_NOBODY = "Nikt w Wordianie nie ma jeszcze towarzysza - może pierwszy będzie Twój? <:peepoBlush:984769061340737586>"
+MSG_NOBODY = "Nikt w Wordianie nie ma jeszcze towarzysza - może pierwszy będzie Twój? <:AlterLove:1587135675600212009>"
 MSG_SPECIES = "Gatunek: **{species}**"
 MSG_NAME = "Imię: **{name}**"
 MSG_STAGE = "Etap: **{stage}**"

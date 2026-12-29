@@ -105,7 +105,7 @@ LOG_TAKE_UNSURE = ("Nie wiadomo, czy {name} gracza <@{player_id}> został zabran
 LOG_NOT_REFUNDED = ("{name} gracza <@{player_id}> NIE wrócił do niego (`{error}`), choć nie zadziałał - oddaj go: "
                     "`!DajPrzedmiot @gracz {key} 1`")
 #: The perks could not be written (the modifiers file): nothing changed, the ash went back.
-MSG_NOT_WRITTEN = ("Coś poszło nie tak, <@{player_id}> <:Sadge:936907659142111273> Proch poświęcenia wraca do "
+MSG_NOT_WRITTEN = ("Coś poszło nie tak, <@{player_id}> <:AlterOMG:1587134856951767160> Proch poświęcenia wraca do "
                    "Twojej sakwy.")
 LOG_NOT_WRITTEN = ("Proch poświęcenia gracza <@{player_id}> nie zadziałał: nie udało się zapisać perków bossa "
                    "(bossModifier.json, szczegóły w logu bota). Nic się nie zmieniło, a proch wrócił do gracza "

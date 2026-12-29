@@ -59,16 +59,17 @@ EVENTS_DIR = ASSETS_DIR / "events"
 SWORDS = "⚔️"
 SPARKLES = "✨"
 TREE = "🌲"
-DRINK = "<:Drink:912798939542061086>"
-PEPOG = "<:PepoG:790963160528977980>"
-RIP = "<:RIP:912797982917816341>"
-HAZARD_CUPS = ("<:2Head:882184634572627978>", "<:Nerdge:984770661702578227>")
+DRINK = "<:AlterPotka:1587135269084078220>"
+SAGE = "<a:AlterMag:1587501826482372608>"
+RIP = "<:AlterRIP:1587509896394576004>"
+HAZARD_CUPS = ("<:AlterPotka:1587135269084078220>", "<a:AlterMag:1587501826482372608>")
+#: Ten that are easy to tell apart at a button's size (colour and shape, not only the face).
 MEMORY_EMOTES = (
-    "<:MonkaChrist:783992337075929098>", "<:peepoBlush:984769061340737586>",
-    "<:Susge:973591024322633858>", "<:peepocof:1062666939178160188>",
-    "<:HYPERS:1080778935966642276>", "<:Pepega:936907616293093377>",
-    "<:Bedge:970576892874854400>", "<:EZ:720710033645633587>",
-    "<:gayge:1062110423438078072>", "<:POGGERS:936907543849078844>",
+    "<a:AlterHealer:1587501787198390437>", "<:AlterLove:1587135675600212009>",
+    "<a:AlterMag:1587501826482372608>", "<:AlterPotka:1587135269084078220>",
+    "<a:AlterRajd:1587501962251993088>", "<a:AlterRogue:1587501870954586182>",
+    "<a:AlterWar:1587501917913874555>", "<a:AlterLvlUp:1587502023165747210>",
+    "<a:AlterKolejka:1587501634261487709>", "<:AlterDrop:1587135311476035736>",
 )
 
 # -- waiting times (seconds): (production, debug mode) -------------------------------
@@ -133,13 +134,13 @@ TOASTS = (
 
 # -- texts (legacy wording; "react" became "click") ----------------------------------
 
-CHEST_TITLE = "<:Loot:912797849916436570> Skrzynia ze skarbami! <:Loot:912797849916436570>"
+CHEST_TITLE = "<:AlterDrop:1587135311476035736> Skrzynia ze skarbami! <:Loot:1587135561733382327>"
 CHEST_DESCR = ('Pojawiła się skrzynia ze skarbami! Jedna osoba może ją otworzyć przyciskiem pod tym postem'
                ' albo komendą **!skrzynia**!'
                '\n\n*Wspierający mogą wydropić dodatkowe, kosmetyczne przedmioty!*')
 CHEST_THUMB = 'https://www.altermmo.pl/wp-content/uploads/altermmo-2-112.png'
 
-INVASION_TITLE = "<:RIP:912797982917816341> Inwazja na wioskę! <:RIP:912797982917816341>"
+INVASION_TITLE = "<a:AlterRajd:1587501962251993088> Inwazja na wioskę! <a:AlterRajd:1587501962251993088>"
 INVASION_DESCR = ('Pobliska wioska została zaatakowana przez bezdusznych najeźdźców!\n\n'
                   '**Zaoferujcie im swoją pomoc, klikając „Dołącz” pod tym postem.** Im więcej Was będzie,'
                   ' tym większa szansa, że odpędzicie najeźdźców i odbijecie zrabowane przez nich łupy!'
@@ -153,16 +154,16 @@ MSG_INVASION_NO_CHANCE = "🛡️ Szansa na uratowanie wioski: **0%** - bez obro
 MSG_INVASION_NEXT = " (każdy kolejny obrońca ją zwiększa)"
 MSG_INVASION_LOST = ('Niestety nie udało się obronić wioski... Mężczyźni leżą w kałuży krwi, dzieci'
                      ' zostały rozszarpane na kwałki, a kobiety skończą jako kurtyzany. '
-                     'Co z Was za bohaterowie? <:PepeKMS:783992337029267487>')
+                     'Co z Was za bohaterowie? <:AlterOMG:1587134856951767160>')
 
-PARTY_TITLE = "<:Drink:912798939542061086> Zdrowie {name}! <:Drink:912798939542061086>"
+PARTY_TITLE = "<:AlterPotka:1587135269084078220> Zdrowie {name}! <:AlterPotka:1587135269084078220>"
 PARTY_DESCR = ('Witam <@&985071779787730944>! Tutaj Wasz serwerowy Bard, Stasiek mi na imię.'
                '\nCzy za kimś chodzi **gorzałka**? Może napilibyśmy się za zdrowie jednego'
                ' z naszych wspierających?\n\n'
                '**To co? Za zdrowie {name}! Zapraszam do zabawy.**'
                '\n\n*Kliknij „Dołącz” pod postem, jeśli chcesz wziąć udział.*')
 #: The rules as "- " bullets, the whole rule bold, no emoji in front (owner, the evening of 2026-12-01).
-MSG_PARTY_START = ("No dobra, to zaczynamy imprezę <:Drink:912798939542061086>! Przygotujcie się, zaraz podam "
+MSG_PARTY_START = ("No dobra, to zaczynamy imprezę <:AlterPotka:1587135269084078220>! Przygotujcie się, zaraz podam "
                    "toast!\n"
                    "- **Wpiszcie go bez spacji**\n"
                    "- **Wielkość liter nie ma znaczenia**")
@@ -174,9 +175,9 @@ MSG_PARTY_WINNER = ("Chopaki.. Hic!... Może jusz starczy?... Hic!... Graulasje 
 PARTY_RANKING_TITLE = 'Ranking pijaków!'
 PARTY_RANKING_URL = 'https://www.altermmo.pl/wp-content/uploads/zapierdol.gif'
 PARTY_RANKING_FOOTER = 'Jutro kac będzie okrutny...'
-MSG_PARTY_ALONE = "No cóż... Pozostało napić się w samotności. Zdrowie {name}! <:Drink:912798939542061086>"
+MSG_PARTY_ALONE = "No cóż... Pozostało napić się w samotności. Zdrowie {name}! <:AlterPotka:1587135269084078220>"
 
-MEMORY_TITLE = "<:PepoG:790963160528977980> Mędrzec potrzebuje pomocy! <:PepoG:790963160528977980>"
+MEMORY_TITLE = "<a:AlterMag:1587501826482372608> Mędrzec potrzebuje pomocy! <a:AlterMag:1587501826482372608>"
 MEMORY_DESCR = ('Witajcie, mam na imię Sanczo. Potrzebuję Waszej pomocy...'
                 '\n\nZa cholerę nie mogę spamiętać runicznych emotek, a brakuje mi rąk, żeby wertować kartki '
                 'w księdze. Pomożecie mi?'
@@ -192,26 +193,26 @@ MSG_MEMORY_DONE = "*Doskonała robota! Zaklęcie gotowe!* - Twarz Sanczo promien
 MSG_MEMORY_NOBODY = "*Ech, poradzę sobie sam...* - rzekł Sanczo i zabrał się do pracy."
 MSG_MEMORY_HELPER = "📖 {mention} pomaga Sanczo."
 
-HAZARD_TITLE = "<:tf:882182966606966794> Zaryzykuj! <:tf:882182966606966794>"
+HAZARD_TITLE = "<a:AlterRogue:1587501870954586182> Zaryzykuj! <a:AlterRogue:1587501870954586182>"
 HAZARD_DESCR = ('Witaj Wędrowcze, nazywam się Dova. Nie chcesz zgarnąć kilka zwojów?'
                 '\n\nWybierz jeden z dwóch kubków. Pod jednym z nich będzie się kryła nagroda.'
                 '\n\n*Kliknij jeden z kubków pod postem, jeśli chcesz zagrać. Potrzebujesz 5 zwojów.*')
 HAZARD_LABELS = ("Lewy kubek", "Prawy kubek")
 MSG_HAZARD_WON = "*Ech, gratuluję* - Dova rzekł zawiedziony."
-MSG_HAZARD_LOST = "*Dzięki za zwoje. Kolego* <:2Head:882184634572627978> - Chwilę potem Dova znikł za drzwiami karczmy."
+MSG_HAZARD_LOST = "*Dzięki za zwoje. Kolego* <:AlterKEKW:1587135729920778280> - Chwilę potem Dova znikł za drzwiami karczmy."
 MSG_HAZARD_POOR = "Najpierw musisz mieć czym grać. Potrzebujesz co najmniej 5 zwojów..."
 MSG_HAZARD_NOBODY = ("*Ech, na tym Discordzie nie ma pracy dla oszustów z moimi talentami...* "
                      "- rzekł Dova i zniknął w cieniu.")
 MSG_HAZARD_PLAYER = "🎲 Kubek wybiera {mention}."
 
-HUNTING_TITLE = "<:MonkaS:882181709100097587> Mroczny las! <a:PeepoRiot:1067317732942565416>"
+HUNTING_TITLE = "<a:AlterRogue:1587501870954586182> Mroczny las! <a:AlterBunt:1587501708693610607>"
 HUNTING_DESCR = ('Przed Wami złowrogi las... Czy odważycie się do niego wkroczyć?'
                  '\n\n*Kliknij „Wkrocz do lasu”, jeśli chcesz wziąć udział.*')
 HUNTING_BUTTON = "Wkrocz do lasu"
 MSG_HUNTING_NOBODY = "*Las pozostaje tajemnicą...*"
 MSG_FOREST_ENTERED = "🌲 Do lasu wkracza {mention}!"
 
-DUEL_TITLE = "<:MonkaS:882181709100097587> Pojedynek! <a:PeepoRiot:1067317732942565416>"
+DUEL_TITLE = "<:AlterAtak:1587134807391871087> Pojedynek! <a:AlterWar:1587501917913874555>"
 DUEL_DESCR = ('Przed Wami rozpościera się arena. Czy odważycie się zawalczyć na śmierć i życie?'
               '\n\n*Kliknij „Dołącz” pod postem, jeśli chcesz wziąć udział.*')
 DUEL_ROSTER = "Do walki stają ({count}/2)"
@@ -226,11 +227,11 @@ MSG_ASSASSIN_CONFIRM = ("Czy jesteś pewien, że chcesz zatrudnić zabójcę za 
                         "albo wpisz **!potwierdzam**.")
 MSG_ASSASSIN_NOT_CONFIRMED = "Nie potwierdzono zlecenia zabójstwa."
 MSG_ASSASSIN_BETRAYED = ("Zabójca Cię zdradził! Wbija Ci nóż w plecy i zabiera zwoje... "
-                         "<:RIP:912797982917816341>")
+                         "<a:AlterRogue:1587501870954586182>")
 MSG_ASSASSIN_NO_TARGET = "Zabójca nie znalazł żadnego celu."
-MSG_ASSASSIN_DONE = "Zabójca wykonał zlecenie. Ofiarą został <@{target}> <:RIP:912797982917816341>"
+MSG_ASSASSIN_DONE = "Zabójca wykonał zlecenie. Ofiarą został <@{target}> <a:AlterRogue:1587501870954586182>"
 
-TOURNAMENT_TITLE = "<:MonkaS:882181709100097587> Tygodniowy turniej PvP! <a:PeepoRiot:1067317732942565416>"
+TOURNAMENT_TITLE = "<:AlterAtak:1587134807391871087> Tygodniowy turniej PvP! <a:AlterWar:1587501917913874555>"
 TOURNAMENT_DESCR = ('Przed Wami rozpościera się arena. Czy odważycie się zawalczyć na śmierć i życie?'
                     '\n\n*Kliknij „Dołącz” pod postem, jeśli chcesz wziąć udział w turnieju.*')
 MSG_TOURNAMENT_CANCELLED = "PvP turniej anulowany. Za mało uczestników."
@@ -241,8 +242,8 @@ MSG_TOURNAMENT_DRAW = "Remis. Losowy zwycięzca: {mention}."
 MSG_TOURNAMENT_DUEL_WINNER = "**Zwycięzca:** {mention}"
 MSG_TOURNAMENT_WINNER = "🏆 **Zwycięzca turnieju:** {mention}! Gratulacje! 🏆"
 
-RITUAL_TITLE = ("<:MonkaChrist:783992337075929098> Rozpoczął się rytuał przywołania! "
-                "<:MonkaS:882181709100097587>")
+RITUAL_TITLE = ("<a:AlterMag:1587501826482372608> Rozpoczął się rytuał przywołania! "
+                "<a:AlterMag:1587501826482372608>")
 RITUAL_DESCR = ('Użyczcie swojej energii w rytuale przywołania!\n\n'
                 '**Zaoferujcie swoją pomoc, klikając „Dołącz” pod tym postem.** Im więcej Was będzie,'
                 ' tym potężniejszą istotę przywołacie!')
@@ -259,7 +260,7 @@ ROSTER_MORE = "\n...i {count} więcej"
 MSG_SIGN_UP_UNTIL = "⏳ Zapisy kończą się {when}."
 MSG_SIGN_UP_CLOSED = "⌛ Zapisy zakończone."
 MSG_WAITING_UNTIL = "⏳ Czekam na śmiałka - czas mija {when}."
-MSG_ALREADY_SIGNED = "Już jesteś na liście <:PepoG:790963160528977980>"
+MSG_ALREADY_SIGNED = "Już jesteś na liście <:AlterGit:1587135193158787173>"
 MSG_TOO_LATE = "Ktoś był szybszy <:Sadge:936907659142111273>"
 MSG_SIGN_UP_TOO_LATE = "Za późno - zapisy już się zakończyły <:Sadge:936907659142111273>"
 #: The closing line of an event whose last drop failed ("Wróć do Panelu gry" comes with it).
@@ -763,7 +764,7 @@ async def spawn_memory(scene: "Scene") -> bool:
     await _send_image(scene, "memory", "0.png")
     embed = _embed(MEMORY_TITLE, MEMORY_DESCR, 0x827b7a)
     seconds = _wait(bot, VOLUNTEER_WAIT)
-    async with ui.ClickView([ui.Choice("join", "Pomóż Sanczo", emoji=PEPOG,
+    async with ui.ClickView([ui.Choice("join", "Pomóż Sanczo", emoji=SAGE,
                                        style=discord.ButtonStyle.primary)]) as view:
         await view.send(scene.channel, embed=_with_line(embed, _until(seconds)))
         player = await _volunteer(scene, view, seconds)

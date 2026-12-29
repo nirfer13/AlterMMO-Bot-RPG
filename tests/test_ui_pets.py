@@ -21,7 +21,7 @@ from test_pets import plain_cards  # noqa: F401 - autouse: pets are sent as thei
 
 QUESTION = "Czy jesteś pewien"
 UNSURE = "*Twój towarzysz spogląda na Ciebie niepewnie.*"
-PEPOG = "<:PepoG:790963160528977980>"
+PEPOG = "<:AlterGit:1587135193158787173>"
 MONKAS = "<:MonkaS:882181709100097587>"
 
 
@@ -547,7 +547,7 @@ async def test_rename_in_a_pop_up_window(game_db, monkeypatch):
     assert modal.field.max_length == pets.MAX_NAME_LENGTH
     assert (await pet_row(db, 5))["pet_name"] == "Sir Puszek z Wielkiego Lasu"
     assert submitted.public == [f"<@{player.id}> Twój towarzysz ma teraz na imię **Sir Puszek z Wielkiego Lasu** "
-                                "<:peepoBlush:984769061340737586>"]
+                                "<:AlterLove:1587135675600212009>"]
     assert game_db.channel.messages[-1] is submitted.replies[0].message      # on the channel, after the pop-up
     assert panel.embeds[0].title == "Kot Sir Puszek z Wielkiego Lasu" and panel.button_labels[0] == "Zmień imię"
 

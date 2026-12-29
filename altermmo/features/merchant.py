@@ -114,7 +114,7 @@ SOLD_LABEL = "Sprzedane"
 MSG_BOUGHT = "🛒 {mention} kupuje **{name}** za {price}! {detail}"
 MSG_ALREADY_SOLD = "Ktoś był szybszy - to już sprzedane <:Sadge:936907659142111273>"
 MSG_POOR = "Za mało zwojów odrodzenia: **{name}** kosztuje {price}, a masz {have}."
-MSG_FAILED = ("Coś poszło nie tak przy wydawaniu towaru <:Sadge:936907659142111273> "
+MSG_FAILED = ("Coś poszło nie tak przy wydawaniu towaru <:AlterOMG:1587134856951767160> "
               "Administracja dostała już znać.")
 LOG_FAILED = ("Wędrowny kupiec: gracz <@{player_id}> zapłacił {price} za **{name}**, ale wydanie towaru przerwał "
               "błąd (`{error}`). Towar uznano za sprzedany - sprawdź w logu, czy gracz go dostał, i ewentualnie "

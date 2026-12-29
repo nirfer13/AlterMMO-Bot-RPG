@@ -133,7 +133,7 @@ async def test_button_and_typed_word_fill_the_hunt_and_the_card_shows_the_hunter
 
     game.say(ela, "!polowanie")                                         # the typed way still works
     assert await task is True
-    assert game.channel.contains(f"Brawo <@{ala.id}> <@{ola.id}> <@{ela.id}> <:ok:990161663053422592>")
+    assert game.channel.contains(f"Brawo <@{ala.id}> <@{ola.id}> <@{ela.id}> <:AlterGit:1587135193158787173>")
 
     assert card.view is None                                            # the button is gone
     assert roster(card) == ("Łowcy (3/3)", f"<@{ala.id}>, <@{ola.id}>, <@{ela.id}>")

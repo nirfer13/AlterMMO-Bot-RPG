@@ -143,7 +143,7 @@ SUMMARY_LINE = "<@{player_id}> - {rewards}"
 SUMMARY_HINT_MANY = "Swoje przedmioty zobaczycie w **!przedmioty**."
 MSG_FAILED = ("🔮 Echa ucichły, zanim wszystkie zostały odnalezione (znalezione: {found}/{total}). "
               "Tym razem nikt nic nie dostaje.")
-MSG_GRANT_FAILED = ("⚠️ Coś poszło nie tak przy wydawaniu nagród <:Sadge:936907659142111273> "
+MSG_GRANT_FAILED = ("⚠️ Coś poszło nie tak przy wydawaniu nagród <:AlterOMG:1587134856951767160> "
                     "Administracja dostała już znać.")
 LOG_GRANT_FAILED = ("Echa rozmów: błąd przy wydawaniu nagród (`{error}`). Transakcja nie jest powtarzana - "
                     "sprawdź w logu, czy gracze je dostali, i w razie potrzeby przyznaj ręcznie: {lines}")

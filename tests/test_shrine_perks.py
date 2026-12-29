@@ -42,7 +42,7 @@ EGG_ROW = {"id": boss.LOOT_EGG, "descr": "Czekaj... Co to? Jajko? Sprawdź wpisu
 LEVEL_ROW = {"id": boss.LOOT_PET_LEVEL, "descr": "Twój towarzysz awansował na wyższy poziom! Sprawdź wpisując "
              "**!towarzysz**.", "weight": 100}
 MARK = "*(dar kapliczki)*"
-LOST = "Pomyliłeś się! <:PepeHands:783992337377918986> Boss pojawi się później! <:RIP:912797982917816341>"
+LOST = "Pomyliłeś się! <:AlterOMG:1587134856951767160> Boss pojawi się później! <:AlterRIP:1587509896394576004>"
 
 
 @pytest.fixture

@@ -66,13 +66,13 @@ MSG_OFF = "Martwe Gałązki są chwilowo niedostępne, <@{player_id}>."
 MSG_QUESTION = ("Czy na pewno chcesz złamać **Martwą Gałązkę**, <@{player_id}>? Z ciemności przyjdzie losowy "
                 "potwór - a czasem nawet boss, z którym zmierzyć się może każdy. " + pets.CONFIRM_HINT)
 MSG_BOSS_THERE = ("Boss już jest na kanale albo właśnie nadciąga, <@{player_id}> - gałązka poczeka "
-                  "<:Bedge:970576892874854400>")
+                  "<a:AlterKolejka:1587501634261487709>")
 MSG_BUSY = ("Na kanale bossa coś się teraz dzieje, <@{player_id}> - gałązka poczeka, aż się skończy "
-            "<:Bedge:970576892874854400>")
+            "<a:AlterKolejka:1587501634261487709>")
 #: Public: it names nobody's item and nothing it does.
 MSG_BROKEN = "🪵 W dłoniach <@{player_id}> pęka coś suchego. Z ciemności coś odpowiada..."
 MSG_GIVEN_BACK = "Ciemność milczy, <@{player_id}> - Martwa Gałązka wraca do Ciebie. Spróbuj później."
-MSG_FAILED = "Coś poszło nie tak, <@{player_id}> <:Sadge:936907659142111273> Administracja dostała już znać."
+MSG_FAILED = "Coś poszło nie tak, <@{player_id}> <:AlterOMG:1587134856951767160> Administracja dostała już znać."
 LOG_UNSURE = ("Nie wiadomo, czy Martwa Gałązka gracza <@{player_id}> została zabrana - baza danych nie odpowiedziała "
               "(`{error}`), nic nie przybyło. Sprawdź PLAYER_ITEMS i w razie potrzeby oddaj ją: "
               "`!DajPrzedmiot @gracz martwa gałązka 1`")

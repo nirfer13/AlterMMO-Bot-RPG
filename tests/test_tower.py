@@ -28,12 +28,12 @@ ZERO = {"CRIT_PERC": 0.0, "REPLACE_PERC": 0.0, "DEF_PERC": 0.0, "DROP_PERC": 0.0
         "LOWHP_PERC": 0.0, "SLOW_PERC": 0.0}
 
 MSG_START = ("Rozpoczyna się walka w Wieży Śmierci, <@{id}>! Każde piętro to coraz trudniejszy boss do "
-             "pokonania <:REEeee:790963160495947856>!\n- **Wpisuj pojawiające się słowa jak najszybciej**\n"
+             "pokonania <a:AlterWar:1587501917913874555>!\n- **Wpisuj pojawiające się słowa jak najszybciej**\n"
              "- **Wielkość liter nie ma znaczenia**\n- **Słowa wpisuj bez spacji**\n\nPrzygotuj się!")
-MSG_MISTAKE = ("Pomyliłeś się! <:PepeHands:783992337377918986> Spróbuj ponownie w przyszłym tygodniu - albo "
-               "wcześniej, z Kluczem do wieży! <:RIP:912797982917816341> Twój rekord został zapisany!")
-MSG_TOO_SLOW = ("Niestety nie zdążyłeś! <:Bedge:970576892874854400>  Spróbuj ponownie w przyszłym tygodniu - albo "
-                "wcześniej, z Kluczem do wieży! <:RIP:912797982917816341> Twój rekord został zapisany!")
+MSG_MISTAKE = ("Pomyliłeś się! <:AlterOMG:1587134856951767160> Spróbuj ponownie w przyszłym tygodniu - albo "
+               "wcześniej, z Kluczem do wieży! <:AlterRIP:1587509896394576004> Twój rekord został zapisany!")
+MSG_TOO_SLOW = ("Niestety nie zdążyłeś! <a:AlterKolejka:1587501634261487709>  Spróbuj ponownie w przyszłym tygodniu - albo "
+                "wcześniej, z Kluczem do wieży! <:AlterRIP:1587509896394576004> Twój rekord został zapisany!")
 TOWER_URL = ("https://www.altermmo.pl/wp-content/uploads/alter0000_Huge_mystery_gloomy_tower_with_small_"
              "lights_inside._F_2fe81cd9-bff9-4bbe-af41-8101162ec6b9.png")
 
@@ -170,7 +170,7 @@ async def test_tower_image(game, monkeypatch, tmp_path):
     picture, card = game.channel.messages[-2:]
     assert picture.files == ["1.png"]
     embed = card.embeds[0]
-    assert embed.title == "<:AlterUp:846344753124999169> 1 piętro Wieży Śmierci! <:Loot:912797849916436570>"
+    assert embed.title == "<a:AlterLvlUp:1587502023165747210> 1 piętro Wieży Śmierci! <:AlterDrop:1587135311476035736>"
     # (No hint about collector's achievements any more: the floor roles were withdrawn.)
     assert embed.description == "Rozpoczynasz eksplorację Wieży Śmierci. Strzeż się!"
     assert embed.colour.value == 0xF00511
@@ -178,7 +178,7 @@ async def test_tower_image(game, monkeypatch, tmp_path):
     await tower.tower_image(game.scene(), 7)
     picture, card = game.channel.messages[-2:]
     assert picture.files == ["7.png"]
-    assert card.embeds[0].title == "<:AlterUp:846344753124999169> 7 piętro Wieży Śmierci! <:Loot:912797849916436570>"
+    assert card.embeds[0].title == "<a:AlterLvlUp:1587502023165747210> 7 piętro Wieży Śmierci! <:AlterDrop:1587135311476035736>"
     assert card.embeds[0].description == "Przechodzisz na kolejne piętro. Powodzenia!"
 
     # A missing picture does not stop the run.
@@ -347,7 +347,7 @@ async def test_floor_cleared(game_db, drops, monkeypatch):
     assert len(asked) == 4 and all(re.match(rf"^{n}\. \*\*O'Brien\*\*: ", p) for n, p in enumerate(asked, 1))
     assert all(requested_word(p) in dict(daily.MOB_ACTIONS) for p in asked)
     assert limits == [15, 4.0, 4.0, 4.0]                    # 15 s for the first word, then 8 / floor
-    assert channel.contains(f"Brawo <@{hunter.id}> <:ok:990161663053422592> Piętro zaliczone!")
+    assert channel.contains(f"Brawo <@{hunter.id}> <:AlterGit:1587135193158787173> Piętro zaliczone!")
     assert re.search(r"Zabicie potwora zajęło: \d+\.\d\d sekundy! Jedna tura zajęła średnio \d+\.\d\d sekundy!",
                      channel.transcript)
     assert drops == [(0, hunter.id, 0.0)]
@@ -841,13 +841,13 @@ async def test_wieza_command_rules(game, monkeypatch):
     await bot.state.set_boss_phase(BossPhase.PRE_SPAWN)
     await command.callback(cog, ctx)
     assert game.channel.messages[-1].content == (
-        "Zaraz pojawi się prawdziwe wyzwanie <:MonkaS:882181709100097587> Gdy to się stanie, kliknij "
+        "Zaraz pojawi się prawdziwe wyzwanie <:AlterAtak:1587134807391871087> Gdy to się stanie, kliknij "
         "**Zaatakuj** pod bossem albo wpisz **!zaatakuj**, żeby stawić mu czoła.")
     await bot.state.set_boss_phase(BossPhase.VISIBLE)
     await command.callback(cog, ctx)
     assert game.channel.messages[-1].content == (
         "Nie możesz ruszyć na eksplorację Wieży Śmierci, na Twojej drodze stoi boss "
-        "<:MonkaS:882181709100097587> Kliknij **Zaatakuj** pod bossem albo wpisz **!zaatakuj**, "
+        "<:AlterAtak:1587134807391871087> Kliknij **Zaatakuj** pod bossem albo wpisz **!zaatakuj**, "
         "żeby stawić mu czoła.")
     assert len(game.channel.bot_messages) == before + 2
     for phase in (BossPhase.ENGAGED, BossPhase.FIGHTING):
@@ -868,7 +868,7 @@ async def test_wieza_command_rules(game, monkeypatch):
     stamp = int(daily.next_season_end().timestamp())                  # the weekly reset: Monday 15:00
     assert game.channel.messages[-1].content == (
         f"Drzwi Wieży Śmierci ani drgną. Otworzą się ponownie <t:{stamp}:R> - chyba że ktoś ma **Klucz do "
-        "wieży** <:Bedge:970576892874854400>")                          # (no database here: no keys)
+        "wieży** <a:AlterKolejka:1587501634261487709>")                          # (no database here: no keys)
     assert game.channel.messages[-1].view is None and len(runs) == 2
 
     # Busy with something else: the guard answers with the notice, nothing starts.
@@ -1038,7 +1038,7 @@ async def test_the_closed_door_shows_the_key_and_its_button(game_db, runs):
     assert await tower.start_tower(game_db.scene(ola)) is False
     assert last(game_db) == tower.cooldown_text() == (
         f"Drzwi Wieży Śmierci ani drgną. Otworzą się ponownie <t:{stamp}:R> - chyba że ktoś ma **Klucz do "
-        "wieży** <:Bedge:970576892874854400>")
+        "wieży** <a:AlterKolejka:1587501634261487709>")
     assert game_db.channel.messages[-1].view is None
 
     # With keys: how many, and the "Użyj klucza" button (his own, it survives a restart).

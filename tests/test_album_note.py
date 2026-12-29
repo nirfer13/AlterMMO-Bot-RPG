@@ -535,7 +535,7 @@ async def test_a_mythic_egg_is_announced_and_then_noted(game_db, monkeypatch):
     ala = game.add_member("Ala", roles=[PATRON])
     assert await pets.assign_pet(game.scene(), ala) is True
     texts = [message.content for message, _ in sent]
-    assert texts[0] == f"Łowca <@{ala.id}> zdobył mitycznego towarzysza! <:POGGERS:936907543849078844>"
+    assert texts[0] == f"Łowca <@{ala.id}> zdobył mitycznego towarzysza! <a:AlterHype:1587501588577001603>"
     (message,) = notes(sent)
     assert sent[-1][0] is message.message                                     # after everything else of the egg
     assert message.content.endswith("w albumie brakuje: Jajko, Poziom 1, Poziom 2, Poziom 3.")

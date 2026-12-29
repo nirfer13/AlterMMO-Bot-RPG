@@ -346,7 +346,7 @@ _fanouts: deque[tuple[float, float]] = deque(maxlen=FANOUT_SAMPLES)
 #: (raise ``FightInterrupted`` / end the activity without punishing the player).
 MAX_CONSECUTIVE_DISRUPTIONS = 3
 
-MSG_DISRUPTED = ("Wykryto laga po stronie Discorda <:Sadge:936907659142111273> "
+MSG_DISRUPTED = ("Wykryto laga po stronie Discorda <:AlterOMG:1587134856951767160> "
                  "Ta tura się nie liczy - graj dalej!")
 
 

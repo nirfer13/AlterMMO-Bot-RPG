@@ -98,7 +98,7 @@ MSG_NONE = "Nie masz mikstury: **{name}**, <@{player_id}>."
 MSG_OFF = "Mikstury są chwilowo niedostępne, <@{player_id}>."
 MSG_AGAIN = ("Ta mikstura już w Tobie buzuje, <@{player_id}> - druga taka sama poczeka, aż stoczysz kolejną walkę.")
 MSG_DRUNK = "🧪 <@{player_id}> wypija miksturę: **{name}**. Działa w następnej walce (+{bonus}%)."
-MSG_FAILED = "Coś poszło nie tak, <@{player_id}> <:Sadge:936907659142111273> Mikstura została w buteleczce."
+MSG_FAILED = "Coś poszło nie tak, <@{player_id}> <:AlterOMG:1587134856951767160> Mikstura została w buteleczce."
 #: Before the countdown of a fight in which potions work.
 MSG_FELT = "🧪 Mikstury działają: {who}"
 LOG_UNSURE = ("Nie wiadomo, czy mikstura ({name}) gracza <@{player_id}> została zabrana - baza danych nie odpowiedziała "

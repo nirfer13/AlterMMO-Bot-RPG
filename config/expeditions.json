@@ -5,7 +5,7 @@
         {
             "id": "loch",
             "weight": 1,
-            "title": "<:MonkaS:882181709100097587> Zapomniany loch! <a:PeepoRiot:1067317732942565416>",
+            "title": "<a:AlterRogue:1587501870954586182> Zapomniany loch! <a:AlterBunt:1587501708693610607>",
             "description": "Pod ruinami starego zamku odsłoniły się kamienne schody prowadzące w głąb ziemi, a z dołu dobiega brzęk łańcuchów... Czy odważycie się zejść?\n\n*Kliknij „Zejdź do lochu”, jeśli chcesz wziąć udział.*",
             "button": "Zejdź do lochu",
             "emoji": "⛓️",
@@ -22,7 +22,7 @@
         {
             "id": "twierdza",
             "weight": 1,
-            "title": "<:MonkaS:882181709100097587> Opuszczona twierdza! <a:PeepoRiot:1067317732942565416>",
+            "title": "<a:AlterRogue:1587501870954586182> Opuszczona twierdza! <a:AlterBunt:1587501708693610607>",
             "description": "Brama dawno opuszczonej twierdzy stoi otworem, a na jej murach ktoś zapalił pochodnie... Czy odważycie się przekroczyć jej próg?\n\n*Kliknij „Wkrocz do twierdzy”, jeśli chcesz wziąć udział.*",
             "button": "Wkrocz do twierdzy",
             "emoji": "🏰",
@@ -39,7 +39,7 @@
         {
             "id": "swiatynia",
             "weight": 1,
-            "title": "<:MonkaS:882181709100097587> Zasypana świątynia! <a:PeepoRiot:1067317732942565416>",
+            "title": "<a:AlterRogue:1587501870954586182> Zasypana świątynia! <a:AlterBunt:1587501708693610607>",
             "description": "Wiatr odsłonił spod wydm wrota zapomnianej świątyni. Ze środka wieje chłodem, a piasek na schodach jakby sam zsuwa się w ciemność... Czy odważycie się wejść?\n\n*Kliknij „Wejdź do świątyni”, jeśli chcesz wziąć udział.*",
             "button": "Wejdź do świątyni",
             "emoji": "🏛️",
@@ -56,7 +56,7 @@
         {
             "id": "grota",
             "weight": 1,
-            "title": "<:MonkaS:882181709100097587> Lodowa grota! <a:PeepoRiot:1067317732942565416>",
+            "title": "<a:AlterRogue:1587501870954586182> Lodowa grota! <a:AlterBunt:1587501708693610607>",
             "description": "Wśród śnieżycy majaczy wejście do skutej lodem groty, z której bije przenikliwy chłód... Czy odważycie się wejść do środka?\n\n*Kliknij „Wejdź do groty”, jeśli chcesz wziąć udział.*",
             "button": "Wejdź do groty",
             "emoji": "❄️",
@@ -73,7 +73,7 @@
         {
             "id": "bagna",
             "weight": 1,
-            "title": "<:MonkaS:882181709100097587> Przeklęte bagna! <a:PeepoRiot:1067317732942565416>",
+            "title": "<a:AlterRogue:1587501870954586182> Przeklęte bagna! <a:AlterBunt:1587501708693610607>",
             "description": "Nad bagnami tańczą błędne ogniki, a w gęstej mgle coś cicho bulgocze... Czy odważycie się tam wejść?\n\n*Kliknij „Wejdź na bagna”, jeśli chcesz wziąć udział.*",
             "button": "Wejdź na bagna",
             "emoji": "🐸",

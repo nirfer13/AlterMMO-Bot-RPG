@@ -220,7 +220,7 @@ async def test_the_question_names_its_player_and_tells_anybody_else_privately(ga
     clicks(game, ala, right, delay=0.05)
     await wordquiz.play(game.scene(), wordquiz.SPELLING, ala)
     (posted,) = questions_posted(game)
-    assert posted.text.startswith(f"✍️ {ala.mention}, **jak to się pisze?**")
+    assert posted.text.startswith(f"<a:AlterPisarz:1587508068827271209> {ala.mention}, **jak to się pisze?**")
     assert posted.allowed_mentions is not None and not posted.allowed_mentions.users       # named, not pinged
     interaction = await refused[0]
     assert interaction.whispers == [wordquiz.MSG_NOT_YOURS.format(player_id=ala.id)] and not interaction.public

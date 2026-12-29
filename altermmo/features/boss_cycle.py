@@ -118,12 +118,12 @@ MSG_WIND = ("Wiatr wzmaga się coraz mocniej, z oddali słychać ryk, "
             "a ziemią targają coraz mocniejsze wstrząsy... <:MonkaS:882181709100097587>")
 MSG_NOT_ATTACKABLE = "Nie możesz zaatakować bossa, poczekaj na pojawienie się kolejnego <@{user_id}>!"
 MSG_FIGHT_INTERRUPTED_STAYS = ("Wystąpił problem techniczny i walka została przerwana "
-                               "<:Sadge:936907659142111273> Boss wciąż tu jest - kliknij **Zaatakuj** "
+                               "<:AlterOMG:1587134856951767160> Boss wciąż tu jest - kliknij **Zaatakuj** "
                                "albo wpisz **!zaatakuj**, żeby spróbować ponownie!")
 #: Somebody else clicked "Zaatakuj" / typed !zaatakuj under a deity: only its summoner may face it
 #: (owner, 2026-12-01: "zaatakować może tylko ten, co przywołał Kronikarza").
 MSG_DEITY_NOT_YOURS = "🌌 To bóstwo przywołał <@{player_id}> - tylko on może się z nim zmierzyć."
-MSG_BOSS_TAKEN = "Ktoś już walczy z tym bossem - poczekaj na kolejnego! <:Bedge:970576892874854400>"
+MSG_BOSS_TAKEN = "Ktoś już walczy z tym bossem - poczekaj na kolejnego! <a:AlterKolejka:1587501634261487709>"
 #: A click in the split second between somebody's attack and the message where the
 #: others sign up (the party panel of a legendary boss / the minute for a rival).
 MSG_PARTY_GATHERS = ("Ktoś zaatakował bossa ułamek sekundy przed Tobą. Za moment pojawi się tu panel "
@@ -140,16 +140,16 @@ MSG_DECIDED_FIGHT_BROKE = ("Walka z bossem była już rozstrzygnięta, ale przer
                            "albo wydawaniu nagród (`{error}`). Boss NIE wraca (z jednym bossem walczy się raz) - "
                            "sprawdź w logu, czy nagród nie trzeba przyznać ręcznie.")
 MSG_FIGHT_INTERRUPTED_GONE = ("Wystąpił problem techniczny i walka została przerwana "
-                              "<:Sadge:936907659142111273> Boss pojawi się później!")
+                              "<:AlterOMG:1587134856951767160> Boss pojawi się później!")
 MSG_BOSS_LEFT = ("Nikt nie odważył się stanąć do walki... Potwór odchodzi znudzony. "
-                 "Boss pojawi się później! <:RIP:912797982917816341>")
+                 "Boss pojawi się później! <:AlterRIP:1587509896394576004>")
 MSG_SUMMONED_LEFT = ("Nikt nie odważył się stanąć do walki... Przywołany potwór rozpływa się w powietrzu, "
                      "bo z oddali nadciąga już coś innego <:MonkaS:882181709100097587>")
 #: A boss of a Zwój przywołania that nobody attacked for ``timings.scroll_boss_stay`` (owner, 2026-11-26):
 #: it leaves whatever the schedule says, and the scroll is lost.
 MSG_SCROLL_BOSS_LEFT = ("Nikt nie odważył się stanąć do walki... Przywołana bestia ziewa, rozpływa się w kłębach "
                         "dymu i wraca tam, skąd przyszła. Zwój przywołania obrócił się w popiół "
-                        "<:RIP:912797982917816341>")
+                        "<:AlterRIP:1587509896394576004>")
 #: The scroll of a boss nobody had claimed yet goes back when the boss vanished for a technical reason
 #: (a restart that could not bring it back, !ResetBoss, !stopSpawnBoss...): to the player, only while
 #: the boss channel is quiet; the owner is always told.
@@ -162,7 +162,7 @@ LOG_SCROLL_NOT_REFUNDED = ("Zwój przywołania gracza <@{player_id}> NIE wróci�
 #: A deity (the Cząstka Boga's, ``features/deity.py``) nobody faced within its stay: it leaves like a scroll
 #: boss, with words of its own, and the Cząstka is lost (the scroll boss's rule).  ``{name}``: the deity.
 MSG_DEITY_LEFT = ("Nikt nie odważył się stanąć przed bóstwem... **{name}** odwraca wzrok od tego świata i znika "
-                  "w mroku między gwiazdami. Cząstka Boga zgasła na zawsze <:RIP:912797982917816341>")
+                  "w mroku między gwiazdami. Cząstka Boga zgasła na zawsze <:AlterRIP:1587509896394576004>")
 #: The Cząstka Boga of a deity that vanished unclaimed for a technical reason goes back (as the scroll).
 MSG_PARTICLE_REFUNDED = ("🌟 Bóstwo przywołane Twoją Cząstką Boga zniknęło z przyczyn technicznych, zanim ktokolwiek "
                          "stanął do walki, <@{player_id}> - Cząstka Boga wraca do Twojej sakwy.")

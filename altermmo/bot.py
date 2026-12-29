@@ -97,7 +97,7 @@ EXTENSIONS: tuple[str, ...] = (
 )
 
 #: Answer to a command used again too early; ``{when}`` is Discord's live countdown (``ui.when``).
-MSG_COOLDOWN = "Poczekaj na odnowienie komendy! Spróbuj ponownie {when} <:Bedge:970576892874854400>"
+MSG_COOLDOWN = "Poczekaj na odnowienie komendy! Spróbuj ponownie {when} <a:AlterKolejka:1587501634261487709>"
 
 
 def cooldown_text(retry_after: float) -> str:
@@ -722,13 +722,13 @@ class AlterBot(commands.Bot):
         if isinstance(original, DatabaseUnavailable):
             log.error("Command %s failed: database unavailable (%s)", ctx.command, original)
             await self._reply(ctx, "Baza danych jest chwilowo niedostępna. Spróbuj ponownie za moment "
-                                   "<:Sadge:936907659142111273>")
+                                   "<:AlterOMG:1587134856951767160>")
             return
 
         log.error("Unhandled error in command %s (author %s): %s",
                   ctx.command, ctx.author, "".join(traceback.format_exception(original)))
         await self._reply(ctx, "Coś poszło nie tak przy tej komendzie. Spróbuj ponownie za chwilę "
-                               "<:Sadge:936907659142111273>")
+                               "<:AlterOMG:1587134856951767160>")
         await self.log_to_owner(f"Błąd komendy `{ctx.command}` ({ctx.author}): "
                                 f"`{type(original).__name__}: {original}`")
 

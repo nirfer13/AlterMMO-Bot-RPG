@@ -119,16 +119,16 @@ MSG_TOO_FEW = ("Nikt nie stanął do obrony... Zbóje odjechali z całym wozem z
 MSG_TOO_FEW_SOME = ("Obrońców jest za mało ({count}/{min}) - w pojedynkę nie da się powstrzymać całej bandy. "
                     "Zbóje odjechali z wozem zapasów. <:Sadge:936907659142111273>")
 MSG_START = ("Do obrony wioski stają: {names}!\nKażdy walczy w swoim tempie - po dobrym słowie od razu "
-             "przychodzi następny zbój. Szukajcie swoich imion! <:PepoG:790963160528977980>")
+             "przychodzi następny zbój. Szukajcie swoich imion! <:AlterAtak:1587134807391871087>")
 MSG_FIRST = "**Zbóje atakują!** Na każde słowo masz **{seconds} s**."
 LINE = "{emoji} **{name}**, {threat}! Wpisz **{word}**"
 LINE_HIT = "💥 **{name}** obrywa {hearts}"
 LINE_OUT = "☠️ **{name}** pada!"
 LINE_DONE = "🛡️ **{name}** odparł(a) wszystkich swoich zbójów!"
 MSG_WON = ("Zbóje uciekają w las, gubiąc po drodze łupy! Wioska ocalona dzięki: {names}. "
-           "<:POGGERS:936907543849078844>")
+           "<a:AlterHype:1587501588577001603>")
 MSG_LOST = ("Obrońcy padli jeden po drugim... Zbóje odjeżdżają z wozem pełnym zapasów, "
-            "a wioska liczy straty. <:RIP:912797982917816341>")
+            "a wioska liczy straty. <:AlterRIP:1587509896394576004>")
 MSG_CAP = "⌛ Zbóje rozpierzchają się - walka dobiegła końca."
 MSG_FIGHT_BROKEN = "Walka została przerwana przez kłopoty z Discordem - kto stoi na nogach, ten obronił wioskę."
 HEART, LOST_HEART = "❤️", "🤍"  # (a black heart is invisible on Discord's dark theme)

@@ -247,7 +247,7 @@ async def test_a_mythic_egg_goes_to_the_side_then_the_pouch_then_the_stable(game
     assert (egg["type"], egg["quality"], egg["pet_lvl"], egg["variant"]) == ("Nereth", "Mythic", 0, "0")
     assert (egg["mythic"], egg["ultra_shiny"], egg["shiny"]) == (True, True, True)
     assert game.channel.contains(
-        f"Łowca <@{ala.id}> zdobył mitycznego towarzysza! <:POGGERS:936907543849078844>")   # (no species)
+        f"Łowca <@{ala.id}> zdobył mitycznego towarzysza! <a:AlterHype:1587501588577001603>")   # (no species)
 
     assert await pets.give_mythic_egg(game.scene(ala), ala, "Void") is True
     row = await owner_row(db, ala.id)

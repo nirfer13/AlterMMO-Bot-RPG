@@ -233,10 +233,10 @@ MSG_GOT_LEVEL = "✅ awans: {name} · poziom {old} → {new}"
 MSG_GOT_NO_LEVEL_MAX = "➖ awans: Twój towarzysz ma już najwyższy poziom"
 MSG_GOT_NO_LEVEL_NONE = "➖ awans: nie masz przy sobie towarzysza"
 MSG_GOT_NO_LEVEL_AWAY = "➖ awans: Twój towarzysz jest na zleceniu"
-MSG_GOT_FAILED = ("⚠️ Nie udało się przyznać: {what} <:Sadge:936907659142111273> Administracja dostała już znać "
+MSG_GOT_FAILED = ("⚠️ Nie udało się przyznać: {what} <:AlterOMG:1587134856951767160> Administracja dostała już znać "
                   "i przyzna to ręcznie.")
 MSG_BEING_PAID = "*Łup jest właśnie wypłacany...*"
-MSG_PAYMENT_UNKNOWN = ("⚠️ Wypłata łupu została przerwana <:Sadge:936907659142111273> Administracja dostała już "
+MSG_PAYMENT_UNKNOWN = ("⚠️ Wypłata łupu została przerwana <:AlterOMG:1587134856951767160> Administracja dostała już "
                        "znać i sprawdzi, co udało się przyznać.")
 MSG_EGG_LIST = "🥚 **Jaja z tej wyprawy:**"
 MSG_EGG_LINE = "{number}. jajo {fate}"
@@ -277,10 +277,10 @@ MSG_CLOSED = "Kopalnia jest już zamknięta."
 MSG_TAKEN = "Do kopalni schodzi tylko jedna osoba, a wejście jest już zajęte <:Sadge:936907659142111273>"
 MSG_NOTHING_CHANGED = "*Nic się nie zmieniło - wybierz jeszcze raz.*"
 MSG_TOO_LATE = "*Kopalnia zamknęła się w międzyczasie - o tym jaju zdecydowano już bez Ciebie.*"
-MSG_EGG_FAILED = ("⚠️ Zapis jaja przerwał błąd <:Sadge:936907659142111273> Administracja dostała już znać i "
+MSG_EGG_FAILED = ("⚠️ Zapis jaja przerwał błąd <:AlterOMG:1587134856951767160> Administracja dostała już znać i "
                   "sprawdzi, co się z nim stało.")
 MSG_ALBUM_FAILED = ("⚠️ Nie udało się zapisać w albumie, więc nic nie zostało poświęcone "
-                    "<:Sadge:936907659142111273> Wybierz jeszcze raz.")
+                    "<:AlterOMG:1587134856951767160> Wybierz jeszcze raz.")
 
 MSG_SWAP_PICK = ("<@{player_id}>, wybierz towarzysza ze stajni, którego miejsce zajmie jajo. **Wybrany towarzysz "
                  "zostanie poświęcony** - zapytam jeszcze dwa razy.")

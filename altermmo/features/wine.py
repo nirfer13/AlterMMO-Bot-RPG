@@ -59,7 +59,7 @@ MSG_AGAIN = ("Jeszcze czujesz poprzedni kielich, <@{player_id}> - drugi poczeka,
              "przeciwnikiem.")
 #: Public: the wine, not what it does.
 MSG_DRUNK = "🍷 <@{player_id}> powoli sączy **100-letnie wino**. Ktoś się jeszcze zdziwi..."
-MSG_FAILED = "Coś poszło nie tak, <@{player_id}> <:Sadge:936907659142111273> Wino zostało w butelce."
+MSG_FAILED = "Coś poszło nie tak, <@{player_id}> <:AlterOMG:1587134856951767160> Wino zostało w butelce."
 #: Before the countdown of a fight in which a glass works (``{names}``: the drinkers).
 MSG_FELT = "🍷 Od {names} wciąż czuć stuletnie wino..."
 MSG_PRIZE = "🍷 Stasiek wciska <@{player_id}> do ręki zakurzoną butelkę - **100-letnie wino**! "

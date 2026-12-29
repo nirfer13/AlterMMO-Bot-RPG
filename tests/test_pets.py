@@ -24,7 +24,7 @@ from fakes import FakeMember, FakeMessage, FakeRole
 PATRON = patrons.PATRON_ROLES[0]
 ASK = "albo wpisz **!potwierdzam**."
 ALONE = "Niestety jesteś sam jak palec na tym świecie"
-PEPOG = "<:PepoG:790963160528977980>"
+PEPOG = "<:AlterGit:1587135193158787173>"
 ONE, TWO, THREE, FOUR, FIVE, SIX, SEVEN, EIGHT = pets.SKILL_EMOTES
 ACCEPT = pets.ACCEPT_EMOTE
 
@@ -454,7 +454,7 @@ async def test_mythic_egg_is_announced(game_db, monkeypatch):
     player = game_db.add_member("Ala")
     assert await pets.assign_pet(game_db.scene(), player) is True
     assert game_db.channel.messages[-1].content == (
-        f"Łowca <@{player.id}> zdobył mitycznego towarzysza! <:POGGERS:936907543849078844>")
+        f"Łowca <@{player.id}> zdobył mitycznego towarzysza! <a:AlterHype:1587501588577001603>")
     egg = await pet_row(game_db.bot.db, 1)
     assert (egg["type"], egg["quality"], egg["variant"]) == ("Void", "Mythic", "0")
     assert egg["mythic"] and egg["ultra_shiny"] and egg["shiny"]
@@ -464,7 +464,7 @@ async def test_mythic_egg_is_announced(game_db, monkeypatch):
     await pets.assign_pet(game_db.scene(), other)
     assert game_db.channel.messages[-1].content == (
         f"<@&985071779787730944>! Łowca <@{other.id}> zdobył mitycznego towarzysza! "
-        "<:POGGERS:936907543849078844>")
+        "<a:AlterHype:1587501588577001603>")
 
     # Discord failing on the announcement does not cost the player the egg.
     third = game_db.add_member("Ela")
@@ -980,7 +980,7 @@ async def test_advanced_reroll_allows_three_stats_at_most(game_db):
     await game_db.click(menu, player, "pet:skip-accept")
     assert await asyncio.wait_for(task, 5) is False
     assert game_db.channel.messages[-1].content == (
-        "Wybrałeś za dużo statystyk. Można pominąć **maksymalnie 3**! <:madge:882184635474386974>")
+        "Wybrałeś za dużo statystyk. Można pominąć **maksymalnie 3**! <:AlterMad:1587135092612927641>")
     assert not game_db.channel.contains(ASK) and await pet_row(game_db.bot.db, 5) == before
 
 
@@ -1079,7 +1079,7 @@ async def test_enlightenment_adds_talent_for_a_stone(game_db, monkeypatch):
     await db.execute("UPDATE PETOWNER SET REBIRTH_STONES = 2")
     assert await pets.enlight_pet(game_db.scene(player), player) is False          # talent 9: the top
     assert game_db.channel.messages[-1].content == (
-        f"Twój towarzysz osiągnął już talent **Boski** <@{player.id}> <:prayge:1063891597760139304> Wyżej "
+        f"Twój towarzysz osiągnął już talent **Boski** <@{player.id}> <a:AlterProsze:1587501455219363922> Wyżej "
         "sięgają już tylko bogowie.")
     await db.execute("UPDATE PETS SET PET_LVL = 2, PET_SKILLS = 3")
     assert await pets.enlight_pet(game_db.scene(player), player) is False
@@ -1148,7 +1148,7 @@ async def test_the_feather_enlightens_a_talent_7_or_8_pet_once_more(game_db, mon
     await items.take(game_db.bot, player.id, "feather")
     assert await pets.enlight_pet(game_db.scene(player), player) is False
     assert game_db.channel.messages[-1].content == (
-        f"Twój towarzysz już dostąpił oświecenia <@{player.id}> <:prayge:1063891597760139304> Wyżej wzniesie go "
+        f"Twój towarzysz już dostąpił oświecenia <@{player.id}> <a:AlterProsze:1587501455219363922> Wyżej wzniesie go "
         "tylko 🪶 **Pióro Żar-ptaka**: za pióro i **2 Kamienie olśnienia** zyska jeszcze jeden talent. Wpisz "
         "**!przedmioty**, żeby sprawdzić, co nosisz.")
     assert game_db.channel.count(ASK) == asked and (await pet_row(db, 5))["pet_skills"] == 8
@@ -1287,7 +1287,7 @@ async def test_discard_without_a_pet_does_not_block_the_command(game_db, sacrifi
         assert await pets.discard_pet(game_db.scene(player)) is False
     await add_owner(db, player.id, 0, pet_id_alt1=6)
     assert await pets.discard_pet(game_db.scene(player)) is False
-    assert game_db.channel.count("Przecież jesteś sam... <:madge:882184635474386974>") == 3
+    assert game_db.channel.count("Przecież jesteś sam... <:AlterMad:1587135092612927641>") == 3
     assert not game_db.channel.contains("Już czekam") and not game_db.channel.contains(ASK)
     assert sacrifices == []
 
@@ -1350,7 +1350,7 @@ async def test_naming(game_db, monkeypatch):
     assert await pets.name_pet(scene, "Burek") is False
     await add_owner(db, player.id, 0)
     assert await pets.name_pet(scene, "Burek") is False
-    assert game_db.channel.count("Przecież jesteś sam... <:madge:882184635474386974>") == 2
+    assert game_db.channel.count("Przecież jesteś sam... <:AlterMad:1587135092612927641>") == 2
 
     await db.execute("UPDATE PETOWNER SET PET_ID = 5")
     await add_pet(db, 5)
@@ -1359,7 +1359,7 @@ async def test_naming(game_db, monkeypatch):
     assert await pets.name_pet(scene, "O'Neil; DROP TABLE PETS;--") is True
     row = await pet_row(db, 5)
     assert row["pet_name"] == "O'Neil; DROP TABLE PETS;--" and row["shiny"] is False and ranges == [(0, 100)]
-    assert scene.message.reactions == ["<:peepoBlush:984769061340737586>"]
+    assert scene.message.reactions == ["<:AlterLove:1587135675600212009>"]
     assert not game_db.channel.contains("wdzięcznego")
 
     rig(monkeypatch, randint=85)
@@ -1368,7 +1368,7 @@ async def test_naming(game_db, monkeypatch):
     assert row["pet_name"] == "Ż" * 255 and row["shiny"] is True
     assert game_db.channel.messages[-1].content == (
         "Towarzysz wygląda na bardzo wdzięcznego i dostrzegasz, że wygląda jakoś inaczej "
-        "<:Susge:973591024322633858>")
+        "<a:AlterMag:1587501826482372608>")
     assert (await pet_row(db, 6))["pet_name"] == "Towarzysz"
 
 
@@ -1387,7 +1387,7 @@ async def test_store_and_take_out(game_db):
     assert await pets.store_pet(scene, "1") is True                         # slot 1 was NULL
     assert await slots() == [0, 5, None, 0, 0]
     assert game_db.channel.messages[-1].content == (
-        "Towarzysz został ulokowany w stajni <:peepoBlush:984769061340737586>")
+        "Towarzysz został ulokowany w stajni <:AlterLove:1587135675600212009>")
     assert await pets.store_pet(scene, 2) is False
     assert game_db.channel.messages[-1].content == (
         f"Niestety nie posiadasz aktualnie żadnego peta, <@{player.id}>. Możesz sprawdzić swoją stajnie "
@@ -1402,12 +1402,12 @@ async def test_store_and_take_out(game_db):
     assert await pets.unstore_pet(scene, "4") is True
     assert await slots() == [5, 6, None, 0, 0]
     assert game_db.channel.messages[-1].content == (
-        "Towarzysz został wyciągnięty ze stajni <:peepoBlush:984769061340737586>")
+        "Towarzysz został wyciągnięty ze stajni <:AlterLove:1587135675600212009>")
     assert await pets.unstore_pet(scene, 1) is True
     assert await slots() == [6, 5, None, 0, 0]
     assert game_db.channel.messages[-1].content == (
         "Nowy towarzysz został wyciągnięty ze stajni, a stary został w niej schowany "
-        "<:peepoBlush:984769061340737586>")
+        "<:AlterLove:1587135675600212009>")
     for empty in (2, 3):
         assert await pets.unstore_pet(scene, empty) is False
         assert game_db.channel.messages[-1].content == (
@@ -1445,7 +1445,7 @@ async def test_stable_view(game_db):
     embed = last_embed(game_db)
     assert embed.title == "Stajnia" and embed.colour.value == 0x34cceb
     assert embed.description == (
-        f"Oto Twoja stajnia, <@{player.id}> <:peepoBlush:984769061340737586>\n\n"
+        f"Oto Twoja stajnia, <@{player.id}> <:AlterLove:1587135675600212009>\n\n"
         "🐾 **Przy Tobie**\n"
         "**O'Burek** · Smok · poziom 3\n\n"
         "🐴 **W stajni**\n"
@@ -1758,7 +1758,7 @@ async def test_naming_cooldown_counts_only_successful_namings(game_db, cog, monk
     await run(game_db, player, "!nazwij")                                # no name: usage hint, no cooldown
     assert game_db.channel.messages[-1].content.startswith("Niepoprawne użycie komendy.")
     await run(game_db, player, "!nazwij Burek")                          # no pet: no cooldown either
-    assert game_db.channel.messages[-1].content == "Przecież jesteś sam... <:madge:882184635474386974>"
+    assert game_db.channel.messages[-1].content == "Przecież jesteś sam... <:AlterMad:1587135092612927641>"
 
     await add_owner(db, player.id, 5)
     await add_pet(db, 5)
@@ -1953,7 +1953,7 @@ async def test_the_hooks_of_a_new_egg_never_raise(game_db, monkeypatch):
     assert len(game.channel.messages) == before                                # a quiet channel: no word
     await pets.after_new_egg(scene, None, ala.id, 1, egg, False, False, announce=True)   # (he left the server)
     assert game.channel.messages[-1].content == (
-        f"Łowca <@{ala.id}> zdobył mitycznego towarzysza! <:POGGERS:936907543849078844>")
+        f"Łowca <@{ala.id}> zdobył mitycznego towarzysza! <a:AlterHype:1587501588577001603>")
 
     async def broken(*args, **kwargs):
         raise RuntimeError("boom")

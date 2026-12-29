@@ -831,7 +831,7 @@ MSG_NO_REVIVE_SCROLL = ("Nie masz żadnego **Zwoju wskrzeszenia**, <@{reviver}>.
 #: Somebody else is reading a scroll over the same hunter right now (one scroll per fallen hunter).
 MSG_REVIVE_TAKEN = ("Nad tym łowcą ktoś już odczytuje **Zwój wskrzeszenia**, <@{reviver}> - Twój zostaje w "
                     "sakwie.")
-MSG_REVIVE_FAILED = ("Słowa zwoju rozwiały się bez echa, <@{reviver}> <:Sadge:936907659142111273> Zwój wskrzeszenia "
+MSG_REVIVE_FAILED = ("Słowa zwoju rozwiały się bez echa, <@{reviver}> <:AlterOMG:1587134856951767160> Zwój wskrzeszenia "
                      "wrócił do Twojej sakwy, a administracja dostała już znać.")
 #: To the owner (with a ping).
 LOG_REVIVE_FAILED = ("Zwój wskrzeszenia: nie udało się zdjąć roli poległego łowcy graczowi <@{target}> (odczytał go "

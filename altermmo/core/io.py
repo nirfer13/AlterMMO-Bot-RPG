@@ -389,7 +389,8 @@ async def safe_react(message: discord.Message | None, emoji: str) -> bool:
     if message is None:
         return False
     try:
-        await message.add_reaction(emoji)
+        # An animated "<a:name:id>": Discord names the emoji of a reaction "name:id", which PartialEmoji sends.
+        await message.add_reaction(discord.PartialEmoji.from_str(emoji) if emoji.startswith("<a:") else emoji)
         return True
     except asyncio.CancelledError:
         raise

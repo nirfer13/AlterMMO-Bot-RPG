@@ -45,7 +45,7 @@ from discord.ext import commands
 from . import challenge, io
 
 BUSY_NOTICE = ("Trwa teraz inne wydarzenie – spróbuj ponownie za chwilę "
-               "<:Bedge:970576892874854400>")
+               "<a:AlterKolejka:1587501634261487709>")
 
 #: Do not repeat the busy notice on a channel more often than this (seconds).
 _NOTICE_COOLDOWN = 20.0

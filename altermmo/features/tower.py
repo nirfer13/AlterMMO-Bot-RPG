@@ -84,16 +84,16 @@ TOWER_COLOUR = 0xFF0019
 #: The rules before a floor: one short line each (owner, 2026-12-01: "w bardziej przystępnej formie"), in
 #: the style of ``boss.MSG_SINGLE_START`` ("- " bullets, the whole rule bold, no emoji in front).
 MSG_FIGHT_START = ("Rozpoczyna się walka w Wieży Śmierci, <@{user_id}>! Każde piętro to coraz trudniejszy "
-                   "boss do pokonania <:REEeee:790963160495947856>!\n"
+                   "boss do pokonania <a:AlterWar:1587501917913874555>!\n"
                    "- **Wpisuj pojawiające się słowa jak najszybciej**\n"
                    "- **Wielkość liter nie ma znaczenia**\n"
                    "- **Słowa wpisuj bez spacji**\n\n"
                    "Przygotuj się!")
-MSG_FLOOR_CLEARED = "Brawo <@{user_id}> <:ok:990161663053422592> Piętro zaliczone!"
-MSG_MISTAKE_LOST = ("Pomyliłeś się! <:PepeHands:783992337377918986> Spróbuj ponownie w przyszłym tygodniu - albo "
-                    "wcześniej, z Kluczem do wieży! <:RIP:912797982917816341> Twój rekord został zapisany!")
-MSG_TOO_SLOW_LOST = ("Niestety nie zdążyłeś! <:Bedge:970576892874854400>  Spróbuj ponownie w przyszłym "
-                     "tygodniu - albo wcześniej, z Kluczem do wieży! <:RIP:912797982917816341> Twój rekord został "
+MSG_FLOOR_CLEARED = "Brawo <@{user_id}> <:AlterGit:1587135193158787173> Piętro zaliczone!"
+MSG_MISTAKE_LOST = ("Pomyliłeś się! <:AlterOMG:1587134856951767160> Spróbuj ponownie w przyszłym tygodniu - albo "
+                    "wcześniej, z Kluczem do wieży! <:AlterRIP:1587509896394576004> Twój rekord został zapisany!")
+MSG_TOO_SLOW_LOST = ("Niestety nie zdążyłeś! <a:AlterKolejka:1587501634261487709>  Spróbuj ponownie w przyszłym "
+                     "tygodniu - albo wcześniej, z Kluczem do wieży! <:AlterRIP:1587509896394576004> Twój rekord został "
                      "zapisany!")
 MSG_NO_RECORD = "Jeszcze nie udało Ci się zeksplorować Wieży Śmierci.\n"
 
@@ -101,7 +101,7 @@ LOG_WEEKLY_RESET = "Zresetowano cooldown na weekly tower."
 
 # New in v2 (the legacy bot had no notion of a run broken by technical problems).
 MSG_TOWER_INTERRUPTED = ("Eksploracja Wieży Śmierci została przerwana z powodu problemów technicznych "
-                         "<:Sadge:936907659142111273>")
+                         "<:AlterOMG:1587134856951767160>")
 MSG_ATTEMPT_RETURNED = ("<@{user_id}>, z powodu problemów technicznych Twoja wyprawa do Wieży Śmierci się "
                         "nie liczy - możesz spróbować ponownie w tym tygodniu!")
 #: The run broke after floors were already rewarded: it counts (owner's rule of 2026-11-20 -
@@ -113,20 +113,20 @@ LOG_RUN_CUT_SHORT = ("Wyprawa <@{user_id}> do Wieży Śmierci została przerwana
                      "druga wyprawa wydałaby je ponownie). Jeśli chcesz, wynagrodź gracza ręcznie.")
 
 # Answers of ``!wieża`` (moved here from cogs/tower.py: the hub panel runs the same command).
-MSG_BOSS_COMING = ("Zaraz pojawi się prawdziwe wyzwanie <:MonkaS:882181709100097587> Gdy to się stanie, "
+MSG_BOSS_COMING = ("Zaraz pojawi się prawdziwe wyzwanie <:AlterAtak:1587134807391871087> Gdy to się stanie, "
                    "kliknij **Zaatakuj** pod bossem albo wpisz **!zaatakuj**, żeby stawić mu czoła.")
 MSG_BOSS_HERE = ("Nie możesz ruszyć na eksplorację Wieży Śmierci, na Twojej drodze stoi boss "
-                 "<:MonkaS:882181709100097587> Kliknij **Zaatakuj** pod bossem albo wpisz **!zaatakuj**, "
+                 "<:AlterAtak:1587134807391871087> Kliknij **Zaatakuj** pod bossem albo wpisz **!zaatakuj**, "
                  "żeby stawić mu czoła.")
 #: ``{when}``: Discord's live countdown to the weekly reset.  (Owner, 2026-11-26: with the hint
 #: that a Klucz do wieży opens the door again - :data:`MSG_ON_COOLDOWN_KEYS` for who has one.)
 MSG_ON_COOLDOWN = ("Drzwi Wieży Śmierci ani drgną. Otworzą się ponownie {when} - chyba że ktoś ma "
-                   "**Klucz do wieży** <:Bedge:970576892874854400>")
+                   "**Klucz do wieży** <a:AlterKolejka:1587501634261487709>")
 #: ... for a player who has keys (``{keys}``); the "Użyj klucza" button comes with it (``shortcuts.key_view``).
 MSG_ON_COOLDOWN_KEYS = ("Drzwi Wieży Śmierci ani drgną. Otworzą się ponownie {when} - ale masz **Klucz do "
                         "wieży** (sztuk: {keys})! Kliknij **Użyj klucza** albo wpisz **!klucz** 🗝️")
 # Only for a click (a typed !wieża stays silent during a boss fight, as before).
-MSG_BOSS_FIGHT = "Trwa walka z bossem - Wieża Śmierci musi poczekać <:MonkaS:882181709100097587>"
+MSG_BOSS_FIGHT = "Trwa walka z bossem - Wieża Śmierci musi poczekać <:AlterAtak:1587134807391871087>"
 
 # The Klucz do wieży (owner, 2026-11-26): ``!klucz`` / the "Użyj klucza" button (:func:`start_tower`
 # with ``use_key=True``).
@@ -135,7 +135,7 @@ MSG_KEY_USED = ("🗝️ <@{user_id}> przekręca w zamku **Klucz do wieży**. Zg
 MSG_KEY_KEPT = "Drzwi Wieży Śmierci są otwarte, <@{user_id}> - klucz zostaje w kieszeni."
 #: ``!klucz`` without a key while the door is closed for the player.
 MSG_NO_KEY = ("Nie masz przy sobie **Klucza do wieży**, <@{user_id}>. Drzwi Wieży Śmierci otworzą się ponownie "
-              "{when} <:Bedge:970576892874854400>")
+              "{when} <a:AlterKolejka:1587501634261487709>")
 #: To the owner (with a ping) when the database did not answer the taking of a key (taken or not: unknown).
 LOG_KEY_UNSURE = ("Nie wiadomo, czy Klucz do wieży gracza <@{user_id}> został zabrany - baza danych nie "
                   "odpowiedziała (`{error}`), wyprawa do Wieży się nie zaczęła. Sprawdź PLAYER_ITEMS i w razie "
@@ -236,7 +236,7 @@ async def tower_image(scene: "Scene", level: int) -> None:
     else:
         description = "Przechodzisz na kolejne piętro. Powodzenia!"
     embed = discord.Embed(
-        title=f"<:AlterUp:846344753124999169> {level} piętro Wieży Śmierci! <:Loot:912797849916436570>",
+        title=f"<a:AlterLvlUp:1587502023165747210> {level} piętro Wieży Śmierci! <:AlterDrop:1587135311476035736>",
         description=description, color=0xF00511)
 
     picture = ASSETS_DIR / "tower" / f"{level}.png"

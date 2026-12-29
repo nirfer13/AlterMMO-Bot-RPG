@@ -441,7 +441,7 @@ async def test_solo_hunt_won(game_db, loot, monkeypatch):
 
     channel = game_db.channel
     assert channel.contains(                                  # (one rule a line: owner, 2026-12-01)
-        f"Polowanie się rozpoczyna <@{hunter.id}> <:REEeee:790963160495947856>!\n"
+        f"Polowanie się rozpoczyna <@{hunter.id}> <:AlterAtak:1587134807391871087>!\n"
         "- **Wpisuj pojawiające się słowa jak najszybciej**\n- **Wielkość liter nie ma znaczenia**\n"
         "- **Słowa wpisuj bez spacji**\n\nPrzygotuj się!")
     assert channel.contains("Uwaga!!! 3... 2... 1...")
@@ -449,7 +449,7 @@ async def test_solo_hunt_won(game_db, loot, monkeypatch):
     assert len(asked) == 3 and all(re.match(rf"^{n}\. \*\*O'Brien\*\*: ", p) for n, p in enumerate(asked, 1))
     assert all(requested_word(p) in dict(daily.MOB_ACTIONS) for p in asked)
     assert limits == [15, 4.0, 4.0]
-    assert channel.contains(f"Brawo <@{hunter.id}> <:ok:990161663053422592> Potwór pokonany!")
+    assert channel.contains(f"Brawo <@{hunter.id}> <:AlterGit:1587135193158787173> Potwór pokonany!")
     assert re.search(r"Zabicie potwora zajęło: \d+\.\d\d sekundy! Jedna tura zajęła średnio \d+\.\d\d sekundy!",
                      channel.transcript)
     assert channel.messages[-1].embeds[0].title == "Drop - O'Brien"
@@ -495,11 +495,11 @@ async def test_party_hunt_won(game_db, monkeypatch):
     channel = game_db.channel
     mentions = f"<@{ala.id}> <@{ola.id}> <@{ela.id}> "
     assert channel.contains(
-        "Rozpoczęliście polowanie " + mentions + "<:REEeee:790963160495947856>!\n"
+        "Rozpoczęliście polowanie " + mentions + "<:AlterAtak:1587134807391871087>!\n"
         "- **Każdy wpisuje słowa przypisane do siebie**\n- **Wpisujcie je jak najszybciej**\n"
         "- **Wielkość liter nie ma znaczenia**\n- **Słowa wpisujcie bez spacji**\n\nPrzygotujcie się!")
     assert [re.match(r"^\d+\. \*\*(.+?)\*\*", p).group(1) for p in prompts(channel)] == ["Ala", "Ola", "Ela", "Ala"]
-    assert channel.contains("Brawo " + mentions + "<:ok:990161663053422592> Potwór pokonany!")
+    assert channel.contains("Brawo " + mentions + "<:AlterGit:1587135193158787173> Potwór pokonany!")
 
     assert not daily.is_gathering(channel)
 
@@ -588,8 +588,8 @@ async def test_mistake_loses_pays_the_player_monster_and_bans(game_db, monkeypat
 
     assert await daily.hunt_mobs(game_db.scene(ala), 1, True, patron) is False
     assert game_db.channel.messages[-1].content == (
-        "Pomyliłeś się! <:PepeHands:783992337377918986> Spróbuj ponownie jutro lub poczekaj na modlitwę "
-        "wspierających! <:RIP:912797982917816341>\n\n*Możesz również dołączyć do polowania innych graczy.*")
+        "Pomyliłeś się! <:AlterOMG:1587134856951767160> Spróbuj ponownie jutro lub poczekaj na modlitwę "
+        "wspierających! <:AlterRIP:1587509896394576004>\n\n*Możesz również dołączyć do polowania innych graczy.*")
     assert len(prompts(game_db.channel)) == 2
     # The player who posed as the monster gets rarity + 1 scrolls.
     assert (await owner_row(bot, patron.id))["reroll_scroll"] == 2
@@ -598,7 +598,7 @@ async def test_mistake_loses_pays_the_player_monster_and_bans(game_db, monkeypat
     assert dead in ala.roles and dead in ola.roles and dead not in patron.roles
     assert [m.content for m in game_db.notice_channel.messages] == [
         f"Na kanale <#970684202880204831> poległeś z ręki potwora <@{hunter.id}>, a groziło to banem... "
-        "<:RIP:912797982917816341> Musisz odpocząć od przygód aż do momentu zabicia następnego bossa."
+        "<:AlterRIP:1587509896394576004> Musisz odpocząć od przygód aż do momentu zabicia następnego bossa."
         for hunter in (ala, ola)]
     assert await bot.db.fetchval("SELECT count(*) FROM RANKING") == 0
     assert bot.owner_log == []
@@ -610,8 +610,8 @@ async def test_timeout_loses(game, skills, short_timeouts):
     game.auto_answer(hunter, silent_on_round=2)
     assert await daily.hunt_mobs(game.scene(hunter), 0, False, None) is False
     assert game.channel.messages[-1].content == (
-        "Niestety nie zdążyłeś! <:Bedge:970576892874854400> Odpocznij i spróbuj jutro! "
-        "<:RIP:912797982917816341>\n\n*Możesz również dołączyć do polowania innych graczy.*")
+        "Niestety nie zdążyłeś! <a:AlterKolejka:1587501634261487709> Odpocznij i spróbuj jutro! "
+        "<:AlterRIP:1587509896394576004>\n\n*Możesz również dołączyć do polowania innych graczy.*")
     assert bot.role(bot.ids.dead_hunter_role) not in hunter.roles     # no "ban the loser" modifier
     assert game.notice_channel.messages == [] and bot.owner_log == []
 
@@ -847,7 +847,7 @@ async def test_hunt_with_changed_commands_asks_only_for_the_new_words(game, skil
     assert not any(requested_word(p) in dict(daily.MOB_ACTIONS) for p in asked)
     assert not any("Boss" in p or "{" in p or "}" in p for p in asked)
     assert sum("Potwór" in p for p in asked) == 18        # 9 of the 13 prompts name the foe
-    assert game.channel.contains(f"Brawo <@{hunter.id}> <:ok:990161663053422592> Potwór pokonany!")
+    assert game.channel.contains(f"Brawo <@{hunter.id}> <:AlterGit:1587135193158787173> Potwór pokonany!")
 
 
 async def test_party_hunt_with_changed_commands(game, skills, monkeypatch):
@@ -869,7 +869,7 @@ async def test_party_hunt_with_changed_commands(game, skills, monkeypatch):
     assert prompts(game.channel) == [f"{n}. **{names[(n - 1) % 2]}**: {CHANGED_PROMPTS[word]}"
                                      for n, word in enumerate(words, 1)]
     assert set(ranges) == {(0, 12)}
-    assert game.channel.contains(f"Brawo <@{ala.id}> <@{ola.id}> <:ok:990161663053422592> Potwór pokonany!")
+    assert game.channel.contains(f"Brawo <@{ala.id}> <@{ola.id}> <:AlterGit:1587135193158787173> Potwór pokonany!")
 
 
 async def test_hunt_without_changed_commands_keeps_the_usual_words(game, skills, monkeypatch):
@@ -1008,7 +1008,7 @@ async def test_a_bait_lures_the_monster_one_step_up_and_is_used_once(game_db, sk
     assert card.description.startswith(f"Na polowaniu pojawił się {'rzadki' if fought == 1 else 'UNIKALNY'} "
                                        "potwór! ⚔️\n\n🪤 Przynęta zwabiła z puszczy groźniejszą bestię!")
     assert await baits(bot, ala) == 1 and daily.load_daily_from_file(bot, ala.id)   # the starter's attempt
-    assert game_db.channel.contains(f"Brawo <@{ala.id}> <:ok:990161663053422592> Potwór pokonany!")
+    assert game_db.channel.contains(f"Brawo <@{ala.id}> <:AlterGit:1587135193158787173> Potwór pokonany!")
     assert not bot.state.busy and bot.owner_log == []
 
 
@@ -1283,12 +1283,12 @@ async def test_polowanie_command_rules(game, monkeypatch):
     await bot.state.set_boss_phase(BossPhase.PRE_SPAWN)
     await command.callback(cog, ctx)
     assert game.channel.messages[-1].content == (
-        "Zaraz pojawi się prawdziwe wyzwanie <:MonkaS:882181709100097587> Gdy to się stanie, kliknij "
+        "Zaraz pojawi się prawdziwe wyzwanie <:AlterAtak:1587134807391871087> Gdy to się stanie, kliknij "
         "**Zaatakuj** pod bossem albo wpisz **!zaatakuj**, żeby stawić mu czoła.")
     await bot.state.set_boss_phase(BossPhase.VISIBLE)
     await command.callback(cog, ctx)
     assert game.channel.messages[-1].content == (
-        "Teraz pora na walkę z prawdziwym bossem, nie mieszaj się leszczyku <:madge:882184635474386974>")
+        "Teraz pora na walkę z prawdziwym bossem, nie mieszaj się leszczyku <:AlterMad:1587135092612927641>")
     assert len(game.channel.bot_messages) == before + 2
     for phase in (BossPhase.ENGAGED, BossPhase.FIGHTING):
         await bot.state.set_boss_phase(phase)
@@ -1307,7 +1307,7 @@ async def test_polowanie_command_rules(game, monkeypatch):
     await command.callback(cog, ctx)
     stamp = int(daily.next_daily_reset().timestamp())
     assert game.channel.messages[-1].content == (
-        f"Zregeneruj się i spróbuj zapolować ponownie <t:{stamp}:R> <:Bedge:970576892874854400> Niektóre "
+        f"Zregeneruj się i spróbuj zapolować ponownie <t:{stamp}:R> <a:AlterKolejka:1587501634261487709> Niektóre "
         "modlitwy przy kapliczkach również są w stanie zregenerować Twoje siły, więc bądź czujny!")
     assert len(hunts) == 2
 
@@ -1362,7 +1362,7 @@ async def test_second_player_joins_through_the_command_without_a_busy_notice(gam
 
     await task
     assert not bot.state.busy
-    assert game_db.channel.contains(f"Brawo <@{ala.id}> <@{ola.id}> <:ok:990161663053422592> Potwór pokonany!")
+    assert game_db.channel.contains(f"Brawo <@{ala.id}> <@{ola.id}> <:AlterGit:1587135193158787173> Potwór pokonany!")
     # Joining somebody's hunt is free: only the player who started it used the daily attempt.
     assert daily.load_daily_from_file(bot, ala.id) and not daily.load_daily_from_file(bot, ola.id)
     for hunter in (ala, ola):

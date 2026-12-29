@@ -116,7 +116,7 @@ PANEL_POLL = 0.1
 CLOSED_BY_NEXT = (*PASSIVE, EventType.MERCHANT, EventType.DUNGEON)
 
 MSG_NOT_A_BELIEVER = ("Nie umiesz pacierza. Poczekaj na kogoś bardziej wierzącego. "
-                      "<:prayge:1063891597760139304>")
+                      "<a:AlterProsze:1587501455219363922>")
 MSG_NO_SHRINE = "Do kogo Ty chcesz się modlić? Przecież tu nic nie ma..."
 MSG_RITUAL_BOSS_GONE = ("Przywołany potwór rozpłynął się w powietrzu - nadciąga coś innego... "
                         "<:Hmm:984767035617730620>")
@@ -125,7 +125,7 @@ MSG_NO_CHEST = "Powiedz mi... Czy ta skrzynia jest tutaj z nami w pokoju? <:Hmm:
 ui.GENERAL_NOTICES.update({MSG_NO_CHEST, MSG_NO_SHRINE, MSG_NOT_A_BELIEVER})
 MSG_CHEST_OPENED = "🗝️ Skrzynię otwiera {mention}!"
 #: The reward of a chest / shrine failed half-way: the event is used up all the same.
-MSG_REWARD_FAILED = ("Coś poszło nie tak przy wydawaniu nagrody <:Sadge:936907659142111273> "
+MSG_REWARD_FAILED = ("Coś poszło nie tak przy wydawaniu nagrody <:AlterOMG:1587134856951767160> "
                      "Administracja dostała już znać.")
 LOG_REWARD_FAILED = ("{what}: błąd przy wydawaniu nagrody graczowi <@{player_id}> (`{error}`). Wydarzenie "
                      "zostało zamknięte (nie da się go użyć drugi raz) - sprawdź w logu, co gracz dostał.")
@@ -150,8 +150,8 @@ MSG_UNKNOWN_PLACE = ("Nie znam miejsca `{wanted}` albo nie ma jeszcze jego obraz
 MSG_NO_MONSTER = ("Miejsce `{wanted}` nie ma wyjątkowego potwora albo nie ma jeszcze jego obrazka "
                   "(`assets/events/expeditions/{wanted}/2.png`).")
 
-PRAYGE = "<:prayge:1063891597760139304>"
-LOOT = "<:Loot:912797849916436570>"
+PRAYGE = "<a:AlterProsze:1587501455219363922>"
+LOOT = "<:Loot:1587135561733382327>"
 CHEST_BUTTON_ID = ui.PREFIX + "events:chest"
 SHRINE_BUTTON_ID = ui.PREFIX + "events:pray"
 CHEST_BUTTON = "Otwórz skrzynię"

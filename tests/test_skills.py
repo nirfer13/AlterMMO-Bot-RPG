@@ -25,12 +25,12 @@ from fakes import FakeMember, FakeMessage
 NO_SKILL = "Niestety nie posiadasz umiejętności <@{}> <:Sadge:936907659142111273> Klejnoty umiejętności są " \
            "bardzo rzadkie, więc musisz się bardzo postarać, żeby je zdobyć!"
 REST_DONE = "Wszyscy podróżnicy, którzy skorzystali z zaproszenia, mogą ponownie ruszyć na polowanie! " \
-            "<:Up:912798893304086558>"
+            "<a:AlterHealer:1587501787198390437>"
 ASK = "Oznacz użytkownika, którego towarzysz ma stać się wyjątkowy!"
 NO_TRAVELLER = "Niestety podany podróżnik nie istnieje. Moc Twojego kamienia umiejętności została wyczerpana."
 NO_PET = "Niestety podany podróżnik nie posiada aktualnie towarzysza <:Sadge:936907659142111273> " \
          "Moc Twojego kamienia umiejętności została wyczerpana."
-BEDGE = "<:Bedge:970576892874854400>"
+BEDGE = "<a:AlterKolejka:1587501634261487709>"
 INVITATION = "zaprasza na odpoczynek!"
 
 OWNER_DEFAULTS = dict(pet_owned=True, reroll_scroll=0, reroll_scroll_shard=0, rebirth_stones=0, mirrors=0,
@@ -517,8 +517,8 @@ async def test_rest_lets_the_guests_hunt_again(game_db, daily, monkeypatch):
     picture, invitation, already, cannot, done = game_db.channel.bot_messages[1:]
     assert picture.files == ["3.png"] and (0, 4) in asked
     embed = invitation.embeds[0]
-    assert embed.title == ("<:peepofat:1062666941405331507> Ala zaprasza na odpoczynek! "
-                           "<:peepofat:1062666941405331507>")
+    assert embed.title == ("<:AlterPotka:1587135269084078220> Ala zaprasza na odpoczynek! "
+                           "<:AlterPotka:1587135269084078220>")
     assert embed.description == (
         "Wspaniały dzień! Wszyscy bohaterowie zostali zaproszeni na ucztę!\n\n**Kliknij „Odpocznij”, żeby "
         "wypocząć i móc ponownie wyruszyć na polowanie. Odpoczynek potrwa maksymalnie 5 minut.**"
@@ -665,7 +665,7 @@ async def test_shiny_gem_changes_the_tagged_travellers_pet(game_db, mention):
     tags(game_db, owner, mention.format(target.id), delay=0.02)
     assert await skills.use_skill(game_db.scene(owner, "!skill"), owner) == 2
     assert texts(game_db) == [ASK, f"Twój Towarzysz <@{target.id}> wygląda na bardzo wdzięcznego i dostrzegasz, "
-                                   "że wygląda jakoś inaczej <:Susge:973591024322633858> "
+                                   "że wygląda jakoś inaczej <a:AlterMag:1587501826482372608> "
                                    f"To sprawka <@{owner.id}>."]
     assert await is_shiny(game_db) is True and await is_shiny(game_db, 22) is False
     assert game_db.bot.store.skill_weekly_cd.all() == [str(owner.id)]
@@ -876,9 +876,9 @@ async def test_festival_gem_prays_five_times(game_db, prayers):
     scene = game_db.scene(player, "!skill")
     assert await skills.use_skill(scene, player) == 4
     assert prayers == [(player, False, False)] * 5
-    assert scene.message.reactions == ["<:prayge:1063891597760139304>"]
+    assert scene.message.reactions == ["<a:AlterProsze:1587501455219363922>"]
     assert texts(game_db) == ["Wygląda na to, że bossowie i potwory odczuwają efekty Twojego kamienia "
-                              "umiejętności <:MonkaChrist:783992337075929098>"]
+                              "umiejętności <a:AlterMag:1587501826482372608>"]
     assert game_db.bot.store.skill_daily_cd.all() == [str(player.id)]
 
     assert await skills.use_skill(game_db.scene(player), player) == 0
@@ -1099,7 +1099,7 @@ async def test_database_outage_during_a_command(game_db, cog):
     await run(game_db, player, "!pokazskill")
     assert not game_db.bot.state.busy
     assert texts(game_db) == ["Baza danych jest chwilowo niedostępna. Spróbuj ponownie za moment "
-                              "<:Sadge:936907659142111273>"] * 2
+                              "<:AlterOMG:1587134856951767160>"] * 2
 
 
 async def test_summoning_gem_puts_a_boss_on_the_channel(game_db, cog, monkeypatch):

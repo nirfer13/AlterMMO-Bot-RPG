@@ -531,8 +531,8 @@ async def test_single_fight_won(game_db, monkeypatch):
     assert result == fight_types.FightResult(won=True)
     assert len(prompts(game_db.channel)) == 3 and prompts(game_db.channel)[0].startswith("1. ")
     channel = game_db.channel
-    assert channel.contains(f"Zaatakowałeś bossa <@{hunter.id}>! <:REEeee:790963160495947856>")
-    assert channel.contains(f"Brawo <@{hunter.id}>! Pokonałeś bossa! <:POGGIES:790963160491753502>")
+    assert channel.contains(f"Zaatakowałeś bossa <@{hunter.id}>! <a:AlterWar:1587501917913874555>")
+    assert channel.contains(f"Brawo <@{hunter.id}>! Pokonałeś bossa! <a:AlterHype:1587501588577001603>")
     assert channel.contains("Zabicie bossa zajęło Ci: 0.") and channel.contains("Jedna tura zajęła Ci średnio 0.")
     assert channel.contains("Pobiłeś rekord i zgarniasz dodatkowe 1500 doświadczenia na discordzie!")
     assert channel.contains("Boss Drop - O'Brien")
@@ -557,8 +557,8 @@ async def test_single_fight_mistake_loses_and_pays_the_player_boss(game_db, monk
     game_db.auto_answer(hunter, wrong_on_round=2)
     result = await boss.single_fight(game_db.scene(hunter), hunter, 1, True, patron)
     assert result == fight_types.FightResult(won=False, losers_to_ban=[])
-    assert game_db.channel.messages[-1].content == ("Pomyliłeś się! <:PepeHands:783992337377918986> "
-                                                    "Boss pojawi się później! <:RIP:912797982917816341>")
+    assert game_db.channel.messages[-1].content == ("Pomyliłeś się! <:AlterOMG:1587134856951767160> "
+                                                    "Boss pojawi się później! <:AlterRIP:1587509896394576004>")
     assert bot.owner_log == ["Ala pomylił się i nie zabił bossa. Bossem był Patron i należy mu się 1000 expa."]
     assert bot.store.exp_summary.load() == {str(patron.id): 1000}
     assert await bot.db.fetchval("SELECT count(*) FROM RANKING") == 0
@@ -572,8 +572,8 @@ async def test_single_fight_timeout_loses_and_bans_when_the_modifier_is_on(game_
     game_db.auto_answer(hunter, silent_on_round=3)
     result = await boss.single_fight(game_db.scene(hunter), hunter, 0, False, None)
     assert not result.won and result.losers_to_ban == [hunter]
-    assert game_db.channel.messages[-1].content == ("Niestety nie zdążyłeś! <:Bedge:970576892874854400> "
-                                                    "Boss pojawi się później! <:RIP:912797982917816341>")
+    assert game_db.channel.messages[-1].content == ("Niestety nie zdążyłeś! <a:AlterKolejka:1587501634261487709> "
+                                                    "Boss pojawi się później! <:AlterRIP:1587509896394576004>")
     assert bot.owner_log == ["Ala nie zdążył wpisać komend i boss uciekł."]
     assert bot.store.exp_summary.load() == {}
     # The modifiers are still there: resetting them is the boss cycle's job.
@@ -636,7 +636,7 @@ async def test_mythic_kill_by_a_patron_who_left_meanwhile(game_db, monkeypatch):
     assert (row["nick"], row["points"]) == (str(hunter.id), 12)
     assert any("Nie udało się nadać roli pogromcy mitycznego bossa" in line for line in bot.owner_log)
     assert game_db.channel.contains(f"<@&985071779787730944>! Łowca <@{hunter.id}> zabił mitycznego bossa! "
-                                    "<:POGGERS:936907543849078844> Do tej pory udało się to tylko 1 łowcom!")
+                                    "<a:AlterHype:1587501588577001603> Do tej pory udało się to tylko 1 łowcom!")
     assert earlier in bot.role(bot.ids.mythic_slayer_role).members
 
 
@@ -1022,7 +1022,7 @@ async def test_group_fight_won(game_db, monkeypatch):
     assert result == fight_types.FightResult(won=True)
     mentions = " " + "".join(f"<@{p.id}> " for p in players)
     channel = game_db.channel
-    assert channel.contains("Zaatakowaliście bossa" + mentions + "! <:REEeee:790963160495947856>")
+    assert channel.contains("Zaatakowaliście bossa" + mentions + "! <a:AlterWar:1587501917913874555>")
     assert channel.contains("Wow! Świetnie" + mentions + "! Pokonaliście legendarnego bossa!")
     assert channel.contains("Zabicie bossa zajęło Wam: 0.")
     assert channel.contains("Pobiliście rekord i zgarniacie dodatkowe 1500 doświadczenia na discordzie!")
@@ -1090,7 +1090,7 @@ async def test_group_fight_timeouts_and_party_member_as_the_boss(game_db, monkey
     team_answers(game_db, players, silent_rounds={1, 3})
     result = await boss.group_fight(game_db.scene(players[0]), players, True, players[2])
     assert not result.won and result.losers_to_ban == []
-    assert game_db.channel.messages[-1].content.startswith("Niestety nie zdążyłeś! <:Bedge:970576892874854400>")
+    assert game_db.channel.messages[-1].content.startswith("Niestety nie zdążyłeś! <a:AlterKolejka:1587501634261487709>")
     assert bot.store.exp_summary.load() == {}             # a party member posing as the boss earns nothing
     assert "sam brał udział w walce" in bot.owner_log[0]
 
@@ -1197,10 +1197,10 @@ async def test_duel_out_of_turn_and_no_ban(game_db):
     finished, winner = await boss.duel_fight(game_db.scene(), [ala, ola], False)
     assert finished and winner is ola                      # Ola started and Ala gave her a free hit
     assert game_db.channel.contains("Zaczyna **Ola**.")
-    assert game_db.channel.contains("Nie Twoja kolej! <:PepeHands:783992337377918986> "
+    assert game_db.channel.contains("Nie Twoja kolej! <:AlterOMG:1587134856951767160> "
                                     "Przeciwnik zadaje maksymalne obrażenia!")
     assert game_db.channel.contains("Ola zadał 500 obrażeń (zredukowane o 0).\n\nAla 🟥 HP: 2500\nOla 🟦 HP: 3000")
-    assert game_db.channel.contains("Pomyliłeś się! <:PepeHands:783992337377918986> Nie zadajesz obrażeń!")
+    assert game_db.channel.contains("Pomyliłeś się! <:AlterOMG:1587134856951767160> Nie zadajesz obrażeń!")
     assert game_db.channel.contains("Ala zadał 0 obrażeń (zredukowane o 0).")
     assert bot.role(bot.ids.dead_hunter_role) not in ala.roles
     assert not game_db.notice_channel.messages
@@ -1215,7 +1215,7 @@ async def test_duel_draw_returns_a_tuple(game_db, monkeypatch, short_timeouts):
     assert channel.contains('"Ten, który atakuje pierwszy, będzie wybrany losowo."')
     assert "Timeout podczas rozpoczynania pojedynku." in game_db.bot.owner_log
     assert channel.contains("Zaczyna **Ola**.")
-    assert channel.count("Niestety nie zdążyłeś! <:Bedge:970576892874854400> Nie zadajesz obrażeń!") == 3
+    assert channel.count("Niestety nie zdążyłeś! <a:AlterKolejka:1587501634261487709> Nie zadajesz obrażeń!") == 3
     assert channel.messages[-1].content == "Walka trwa zbyt długo. Remis!"
     assert await game_db.bot.db.fetchval("SELECT count(*) FROM RANKING") == 0
 
@@ -1249,7 +1249,7 @@ async def test_duel_pets_defend_and_soften_mistakes(game_db, pets):
     # (5 s - reaction) / 3 x 100 = 166, of which 40 % is absorbed.
     assert said(channel, r"Ala zadał (99|100) obrażeń \(zredukowane o 6[67]\)\.\n\nAla 🟥 HP: 3000\nOla 🟦 HP: 29\d\d\n")
     # Ala wrote during Ola's turn; Ola's pet rolled 40 % against "random() * 100 < 40" -> see below.
-    assert (channel.contains("Nie Twoja kolej! <:PepeHands:783992337377918986> Przeciwnik zadaje maksymalne obrażenia!")
+    assert (channel.contains("Nie Twoja kolej! <:AlterOMG:1587134856951767160> Przeciwnik zadaje maksymalne obrażenia!")
             or channel.contains("Nie Twoja kolej, ale Twój towarzysz Cię broni!"))
 
 
@@ -1499,7 +1499,7 @@ async def test_dead_hunters(game):
     notices = [m.content for m in game.notice_channel.messages]
     assert notices == [
         f"Na kanale <#970684202880204831> poległeś z ręki {killer} <@{member.id}>, a groziło to banem... "
-        "<:RIP:912797982917816341> Musisz odpocząć od przygód aż do momentu zabicia następnego bossa."
+        "<:AlterRIP:1587509896394576004> Musisz odpocząć od przygód aż do momentu zabicia następnego bossa."
         for killer, member in (("potwora", ala), ("drugiego gracza", ola), ("zabójcy", ela))
     ]
     await boss.reset_dead_hunters(bot)
@@ -1529,7 +1529,7 @@ async def test_set_mythic_slayer(game):
     ala, ola = game.add_member("Ala"), game.add_member("Ola")
     await boss.set_mythic_slayer(game.scene(), ala.id)
     assert game.channel.messages[-1].content == (
-        f"<@&985071779787730944>! Łowca <@{ala.id}> zabił mitycznego bossa! <:POGGERS:936907543849078844> "
+        f"<@&985071779787730944>! Łowca <@{ala.id}> zabił mitycznego bossa! <a:AlterHype:1587501588577001603> "
         "Jest to pierwszy łowca, który tego dokonał!")
     await boss.set_mythic_slayer(game.scene(), ola.id)
     assert game.channel.messages[-1].content.endswith("Do tej pory udało się to tylko 1 łowcom!")
@@ -1938,17 +1938,17 @@ async def test_change_icon(game):
     scene = game.scene(slayer_member, "!ikona")
 
     assert not await boss.change_icon(scene)
-    assert game.channel.messages[-1].content == "Dodaj ikonę w wiadomości z komendą - format .png <:madge:882184635474386974>"
+    assert game.channel.messages[-1].content == "Dodaj ikonę w wiadomości z komendą - format .png <:AlterMad:1587135092612927641>"
 
     scene.message.attachments = [FakeAttachment(filename="icon.jpg", content_type="image/jpeg")]
     assert not await boss.change_icon(scene)
     assert game.channel.messages[-1].content == (f"<@{slayer_member.id}>, zły format ikony. Poprawny format "
-                                                 "to .png. <:madge:882184635474386974>")
+                                                 "to .png. <:AlterMad:1587135092612927641>")
 
     scene.message.attachments = [FakeAttachment(data=b"\x89PNG-icon")]
     assert await boss.change_icon(scene)
     assert role.edits == [{"display_icon": b"\x89PNG-icon", "reason": "Zmiana przez użytkownika."}]
-    assert game.channel.messages[-1].content == "Ikona została zmieniona Wielki Wojowniku. <:peepoglad:895774173887094874>"
+    assert game.channel.messages[-1].content == "Ikona została zmieniona Wielki Wojowniku. <:AlterGit:1587135193158787173>"
 
     async def refused(**kwargs):
         raise http_error(400)                               # Discord did not like the picture
@@ -2081,19 +2081,19 @@ async def test_slayer_commands(game, monkeypatch, tmp_path):
     # !flex
     ctx, _ = make_ctx(game, nobody)
     await cog.flex.callback(cog, ctx)
-    assert game.channel.messages[-1].content == "<:KEKW:936907435921252363> **Miernota** <:2Head:882184634572627978>"
+    assert game.channel.messages[-1].content == "<:AlterKEKW:1587135729920778280> **Miernota** <:AlterOMG:1587134856951767160>"
     ctx, _ = make_ctx(game, champion)
     await cog.flex.callback(cog, ctx)
     assert game.channel.messages[-2].files == ["flex.gif"]
     assert game.channel.messages[-1].content == (
-        f"Potężny <:GigaChad:970665721321381958> <@{champion.id}> napina swe sprężyste, naoliwione muskuły! "
-        "Co za widok, robi wrażenie! <:pogu:882182966372106280>")
+        f"Potężny <a:AlterWar:1587501917913874555> <@{champion.id}> napina swe sprężyste, naoliwione muskuły! "
+        "Co za widok, robi wrażenie! <a:AlterHype:1587501588577001603>")
 
     # !kolor
     ctx, resets = make_ctx(game, nobody)
     await cog.colour.callback(cog, ctx, "ff0000")
-    assert game.channel.messages[-1].content == ("<:KEKW:936907435921252363> **Kpisz sobie, miernoto?** "
-                                                 "<:2Head:882184634572627978>")
+    assert game.channel.messages[-1].content == ("<:AlterKEKW:1587135729920778280> **Kpisz sobie, miernoto?** "
+                                                 "<:AlterOMG:1587134856951767160>")
     assert role.edits == [] and resets == []
     ctx, resets = make_ctx(game, champion)
     await cog.colour.callback(cog, ctx, "ff0000")
@@ -2108,7 +2108,7 @@ async def test_slayer_commands(game, monkeypatch, tmp_path):
     # !ikona
     ctx, resets = make_ctx(game, nobody, attachments=[FakeAttachment()])
     await cog.icon.callback(cog, ctx)
-    assert game.channel.messages[-1].content.startswith("<:KEKW:936907435921252363> **Kpisz sobie, miernoto?**")
+    assert game.channel.messages[-1].content.startswith("<:AlterKEKW:1587135729920778280> **Kpisz sobie, miernoto?**")
     assert len(role.edits) == 2
     ctx, resets = make_ctx(game, champion, attachments=[FakeAttachment()])
     await cog.icon.callback(cog, ctx)

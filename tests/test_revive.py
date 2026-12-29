@@ -165,7 +165,7 @@ async def test_a_role_that_cannot_be_removed_gives_the_scroll_back_and_tells_the
     assert await items.revive(game_db.scene(ala), ola) is False
     assert is_dead(game_db, ola) and await stored(bot.db, ala.id, "revive_scroll") == 1
     assert game_db.channel.messages[-1].content == (
-        f"Słowa zwoju rozwiały się bez echa, <@{ala.id}> <:Sadge:936907659142111273> Zwój wskrzeszenia wrócił do "
+        f"Słowa zwoju rozwiały się bez echa, <@{ala.id}> <:AlterOMG:1587134856951767160> Zwój wskrzeszenia wrócił do "
         "Twojej sakwy, a administracja dostała już znać.")
     assert bot.owner_log == [items.LOG_REVIVE_FAILED.format(target=ola.id, reviver=ala.id,
                                                             refund=items.LOG_REVIVE_REFUNDED)]

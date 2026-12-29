@@ -76,8 +76,8 @@ def test_the_shipped_file_has_five_valid_variants_and_the_forest_weighs_3():
         assert place.description.endswith("jeśli chcesz wziąć udział.*")
         assert place.entered.startswith(place.emoji) and place.entered.count("{mention}") == 1
         assert place.nobody.startswith("*") and place.nobody.endswith("*")
-        assert place.title.startswith("<:MonkaS:882181709100097587> ") and place.title.endswith(
-            "! <a:PeepoRiot:1067317732942565416>")
+        assert place.title.startswith("<a:AlterRogue:1587501870954586182> ") and place.title.endswith(
+            "! <a:AlterBunt:1587501708693610607>")
         assert len(place.button) <= 25 and place.folder == expeditions.PICTURES_DIR / place.id
     # The owner's examples are there: a dungeon and a fortress.
     assert {"loch", "twierdza"} <= {place.id for place in variants}
@@ -158,8 +158,8 @@ def test_a_broken_variant_is_left_out_with_a_reason(tmp_path, monkeypatch, chang
     assert len(problems) == 1 and reason in problems[0]
 
 
-@pytest.mark.parametrize("emoji", ["⛓️", "🏛️", "❄️", "🐸", "🏳️‍🌈", "<:Loot:912797849916436570>",
-                                   "<a:PeepoRiot:1067317732942565416>"])
+@pytest.mark.parametrize("emoji", ["⛓️", "🏛️", "❄️", "🐸", "🏳️‍🌈", "<:Loot:1587135561733382327>",
+                                   "<a:AlterBunt:1587501708693610607>"])
 def test_real_emoji_pass(emoji):
     assert expeditions.is_emoji(emoji)
 

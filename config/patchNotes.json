@@ -352,5 +352,15 @@
         "changes": [
             "✨ Lśniące karty towarzyszy wspierających mogą teraz trafić na jeden z czterech nowych, jeszcze rzadszych połysków. Sprawdź swoje jajka w **!towarzysz** - to tylko elementy kosmetyczne."
         ]
+    },
+    {
+        "id": 35,
+        "date": "2026-12-29",
+        "title": "Nowe emotki w Wordianie",
+        "changes": [
+            "🎨 Wordian mówi teraz nowymi emotkami serwera - w walkach, wydarzeniach i odpowiedziach bota.",
+            "🧠 Mędrzec Sanczo też ma nowy zestaw runicznych emotek do zapamiętania.",
+            "🛠️ Skrzynie ze skarbami, które dziś się nie pojawiały, znów czekają na znalazców."
+        ]
     }
 ]

@@ -448,20 +448,20 @@ ALBUM_COLOUR = 0x8E6CCF
 #: Name of a species the game does not know (a row of the legacy table).
 UNKNOWN_SPECIES = "Nieznany towarzysz"
 
-MSG_SUPPORTERS_ONLY = ("Album towarzyszy jest dla wspierających ({groups}) <:PepoG:790963160528977980>\n"
+MSG_SUPPORTERS_ONLY = ("Album towarzyszy jest dla wspierających ({groups}) <a:AlterProsze:1587501455219363922>\n"
                        "Wesprzyj AlterMMO: {links}")
 MSG_TITLE = "📖 Album towarzyszy"
 MSG_OVERVIEW = "<@{player_id}>, w Twoim albumie {entries}.\nKolekcja: **{count} z {total}**"
 MSG_EMPTY = ("<@{player_id}>, Twój album jest jeszcze pusty. Towarzysz, którego poświęcisz "
              "(**!porzucam**), zostanie w nim na zawsze - chyba że sam go usuniesz "
-             "<:peepoBlush:984769061340737586>\nKolekcja: **0 z {total}**")
+             "<:AlterLove:1587135675600212009>\nKolekcja: **0 z {total}**")
 #: One species of the collection: its HATCHED stages only (an egg does not tell its species).
 MSG_SPECIES_LINE = "**{species}** ({count} z {stages}): {marks}"
 #: The eggs of the collection: how many of its egg slots are filled - not whose eggs they are.
 MSG_EGGS_LINE = "🥚 **Jajka**: **{count}** z {total}"
 #: The species without a hatched stage in the album.
 MSG_UNDISCOVERED = "❔ Nieodkryte gatunki: **{count}**"
-MSG_COMPLETE = "🎉 **Kolekcja skompletowana!** <:POGGERS:936907543849078844>"
+MSG_COMPLETE = "🎉 **Kolekcja skompletowana!** <a:AlterHype:1587501588577001603>"
 MSG_OUTSIDE = "✨ **Poza kolekcją:**"
 MSG_OUTSIDE_LINE = "{species}: {stages}"
 #: Eggs outside the collection (a mythic one ...): counted, not attributed.
@@ -507,11 +507,11 @@ MSG_DISCARD_KEPT = "Jako wspierający zachowasz go w swoim albumie (**!album**),
 #: The same for an egg sacrificed from the pouch ("jajko": neuter - review 2026-12-03).
 MSG_DISCARD_KEPT_EGG = "Jako wspierający zachowasz je w swoim albumie (**!album**), chyba że klikniesz **Potwierdzam bez dodawania do albumu**. "
 #: ... and after it.
-MSG_DISCARD_SAVED = ("Twój towarzysz trafił do albumu, <@{player_id}> <:peepoBlush:984769061340737586> "
+MSG_DISCARD_SAVED = ("Twój towarzysz trafił do albumu, <@{player_id}> <:AlterLove:1587135675600212009> "
                      "Zajrzyj do niego: **!album**.")
 #: The album could not be written: nothing was sacrificed.
 MSG_NOT_SAVED = ("Nie udało się zapisać towarzysza w albumie, więc nic nie zostało porzucone, <@{player_id}> "
-                 "<:Sadge:936907659142111273> Spróbuj ponownie za chwilę.")
+                 "<:AlterOMG:1587134856951767160> Spróbuj ponownie za chwilę.")
 LOG_NOT_SAVED = ("Album: nie udało się zapisać towarzysza (PET_ID {pet_id}) gracza <@{player_id}> - "
                  "poświęcenie odwołane, towarzysz został u gracza. Błąd: `{error}`")
 

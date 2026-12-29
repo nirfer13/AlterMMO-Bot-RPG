@@ -125,7 +125,7 @@ PANEL_GAME_TEXT = (
     "🥚 **jajo towarzysza**.\n"
     "🧭 **Zlecenia** - raz dziennie wyślij towarzysza po łup.\n"
     "👹 **Boss** pojawia się tu co jakiś czas - kliknij **Zaatakuj** pod jego obrazkiem.\n"
-    "⌨️ Walczysz na klawiaturze: wpisz podane słowo, zanim minie czas! <:PepoG:790963160528977980>\n"
+    "⌨️ Walczysz na klawiaturze: wpisz podane słowo, zanim minie czas! <:AlterAtak:1587134807391871087>\n"
     "📜 Resztę opisuje **Przewodnik**."
 )
 #: What supporters get, in player language: one line per benefit, each one checked against the
@@ -178,7 +178,7 @@ PANEL_TEXT = PANEL_GAME_TEXT
 PANEL_FOOTER = "Polowanie, Wieża i Zlecenia działają tylko na tym kanale i nie wtedy, gdy trwa inne wydarzenie."
 PANEL_COLOUR = 0x42F34C
 
-MSG_DB_DOWN = "Baza danych jest chwilowo niedostępna. Spróbuj ponownie za moment <:Sadge:936907659142111273>"
+MSG_DB_DOWN = "Baza danych jest chwilowo niedostępna. Spróbuj ponownie za moment <:AlterOMG:1587134856951767160>"
 
 # Answers of "Powiadomienia" (the role's name comes from the server; this one when it cannot be read).
 NOTIFY_ROLE_NAME = "Łowca Potworów"
@@ -186,10 +186,10 @@ MSG_NOTIFY_ON = ("🔔 Od teraz dostajesz powiadomienia o grze (rola **{role}**)
                  "jeszcze raz, żeby je wyłączyć.")
 MSG_NOTIFY_OFF = ("🔕 Nie dostajesz już powiadomień o grze (rola **{role}** zdjęta). Kliknij **Powiadomienia**, "
                   "żeby wrócić.")
-MSG_NOTIFY_FAILED = ("Nie udało się zmienić Twoich powiadomień o grze <:Sadge:936907659142111273> "
+MSG_NOTIFY_FAILED = ("Nie udało się zmienić Twoich powiadomień o grze <:AlterOMG:1587134856951767160> "
                      "Administracja już wie o problemie.")
 MSG_NOTIFY_RETRY = ("Discord nie odpowiedział na czas, więc Twoje powiadomienia zostały bez zmian. "
-                    "Spróbuj ponownie za chwilę <:Sadge:936907659142111273>")
+                    "Spróbuj ponownie za chwilę <:AlterOMG:1587134856951767160>")
 # What the owner is told (once per problem per :data:`NOTIFY_REPORT_GAP`).
 MSG_OWNER_NOTIFY_FORBIDDEN = ("Przycisk **Powiadomienia**: Discord nie pozwolił {action} roli **{role}** (`{role_id}`) "
                               "graczowi {player} (`{error}`). Bot potrzebuje uprawnienia **Zarządzanie rolami**, "
@@ -213,7 +213,7 @@ MSG_POSTED_NOT_PINNED = ("**Panel gry** jest na kanale <#{channel_id}>, ale nie 
                          "(bot nie ma uprawnienia **Przypinanie wiadomości** albo kanał ma już 50 przypiętych "
                          "wiadomości?). Kanał jest regularnie czyszczony - nadaj uprawnienie i wpisz **!panel** "
                          "jeszcze raz albo przypnij panel ręcznie.")
-MSG_NOT_POSTED = "Nie udało się opublikować **Panelu gry** <:Sadge:936907659142111273>"
+MSG_NOT_POSTED = "Nie udało się opublikować **Panelu gry** <:AlterOMG:1587134856951767160>"
 
 
 def panel_key(bot: "AlterBot", channel_id: int) -> str:

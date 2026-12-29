@@ -431,7 +431,7 @@ async def test_perks_that_cannot_be_written_give_the_ash_back(game_db, monsters,
 
     monkeypatch.setattr(modifiers, "replace_modifiers", broken)
     assert await ash.use_ash(game_db.scene(ala)) is False
-    assert last(game_db).content == (f"Coś poszło nie tak, <@{ala.id}> <:Sadge:936907659142111273> Proch "
+    assert last(game_db).content == (f"Coś poszło nie tak, <@{ala.id}> <:AlterOMG:1587134856951767160> Proch "
                                      "poświęcenia wraca do Twojej sakwy.")
     assert await stored(bot.db, ala.id, ASH) == 1 and not bot.state.busy
     assert bot.owner_log == [ash.LOG_NOT_WRITTEN.format(player_id=ala.id)]

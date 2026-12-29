@@ -114,7 +114,7 @@ MSG_GOT_EGG = "✅ {what} - {where}"
 MSG_GOT_LEVEL = "✅ awans Twojego towarzysza"
 MSG_NO_ROOM = "➖ {what}: nie masz na nie miejsca (przy sobie, w sakwie ani w stajni) - w zamian {instead}"
 MSG_NO_LEVEL = "➖ awans: nie masz przy sobie towarzysza, który może awansować - w zamian {instead}"
-MSG_GOT_FAILED = ("⚠️ Nie udało się przyznać: {what} <:Sadge:936907659142111273> Administracja dostała już znać "
+MSG_GOT_FAILED = ("⚠️ Nie udało się przyznać: {what} <:AlterOMG:1587134856951767160> Administracja dostała już znać "
                   "i to sprawdzi.")
 EGG_NAMES = {"egg": "jajo", "rare_egg": "rzadkie jajo"}
 EGG_WHERE = {pets.EGG_ACTIVE: "jest teraz przy Tobie", pets.EGG_IN_POUCH: "trafia do sakwy",

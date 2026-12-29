@@ -840,7 +840,7 @@ async def test_an_unattacked_deity_leaves_with_its_own_words_and_the_particle_is
     await _eventually(lambda: game_db.channel.ever_sent(left))
     await wait_phase(bot, BossPhase.WAITING)
     assert left.startswith("Nikt nie odważył się stanąć przed bóstwem... **Kronikarz Wszechświata** odwraca wzrok")
-    assert left.endswith("Cząstka Boga zgasła na zawsze <:RIP:912797982917816341>")
+    assert left.endswith("Cząstka Boga zgasła na zawsze <:AlterRIP:1587509896394576004>")
     assert not game_db.channel.ever_sent(boss_cycle.MSG_SCROLL_BOSS_LEFT)
     assert bot.state.boss.deity == "" and note(bot) is None
     assert await particles_of(game_db, ala) == 0 and stub.refunds == []

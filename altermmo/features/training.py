@@ -119,7 +119,7 @@ BAR_LENGTH = 10
 #: the middle; no wider than a life bar with its numbers, so it stays one line on a phone.
 ADVANTAGE_LENGTH = 14
 
-TRAINING_TITLE = "<:peepoBlush:984769061340737586> Trening towarzyszy! <a:PeepoRiot:1067317732942565416>"
+TRAINING_TITLE = "<:AlterLove:1587135675600212009> Trening towarzyszy! <a:AlterWar:1587501917913874555>"
 TRAINING_DESCR = ('Na placu treningowym robi się tłoczno! Wyślijcie swoich towarzyszy na sparing - zmierzą się '
                   'ze sobą jak w turnieju, a Wy możecie spokojnie kibicować: niczego nie trzeba wpisywać.'
                   '\n\n**Kliknij „Dołącz” pod postem, żeby zgłosić towarzysza, który jest teraz przy Tobie.** '
@@ -135,7 +135,7 @@ MSG_TRAINING_EGG = ("Twój towarzysz to jeszcze jajko - na trening jest za wcze�
                     "Wyciągnij ze stajni wyklutego towarzysza (**!stajnia**) i kliknij jeszcze raz.")
 #: The companion at his side is on a companion mission (features/missions.py) until ``when``.
 MSG_TRAINING_AWAY = ("Twój towarzysz jest na zleceniu - wróci {when} i dopiero wtedy będzie mógł trenować "
-                     "<:Bedge:970576892874854400>")
+                     "<a:AlterKolejka:1587501634261487709>")
 #: The companion at his side is injured by the shrine's perk (features/shrineperks.py) until ``when``.
 MSG_TRAINING_INJURED = ("Twój towarzysz jest ranny - wraca do walki {when}, a do tego czasu nie może trenować "
                         "<:Sadge:936907659142111273> Możesz wyciągnąć ze stajni innego (**!stajnia**).")
@@ -154,7 +154,7 @@ MSG_TRAINING_BYE = "🍀 Towarzysz **{pet}** ({mention}) nie ma pary i od razu p
 MSG_TRAINING_WINNER = "🏆 **Trening wygrywa towarzysz {pet}** - gratulacje, {mention}! 🏆"
 MSG_TRAINING_REWARDS = ("🎁 Nagrody: {winner} - łup zwycięzcy, {finalist} - zwój odrodzenia, a każdy walczący "
                         "towarzysz przynosi właścicielowi fragment zwoju.")
-MSG_TRAINING_REWARD_FAILED = ("Coś poszło nie tak przy wydawaniu części nagród <:Sadge:936907659142111273> "
+MSG_TRAINING_REWARD_FAILED = ("Coś poszło nie tak przy wydawaniu części nagród <:AlterOMG:1587134856951767160> "
                               "Administracja dostała już znać.")
 LOG_TRAINING_REWARD_FAILED = ("Trening towarzyszy: nie udało się przyznać nagrody ({what}) graczowi "
                               "<@{player_id}> (`{error}`). Przyznaj ją ręcznie.")

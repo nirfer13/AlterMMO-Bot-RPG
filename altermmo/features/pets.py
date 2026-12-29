@@ -558,7 +558,7 @@ CARD_SIZE_MARGIN = 0.05
 # -- texts (verbatim from the legacy bot) ---------------------------------------------
 
 MSG_UNSURE = "*Twój towarzysz spogląda na Ciebie niepewnie.*"
-MSG_ALONE_MAD = "Przecież jesteś sam... <:madge:882184635474386974>"
+MSG_ALONE_MAD = "Przecież jesteś sam... <:AlterMad:1587135092612927641>"
 #: Ends every "are you sure?" question (the buttons sit under it).
 CONFIRM_HINT = "Kliknij **Potwierdzam** albo wpisz **!potwierdzam**."
 #: A supporter's sacrifice question has a second "yes" (owner 2026-12-03): the pet / egg is sacrificed
@@ -579,21 +579,21 @@ def wants_album(answer: ui.Confirmation) -> bool:
 MSG_ALREADY_WAITING = ("Już czekam na Twoje potwierdzenie. Kliknij **Potwierdzam** (albo wpisz "
                        "**!potwierdzam**) albo poczekaj, aż prośba wygaśnie.")
 MSG_NO_PET_DATA = "Nie znaleziono danych towarzysza."
-MSG_STORED = "Towarzysz został ulokowany w stajni <:peepoBlush:984769061340737586>"
-MSG_UNSTORED = "Towarzysz został wyciągnięty ze stajni <:peepoBlush:984769061340737586>"
+MSG_STORED = "Towarzysz został ulokowany w stajni <:AlterLove:1587135675600212009>"
+MSG_UNSTORED = "Towarzysz został wyciągnięty ze stajni <:AlterLove:1587135675600212009>"
 MSG_SWAPPED = ("Nowy towarzysz został wyciągnięty ze stajni, a stary został w niej schowany "
-               "<:peepoBlush:984769061340737586>")
+               "<:AlterLove:1587135675600212009>")
 MSG_EMPTY_SLOT = "W stajni nie ma towarzysza na podanym miejscu. Sprawdź stajnie wpisując **!stajnia**."
 MSG_TOO_MANY_SKILLS = ("Wybrałeś za dużo statystyk. Można pominąć **maksymalnie 3**! "
-                       "<:madge:882184635474386974>")
+                       "<:AlterMad:1587135092612927641>")
 MSG_ADV_REROLL_MENU = (
     "Wybierz z listy, które umiejętności chcesz pominąć przy przelosowaniu."
     "\nKażda wybrana statystyka to koszt 10 zwojów, maksymalnie 3 do wyboru."
     "\n\n*Potwierdź przyciskiem **Przelosuj**.*")
-MSG_RENAME_DONE = "Twój towarzysz ma teraz na imię **{name}** <:peepoBlush:984769061340737586>"
+MSG_RENAME_DONE = "Twój towarzysz ma teraz na imię **{name}** <:AlterLove:1587135675600212009>"
 MSG_RENAME_EMPTY = "Imię towarzysza nie może być puste <:Hmm:984767035617730620>"
 MSG_RENAME_COOLDOWN = ("Poczekaj na odnowienie komendy! Imię zmienisz ponownie {when} "
-                       "<:Bedge:970576892874854400>")
+                       "<a:AlterKolejka:1587501634261487709>")
 #: A panel button under a pet that is no longer the active one (another pet came out of the stable).
 MSG_OTHER_PET = "Ten panel pokazuje innego towarzysza - wpisz **!towarzysz**, żeby zobaczyć aktualnego."
 #: A stable list entry whose slot no longer holds the pet it names.
@@ -2242,7 +2242,7 @@ async def _cosmetic_state(bot: "AlterBot") -> tuple[bool, bool]:
 async def _announce_mythic(scene: "Scene", player_id: int) -> None:
     """Tell everybody about a mythic egg; the egg stays even when Discord fails."""
     bot = scene.bot
-    text = f"Łowca <@{player_id}> zdobył mitycznego towarzysza! <:POGGERS:936907543849078844>"
+    text = f"Łowca <@{player_id}> zdobył mitycznego towarzysza! <a:AlterHype:1587501588577001603>"
     if not bot.debug:
         text = f"<@&{bot.ids.hunters_role}>! " + text
     try:
@@ -3317,7 +3317,7 @@ async def _confirmed_change(scene: "Scene", player: Any, *, prompt: str | Callab
         if not answer:
             await scene.send(MSG_UNSURE)
             return False
-        await _thank(answer, "<:PepoG:790963160528977980>")
+        await _thank(answer, "<:AlterGit:1587135193158787173>")
         try:
             async with bot.db.transaction() as con:
                 status, data = await check(con, True)
@@ -3637,8 +3637,8 @@ async def enlight_pet(scene: "Scene", player: Any, *, expected_pet: int | None =
             "unworthy": unworthy,
             # (Talent 7-8 without a feather used to be told "already enlightened" - the feather's text says it now.)
             "gods": ("Twój towarzysz osiągnął już talent **Boski** " + mention
-                     + " <:prayge:1063891597760139304> Wyżej sięgają już tylko bogowie."),
-            "no_feather": ("Twój towarzysz już dostąpił oświecenia " + mention + " <:prayge:1063891597760139304> "
+                     + " <a:AlterProsze:1587501455219363922> Wyżej sięgają już tylko bogowie."),
+            "no_feather": ("Twój towarzysz już dostąpił oświecenia " + mention + " <a:AlterProsze:1587501455219363922> "
                            f"Wyżej wzniesie go tylko {feather}: za pióro i **{FEATHER_STONES} Kamienie "
                            "olśnienia** zyska jeszcze jeden talent. Wpisz **!przedmioty**, żeby sprawdzić, co "
                            "nosisz."),
@@ -3857,13 +3857,13 @@ async def name_pet(scene: "Scene", name: str, *, expected_pet: int | None = None
     if shiny:
         try:
             await scene.send("Towarzysz wygląda na bardzo wdzięcznego i dostrzegasz" +
-                             ", że wygląda jakoś inaczej <:Susge:973591024322633858>")
+                             ", że wygląda jakoś inaczej <a:AlterMag:1587501826482372608>")
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - the pet is named and shiny, whatever Discord says
             log.warning("Pet %s turned shiny but the player could not be told: %s: %s",
                         pet_id, type(exc).__name__, exc)
-    await io.safe_react(scene.message, "<:peepoBlush:984769061340737586>")
+    await io.safe_react(scene.message, "<:AlterLove:1587135675600212009>")
     return True
 
 
@@ -3998,9 +3998,9 @@ MSG_POUCH_EMPTY = "Twoja sakwa na jajko jest pusta, <@{player_id}>."
 MSG_POUCH_NO_ROOM = ("Nie ma gdzie odłożyć towarzysza, który jest teraz przy Tobie, <@{player_id}> - stajnia "
                      "jest pełna. Zwolnij w niej miejsce i spróbuj jeszcze raz.")
 MSG_POUCH_TAKEN = ("🥚 Jajko z sakwy jest teraz przy Tobie, <@{player_id}>, i może rosnąć! "
-                   "<:peepoBlush:984769061340737586>")
+                   "<:AlterLove:1587135675600212009>")
 MSG_POUCH_SWAPPED = ("🥚 Jajko z sakwy jest teraz przy Tobie, <@{player_id}>, a dotychczasowy towarzysz "
-                     "odpoczywa w stajni na miejscu {slot}. <:peepoBlush:984769061340737586>")
+                     "odpoczywa w stajni na miejscu {slot}. <:AlterLove:1587135675600212009>")
 #: Added to MSG_POUCH_TAKEN / MSG_POUCH_SWAPPED when the Duża sakwa still holds its other egg.
 MSG_POUCH_ONE_LEFT = " W sakwie czeka jeszcze jedno jajko."
 
@@ -4200,7 +4200,7 @@ async def _stable_view(bot: "AlterBot", player_id: int) -> tuple[discord.Embed, 
 
     embed = discord.Embed(
         title="Stajnia",
-        description=("Oto Twoja stajnia, <@" + str(player_id) + "> <:peepoBlush:984769061340737586>\n\n"
+        description=("Oto Twoja stajnia, <@" + str(player_id) + "> <:AlterLove:1587135675600212009>\n\n"
                      + (f"{aura_header}\n\n" if aura_header else "")
                      + f"{STABLE_ACTIVE}\n{active}\n\n{STABLE_PLACES}\n" + "\n".join(lines) + pouch_block
                      + (f"\n\n{STABLE_SIDE_AWAY}" if side_away else "")),

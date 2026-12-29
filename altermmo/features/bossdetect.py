@@ -55,7 +55,7 @@ MSG_NOT_YOURS = ("Ten przycisk jest dla <@{player_id}>. Swoje powiadomienia o bo
                  "komendą **!wyczuwanie**.")
 MSG_SWITCHED_OFF = ("Gotowe - Twój towarzysz nie będzie już ostrzegał Cię o nadciągającym bossie. "
                     "Włączysz powiadomienia ponownie komendą **!wyczuwanie**.")
-MSG_NOT_SAVED = ("Nie udało się tego zapisać <:Sadge:936907659142111273> Spróbuj za chwilę albo użyj "
+MSG_NOT_SAVED = ("Nie udało się tego zapisać <:AlterOMG:1587134856951767160> Spróbuj za chwilę albo użyj "
                  "komendy **!wyczuwanie**.")
 MSG_NOW_OFF = ("<@{player_id}>, powiadomienia o nadciągającym bossie są teraz **wyłączone**. "
                "Wpisz **!wyczuwanie** ponownie, żeby je włączyć.")
@@ -69,7 +69,7 @@ MSG_DM_HOW_TO_STOP = ("Nie chcesz tych powiadomień? Kliknij przycisk poniżej a
 #: Answers to the button under the private warning (a private conversation: no mention in front).
 MSG_DM_SWITCHED_OFF = ("Gotowe - Twój towarzysz nie będzie już ostrzegał Cię o nadciągającym bossie. "
                        "Żeby włączyć powiadomienia ponownie, wpisz **!wyczuwanie** na kanale <#{channel_id}>.")
-MSG_DM_NOT_SAVED = ("Nie udało się tego zapisać <:Sadge:936907659142111273> Spróbuj za chwilę albo wpisz "
+MSG_DM_NOT_SAVED = ("Nie udało się tego zapisać <:AlterOMG:1587134856951767160> Spróbuj za chwilę albo wpisz "
                     "**!wyczuwanie** na kanale <#{channel_id}>.")
 #: The private warning's button clicked anywhere but in a private message (it is never posted there).
 MSG_DM_ONLY = ("Ten przycisk działa tylko w prywatnej wiadomości od Twojego towarzysza. Swoje powiadomienia "

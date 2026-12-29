@@ -80,7 +80,7 @@ FIGHTS_TEXT = (
     "👹 **Boss** pojawia się na tym kanale co kilkanaście minut do kilkunastu godzin - kliknij "
     "**Zaatakuj** pod jego obrazkiem albo wpisz **!zaatakuj**.\n"
     "⌨️ **Walki** toczą się na klawiaturze: wpisz podane słowo, zanim minie czas! "
-    "<:PepoG:790963160528977980>\n\n"
+    "<:AlterAtak:1587134807391871087>\n\n"
     f"📌 {hub.PANEL_FOOTER}\n\n"
     "⌨️ Zamiast klikać, możesz też wpisywać komendy - ich listę znajdziesz pod przyciskiem **Pomoc**."
 )

@@ -681,18 +681,18 @@ async def overview_of(bot: "AlterBot", viewer: Any, rows: Sequence[Any]) -> Over
 
 # -- texts ---------------------------------------------------------------------------------------
 
-MSG_SUPPORTERS_ONLY = ("Ranking kolekcji jest dla wspierających ({groups}) <:PepoG:790963160528977980>\n"
+MSG_SUPPORTERS_ONLY = ("Ranking kolekcji jest dla wspierających ({groups}) <a:AlterProsze:1587501455219363922>\n"
                        "Wesprzyj AlterMMO: {links}")
 MSG_TITLE = "Najcenniejsze kolekcje towarzyszy!"
 MSG_LINE = "{place} **{name}** · **{points} pkt** · {cards}"
 MSG_OWN_LINE = "Twoje miejsce: **{place}.** z {total} · **{points} pkt** · {cards}"
 MSG_OWN_NONE = "Twojej kolekcji jeszcze tu nie ma - pierwszy wpis w albumie (**!porzucam**) da Ci miejsce."
-MSG_NOBODY = "Nikt jeszcze nie ma kolekcji w albumie - bądź pierwszy! <:peepoBlush:984769061340737586>"
+MSG_NOBODY = "Nikt jeszcze nie ma kolekcji w albumie - bądź pierwszy! <:AlterLove:1587135675600212009>"
 #: How it works, without naming any ornament and without a number (owner's spoiler rule).
 MSG_HOW = ("Liczy się najrzadsza karta każdego gatunku na każdym etapie - im rzadsza i im wyższy etap "
            "towarzysza, tym więcej punktów.")
 MSG_UNAVAILABLE = ("Ranking kolekcji jest chwilowo niedostępny - spróbuj ponownie za chwilę "
-                   "<:Sadge:936907659142111273>")
+                   "<:AlterOMG:1587134856951767160>")
 #: The album's overview (features/album.py).
 MSG_VALUE = "Wartość kolekcji: **{points} pkt**"
 MSG_PLACE = "Miejsce w rankingu: **{place}.** (z {total})"

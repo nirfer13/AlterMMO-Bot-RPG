@@ -144,23 +144,23 @@ MSG_JOIN_HINT = ("\n\n*Inny gracz może dołączyć do polowania, klikając „D
 
 #: The rules before a hunt: one short line each (owner, 2026-12-01: "w bardziej przystępnej formie"), in
 #: the style of ``boss.MSG_SINGLE_START`` ("- " bullets, the whole rule bold, no emoji in front).
-MSG_SOLO_START = ("Polowanie się rozpoczyna {mentions}<:REEeee:790963160495947856>!\n"
+MSG_SOLO_START = ("Polowanie się rozpoczyna {mentions}<:AlterAtak:1587134807391871087>!\n"
                   "- **Wpisuj pojawiające się słowa jak najszybciej**\n"
                   "- **Wielkość liter nie ma znaczenia**\n"
                   "- **Słowa wpisuj bez spacji**\n\n"
                   "Przygotuj się!")
-MSG_GROUP_START = ("Rozpoczęliście polowanie {mentions}<:REEeee:790963160495947856>!\n"
+MSG_GROUP_START = ("Rozpoczęliście polowanie {mentions}<:AlterAtak:1587134807391871087>!\n"
                    "- **Każdy wpisuje słowa przypisane do siebie**\n"
                    "- **Wpisujcie je jak najszybciej**\n"
                    "- **Wielkość liter nie ma znaczenia**\n"
                    "- **Słowa wpisujcie bez spacji**\n\n"
                    "Przygotujcie się!")
-MSG_WON = "Brawo {mentions}<:ok:990161663053422592> Potwór pokonany!"
-MSG_MISTAKE_LOST = ("Pomyliłeś się! <:PepeHands:783992337377918986> Spróbuj ponownie jutro lub poczekaj na "
-                    "modlitwę wspierających! <:RIP:912797982917816341>\n\n"
+MSG_WON = "Brawo {mentions}<:AlterGit:1587135193158787173> Potwór pokonany!"
+MSG_MISTAKE_LOST = ("Pomyliłeś się! <:AlterOMG:1587134856951767160> Spróbuj ponownie jutro lub poczekaj na "
+                    "modlitwę wspierających! <:AlterRIP:1587509896394576004>\n\n"
                     "*Możesz również dołączyć do polowania innych graczy.*")
-MSG_TOO_SLOW_LOST = ("Niestety nie zdążyłeś! <:Bedge:970576892874854400> Odpocznij i spróbuj jutro! "
-                     "<:RIP:912797982917816341>\n\n*Możesz również dołączyć do polowania innych graczy.*")
+MSG_TOO_SLOW_LOST = ("Niestety nie zdążyłeś! <a:AlterKolejka:1587501634261487709> Odpocznij i spróbuj jutro! "
+                     "<:AlterRIP:1587509896394576004>\n\n*Możesz również dołączyć do polowania innych graczy.*")
 MSG_MISTAKE_PROTECTED = "Pomyliłeś się, ale Twój towarzysz Cię chroni!"
 MSG_TOO_SLOW_PROTECTED = "Nie zdążyłeś, ale Twój towarzysz Cię chroni!"
 MSG_PET_ATTACKS = "Twój towarzysz wyprowadza atak!"
@@ -169,7 +169,7 @@ LOG_DAILY_RESET = "Zresetowano cooldown na daily."
 
 # New in v2 (the legacy bot had no notion of a hunt broken by technical problems).
 MSG_HUNT_INTERRUPTED = ("Polowanie zostało przerwane z powodu problemów technicznych "
-                        "<:Sadge:936907659142111273> Nikt nie ponosi konsekwencji.")
+                        "<:AlterOMG:1587134856951767160> Nikt nie ponosi konsekwencji.")
 #: The hunt broke after it was decided: it counts (what is done once is done once).
 MSG_HUNT_CUT_SHORT = ("<@{user_id}>, przy rozliczaniu polowania wystąpił problem techniczny. Polowanie się "
                       "liczy; administracja dostała znać i sprawdzi nagrody.")
@@ -179,15 +179,15 @@ MSG_ATTEMPT_RETURNED = ("<@{user_id}>, z powodu problemów technicznych Twoje dz
                         "liczy - możesz zapolować ponownie!")
 
 # Answers of ``!polowanie`` (moved here from cogs/hunting.py: the hub panel runs the same command).
-MSG_BOSS_COMING = ("Zaraz pojawi się prawdziwe wyzwanie <:MonkaS:882181709100097587> Gdy to się stanie, "
+MSG_BOSS_COMING = ("Zaraz pojawi się prawdziwe wyzwanie <:AlterAtak:1587134807391871087> Gdy to się stanie, "
                    "kliknij **Zaatakuj** pod bossem albo wpisz **!zaatakuj**, żeby stawić mu czoła.")
 MSG_BOSS_HERE = ("Teraz pora na walkę z prawdziwym bossem, nie mieszaj się leszczyku "
-                 "<:madge:882184635474386974>")
+                 "<:AlterMad:1587135092612927641>")
 #: ``{when}``: Discord's live countdown to the next reset (:func:`next_daily_reset`).
-MSG_ON_COOLDOWN = ("Zregeneruj się i spróbuj zapolować ponownie {when} <:Bedge:970576892874854400> Niektóre "
+MSG_ON_COOLDOWN = ("Zregeneruj się i spróbuj zapolować ponownie {when} <a:AlterKolejka:1587501634261487709> Niektóre "
                    "modlitwy przy kapliczkach również są w stanie zregenerować Twoje siły, więc bądź czujny!")
 # Only for a click (a typed !polowanie stays silent during a boss fight, as before).
-MSG_BOSS_FIGHT = "Trwa walka z bossem - polowanie musi poczekać <:MonkaS:882181709100097587>"
+MSG_BOSS_FIGHT = "Trwa walka z bossem - polowanie musi poczekać <:AlterAtak:1587134807391871087>"
 
 # The Przynęta (owner, 2026-11-26, ``items_decisions.md`` §4): ``!przyneta`` - :func:`start_hunt` with ``bait=True``.
 #: On the monster's embed of a baited hunt.
@@ -214,9 +214,9 @@ JOIN_BUTTON = "Dołącz do polowania"
 JOIN_EMOJI = "⚔️"
 ROSTER_NAME = "Łowcy ({count}/{limit})"
 MSG_JOIN_UNTIL = "⏳ Dołączanie kończy się {when}."
-MSG_ALREADY_HUNTING = "Już jesteś na tym polowaniu <:PepoG:790963160528977980>"
+MSG_ALREADY_HUNTING = "Już jesteś na tym polowaniu <:AlterGit:1587135193158787173>"
 MSG_JOIN_TOO_LATE = "Za późno - polowanie już się zaczęło <:Sadge:936907659142111273>"
-MSG_JOIN_BROKEN = "To polowanie się nie odbyło <:Sadge:936907659142111273> Spróbuj za chwilę."
+MSG_JOIN_BROKEN = "To polowanie się nie odbyło <:AlterOMG:1587134856951767160> Spróbuj za chwilę."
 # The same for everybody who clicks: one line on the channel is enough (see ui.reply).
 ui.GENERAL_NOTICES.add(MSG_JOIN_TOO_LATE)
 #: Seconds between two edits of the hunters' list on the monster's embed.

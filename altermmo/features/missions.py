@@ -1312,9 +1312,9 @@ MSG_SUMMON_QUESTION = ("Czy na pewno chcesz odczytać **Zwój przywołania**, <@
                        "godziny nikt go nie zaatakuje, bestia odejdzie, a zwój obróci się w popiół. "
                        + pets.CONFIRM_HINT)
 MSG_SUMMON_BOSS_THERE = ("Boss już jest na kanale albo właśnie nadciąga, <@{player_id}>! Zwój przywołania nie "
-                         "został użyty - spróbuj ponownie później <:Bedge:970576892874854400>")
+                         "został użyty - spróbuj ponownie później <a:AlterKolejka:1587501634261487709>")
 MSG_SUMMON_BUSY = ("Trwa teraz inne wydarzenie, <@{player_id}>! Zwój przywołania nie został użyty - spróbuj "
-                   "ponownie, gdy się zakończy <:Bedge:970576892874854400>")
+                   "ponownie, gdy się zakończy <a:AlterKolejka:1587501634261487709>")
 #: Refusals beside an open passive event (owner, 2026-11-26: the scroll waits, nothing is closed by it).
 MSG_SUMMON_MERCHANT = ("Wędrowny kupiec jeszcze nie zwinął kramu, <@{player_id}> - mityczny boss rozniósłby mu "
                        "wóz w drzazgi. Zwój przywołania nie został użyty.")
@@ -1602,7 +1602,7 @@ MSG_OPTION_ACTIVE = "Szansa {chance}% · przy Tobie"
 MSG_OPTION_STABLE = "Szansa {chance}% · stajnia, miejsce {place}"
 
 PROGRESS_TITLE = "🧭 Zlecenie w toku"
-MSG_SENT = "🧭 **{name}** wyruszył! Trzymamy kciuki <:PepoG:790963160528977980>"
+MSG_SENT = "🧭 **{name}** wyruszył! Trzymamy kciuki <:AlterGit:1587135193158787173>"
 MSG_PROGRESS = ("Twój towarzysz **{name}** jest na zleceniu {square} **{mission}** ({tier}), <@{player_id}>.\n"
                 "{bar} **{percent}%**\n"
                 "⏱️ Wraca {when_r} (o {when_t}) · 🎯 szansa powodzenia {chance}%\n"
@@ -1662,7 +1662,7 @@ MSG_GOT_SUMMON_OFF = "📯 Zwój przywołania - chwilowo niedostępny, więc dos
 MSG_GOT_ITEM = "{emoji} {name}"
 MSG_GOT_ITEM_OFF = "{emoji} {name} - przedmioty są chwilowo niedostępne, więc dostajesz {comp}"
 
-MSG_UNAVAILABLE = ("Zlecenia są chwilowo niedostępne, <@{player_id}> <:Sadge:936907659142111273> Spróbuj ponownie za "
+MSG_UNAVAILABLE = ("Zlecenia są chwilowo niedostępne, <@{player_id}> <:AlterOMG:1587134856951767160> Spróbuj ponownie za "
                    "jakiś czas.")
 MSG_NO_PET = ("Nie masz towarzysza, który mógłby wyruszyć, <@{player_id}> - jajka zostają w domu. Wykluj jajko "
               "(zdobądź dla niego poziom) i wróć tutaj <:Hmm:984767035617730620>")

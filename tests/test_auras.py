@@ -454,7 +454,7 @@ async def test_the_stable_sums_the_auras_and_marks_each_aura_pet(game_db):
     await add_pet(db, 7, pet_name="Mruczek", pet_lvl=1, aura="DROP_PERC", aura_perc=3)
     embed, _options = await pets._stable_view(game_db.bot, player.id)
     text = embed.description
-    assert text.startswith(f"Oto Twoja stajnia, <@{player.id}> <:peepoBlush:984769061340737586>\n\n"
+    assert text.startswith(f"Oto Twoja stajnia, <@{player.id}> <:AlterLove:1587135675600212009>\n\n"
                            "🌟 **Aury Twoich towarzyszy:** ❄️ Spowolnienie przeciwnika +10 % · 🍀 Rzadszy drop +3 %\n\n"
                            f"{pets.STABLE_ACTIVE}\n**Szron** · Pies · poziom 2 · 🌟 Aura Mrozu\n")
     assert "**1.** **Iskra** · Kot · poziom 3 · 🌟 Aura Mrozu" in text

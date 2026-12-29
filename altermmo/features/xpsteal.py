@@ -104,7 +104,7 @@ MSG_INVALID_TARGET = ("<@{thief}>, tej osoby nie da się okraść. Wybierz kogo�
 MSG_DONE = ("🥷 <@{thief}> zakradł się po cichu i sięgnął po cudze doświadczenie na Discordzie - zabierze "
             "ofierze tyle, ile ona ma, najwyżej **{amount}**. Ile udało się ukraść? Wynik pojawi się tutaj, "
             "gdy tylko kradzież zostanie rozliczona. Kto jest ofiarą? Tego nikt nie wie... "
-            "<:Susge:973591024322633858>")
+            "<a:AlterRogue:1587501870954586182>")
 #: The theft could not be written and the right is still there.
 MSG_NOT_SAVED = ("<@{thief}>, nie udało się zapisać kradzieży - spróbuj ponownie za chwilę. "
                  "Twoja okazja nie przepadła.")
@@ -115,7 +115,7 @@ MSG_RIGHT_HELD = ("<@{thief}>, coś poszło nie tak przy zapisywaniu kradzieży.
 
 #: What the theft brought (TransferWatch), on the game channel - pings the thief only, never names the victim.
 MSG_RESULT_FULL = ("🥷 <@{thief}>, Twoja kradzież przyniosła **{moved}** doświadczenia! "
-                   "Ofiara nawet nie zauważyła... <:Susge:973591024322633858>")
+                   "Ofiara nawet nie zauważyła... <a:AlterRogue:1587501870954586182>")
 MSG_RESULT_PARTIAL = ("🥷 <@{thief}>, Twoja kradzież przyniosła **{moved}** doświadczenia (z {requested} "
                       "możliwych) - ofiara po prostu nie miała więcej.")
 MSG_RESULT_NOTHING = ("🥷 <@{thief}>, Twoja kradzież nic nie przyniosła - ofiara nie miała ani odrobiny "

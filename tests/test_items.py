@@ -620,7 +620,7 @@ async def test_przedmioty_is_a_display_command_silent_during_a_fight(game_db, it
     with bot.state.hold_busy("event:CHEST"):
         await run(game_db, ala, "!przedmioty")
     assert game_db.channel.messages[-1].content == "Trwa teraz inne wydarzenie – spróbuj ponownie za chwilę " \
-                                                    "<:Bedge:970576892874854400>"
+                                                    "<a:AlterKolejka:1587501634261487709>"
 
 
 # -- !DajPrzedmiot -------------------------------------------------------------------------

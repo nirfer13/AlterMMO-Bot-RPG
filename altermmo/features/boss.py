@@ -239,31 +239,31 @@ LOG_SPELL_TIMEOUT = "Cała grupa nie zdążyła wpisac hasła."
 #: łatwo to przeczytać"), a "- " bullet with the whole rule bold and no emoji in front (owner, the evening
 #: of 2026-12-01: "zaznacz pogrubieniem również wielkość liter, a nie tylko nie ma znaczenia", "usuń te
 #: emotikony").  A blank line before "Przygotuj się!": Discord would draw it inside the last bullet.
-MSG_SINGLE_START = ("Zaatakowałeś bossa <@{user_id}>! <:REEeee:790963160495947856>\n"
+MSG_SINGLE_START = ("Zaatakowałeś bossa <@{user_id}>! <a:AlterWar:1587501917913874555>\n"
                     "- **Wpisuj pojawiające się słowa jak najszybciej**\n"
                     "- **Wielkość liter nie ma znaczenia**\n"
                     "- **Słowa wpisuj bez spacji**\n\n"
                     "Przygotuj się!")
-MSG_SINGLE_WON = ("Brawo <@{user_id}>! Pokonałeś bossa! <:POGGIES:790963160491753502>"
-                  "<:POGGIES:790963160491753502><:POGGIES:790963160491753502>")
+MSG_SINGLE_WON = ("Brawo <@{user_id}>! Pokonałeś bossa! <a:AlterHype:1587501588577001603>"
+                  "<a:AlterHype:1587501588577001603><a:AlterHype:1587501588577001603>")
 MSG_SINGLE_RECORD = "Pobiłeś rekord i zgarniasz dodatkowe 1500 doświadczenia na discordzie!"
-MSG_MISTAKE_LOST = ("Pomyliłeś się! <:PepeHands:783992337377918986> Boss pojawi się później! "
-                    "<:RIP:912797982917816341>")
-MSG_TOO_SLOW_LOST = ("Niestety nie zdążyłeś! <:Bedge:970576892874854400> Boss pojawi się później! "
-                     "<:RIP:912797982917816341>")
+MSG_MISTAKE_LOST = ("Pomyliłeś się! <:AlterOMG:1587134856951767160> Boss pojawi się później! "
+                    "<:AlterRIP:1587509896394576004>")
+MSG_TOO_SLOW_LOST = ("Niestety nie zdążyłeś! <a:AlterKolejka:1587501634261487709> Boss pojawi się później! "
+                     "<:AlterRIP:1587509896394576004>")
 MSG_MISTAKE_PROTECTED = "Pomyliłeś się, ale Twój towarzysz Cię chroni!"
 MSG_TOO_SLOW_PROTECTED = "Nie zdążyłeś, ale Twój towarzysz Cię chroni!"
 
 MSG_GROUP_LOBBY = ("**Znajdź więcej chętnych do walki. Chyba nie myślisz, że sam dasz radę?...** - "
                    "*słyszysz głos w swojej głowie*... 30...")
-MSG_GROUP_START = ("Zaatakowaliście bossa{mentions}! <:REEeee:790963160495947856>\n"
+MSG_GROUP_START = ("Zaatakowaliście bossa{mentions}! <a:AlterWar:1587501917913874555>\n"
                    "- **Każdy wpisuje słowa przypisane do siebie**\n"
                    "- **Wpisujcie je jak najszybciej**\n"
                    "- **Wielkość liter nie ma znaczenia**\n"
                    "- **Słowa wpisujcie bez spacji**\n\n"
                    "Przygotujcie się!")
-MSG_GROUP_WON = ("Wow! Świetnie{mentions}! Pokonaliście legendarnego bossa! <:POGGIES:790963160491753502>"
-                 "<:POGGIES:790963160491753502><:POGGIES:790963160491753502>")
+MSG_GROUP_WON = ("Wow! Świetnie{mentions}! Pokonaliście legendarnego bossa! <a:AlterHype:1587501588577001603>"
+                 "<a:AlterHype:1587501588577001603><a:AlterHype:1587501588577001603>")
 MSG_GROUP_RECORD = "Pobiliście rekord i zgarniacie dodatkowe 1500 doświadczenia na discordzie!"
 MSG_GROUP_GAVE_UP = ("**Miernoty... Wiedziałem, że nie jesteście godni walki ze mną.**  - "
                      "*słyszycie głos w swojej głowie.*")
@@ -304,50 +304,50 @@ JOIN_LABEL = "Dołącz"
 READY_LABEL = "Gotowy"
 
 MSG_DUEL_START = ("Rozpoczyna się walka pomiędzy <@{first}> oraz <@{second}>! "
-                  "<:REEeee:790963160495947856>")
+                  "<a:AlterWar:1587501917913874555>")
 MSG_DUEL_SPELL_COMING = ("Pierwszy, który PŁYNNIE wypowie zaklęcie, które zaraz się pojawi, "
                          "będzie rozpoczynał pojedynek!")
 MSG_DUEL_RANDOM_START = "Ten, który atakuje pierwszy, będzie wybrany losowo."
 LOG_DUEL_SPELL_TIMEOUT = "Timeout podczas rozpoczynania pojedynku."
 MSG_DUEL_DRAW = "Walka trwa zbyt długo. Remis!"
 MSG_DUEL_INTERRUPTED = ("Pojedynek został przerwany z powodu problemów technicznych "
-                        "<:Sadge:936907659142111273> Remis!")
-MSG_DUEL_MISTAKE = "Pomyliłeś się! <:PepeHands:783992337377918986> Nie zadajesz obrażeń!"
+                        "<:AlterOMG:1587134856951767160> Remis!")
+MSG_DUEL_MISTAKE = "Pomyliłeś się! <:AlterOMG:1587134856951767160> Nie zadajesz obrażeń!"
 MSG_DUEL_MISTAKE_WEAK = "Pomyliłeś się, ale Twój towarzysz i tak wyprowadza słaby atak!"
-MSG_DUEL_NOT_YOUR_TURN = ("Nie Twoja kolej! <:PepeHands:783992337377918986> "
+MSG_DUEL_NOT_YOUR_TURN = ("Nie Twoja kolej! <:AlterOMG:1587134856951767160> "
                           "Przeciwnik zadaje maksymalne obrażenia!")
 MSG_DUEL_NOT_YOUR_TURN_PROTECTED = "Nie Twoja kolej, ale Twój towarzysz Cię broni!"
-MSG_DUEL_TOO_SLOW = "Niestety nie zdążyłeś! <:Bedge:970576892874854400> Nie zadajesz obrażeń!"
+MSG_DUEL_TOO_SLOW = "Niestety nie zdążyłeś! <a:AlterKolejka:1587501634261487709> Nie zadajesz obrażeń!"
 MSG_DUEL_TOO_SLOW_WEAK = "Nie zdążyłeś, ale Twój towarzysz i tak wyprowadza słaby atak!"
 
 MSG_PET_ATTACKS = "Twój towarzysz wyprowadza atak!"
 
 MSG_DEAD = ("Na kanale <#{channel_id}> poległeś z ręki {killer} <@{user_id}>, a groziło to banem... "
-            "<:RIP:912797982917816341> Musisz odpocząć od przygód aż do momentu zabicia następnego bossa.")
+            "<:AlterRIP:1587509896394576004> Musisz odpocząć od przygód aż do momentu zabicia następnego bossa.")
 
-MSG_FLEX = ("Potężny <:GigaChad:970665721321381958> <@{user_id}> napina swe sprężyste, naoliwione muskuły! "
-            "Co za widok, robi wrażenie! <:pogu:882182966372106280>")
-MSG_FLEX_DENIED = "<:KEKW:936907435921252363> **Miernota** <:2Head:882184634572627978>"
-MSG_SLAYER_ONLY = "<:KEKW:936907435921252363> **Kpisz sobie, miernoto?** <:2Head:882184634572627978>"
-MSG_COLOUR_FAILED = "Nie udało się zmienić koloru roli <:Sadge:936907659142111273>"
+MSG_FLEX = ("Potężny <a:AlterWar:1587501917913874555> <@{user_id}> napina swe sprężyste, naoliwione muskuły! "
+            "Co za widok, robi wrażenie! <a:AlterHype:1587501588577001603>")
+MSG_FLEX_DENIED = "<:AlterKEKW:1587135729920778280> **Miernota** <:AlterOMG:1587134856951767160>"
+MSG_SLAYER_ONLY = "<:AlterKEKW:1587135729920778280> **Kpisz sobie, miernoto?** <:AlterOMG:1587134856951767160>"
+MSG_COLOUR_FAILED = "Nie udało się zmienić koloru roli <:AlterOMG:1587134856951767160>"
 #: ``!kolor`` told the role's new colour (an embed in that colour; ``{role_id}``, ``{name}``, ``{hex}``).
 MSG_COLOUR_CHANGED = "Ranga <@&{role_id}> ma teraz kolor **{name}** ({hex})."
 MSG_COLOUR_CHANGED_HEX = "Ranga <@&{role_id}> ma teraz kolor **{hex}**."
 MSG_COLOUR_DRAWN = "🎲 Los wybrał kolor **{name}** ({hex}) - ranga <@&{role_id}> już go nosi."
-MSG_ICON_CHANGED = "Ikona została zmieniona Wielki Wojowniku. <:peepoglad:895774173887094874>"
-MSG_ICON_BAD_FORMAT = "<@{user_id}>, zły format ikony. Poprawny format to .png. <:madge:882184635474386974>"
-MSG_ICON_MISSING = "Dodaj ikonę w wiadomości z komendą - format .png <:madge:882184635474386974>"
-MSG_ICON_DOWNLOAD_FAILED = "Nie udało się pobrać ikony, spróbuj ponownie <:Sadge:936907659142111273>"
+MSG_ICON_CHANGED = "Ikona została zmieniona Wielki Wojowniku. <:AlterGit:1587135193158787173>"
+MSG_ICON_BAD_FORMAT = "<@{user_id}>, zły format ikony. Poprawny format to .png. <:AlterMad:1587135092612927641>"
+MSG_ICON_MISSING = "Dodaj ikonę w wiadomości z komendą - format .png <:AlterMad:1587135092612927641>"
+MSG_ICON_DOWNLOAD_FAILED = "Nie udało się pobrać ikony, spróbuj ponownie <:AlterOMG:1587134856951767160>"
 MSG_ICONS_UNAVAILABLE = ("Serwer nie może teraz używać ikon ról (potrzebny jest odpowiedni poziom "
-                         "ulepszeń serwera) <:Sadge:936907659142111273>")
+                         "ulepszeń serwera) <:AlterOMG:1587134856951767160>")
 MSG_ICON_TOO_BIG = ("Ta ikona jest za duża - Discord przyjmuje ikony ról do 256 KB. "
-                    "Zmniejsz obrazek i spróbuj ponownie <:madge:882184635474386974>")
+                    "Zmniejsz obrazek i spróbuj ponownie <:AlterMad:1587135092612927641>")
 MSG_ICON_REJECTED = ("Discord nie przyjął tego obrazka (ikona roli: plik .png do 256 KB) "
-                     "<:Sadge:936907659142111273>")
-MSG_ICON_FORBIDDEN = ("Nie mam uprawnień, żeby zmienić tę rolę <:Sadge:936907659142111273> "
+                     "<:AlterOMG:1587134856951767160>")
+MSG_ICON_FORBIDDEN = ("Nie mam uprawnień, żeby zmienić tę rolę <:AlterOMG:1587134856951767160> "
                       "Dałem znać administratorowi.")
 MSG_ICON_NOT_SENT = ("Nie udało się teraz zmienić ikony (problem z połączeniem), spróbuj ponownie "
-                     "za chwilę <:Sadge:936907659142111273>")
+                     "za chwilę <:AlterOMG:1587134856951767160>")
 #: Discord's size limit for a role icon (bytes).
 ROLE_ICON_LIMIT = 256 * 1024
 #: Discord error code: "this server needs more boosts to do that".
@@ -415,7 +415,7 @@ NOT_DRAWN_COLOURS: tuple[str, ...] = ("czarny", "szary", "beżowy")
 #: "jednym słowem" (owner's screenshots, 2026-11-30).
 MSG_BAD_COLOUR = ("Podaj kolor jednym słowem po polsku albo w zapisie hex, np. **!kolor czerwony** albo "
                   f"**!kolor ff0000**. Znam kolory: {', '.join(COLOUR_NAMES)} - albo **!kolor losowy**. "
-                  "<:madge:882184635474386974>")
+                  "<:AlterMad:1587135092612927641>")
 
 
 def _colour_word(text: str) -> str:
@@ -2439,7 +2439,7 @@ async def set_mythic_slayer(scene: "Scene", user_id: int | str, *, panel: bool =
     else:
         log.info("Mythic slayer role granted to %s (%s).", member, user_id)
     announcement = (f"<@&{bot.ids.hunters_role}>! Łowca <@{user_id}> zabił mitycznego bossa! "
-                    "<:POGGERS:936907543849078844> ")
+                    "<a:AlterHype:1587501588577001603> ")
     if earlier > 0:
         announcement += f"Do tej pory udało się to tylko {earlier} łowcom!"
     else:

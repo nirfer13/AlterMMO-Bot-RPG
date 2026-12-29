@@ -146,19 +146,19 @@ class Kind:
 
 
 SPELLING = Kind(
-    name="spelling", file="spelling.json", pictures="spelling", seconds=5.0, emoji="✍️", colour=0xB5651D,
-    title="✍️ Skryba myli rz z ż! ✍️",
+    name="spelling", file="spelling.json", pictures="spelling", seconds=5.0, emoji="<a:AlterPisarz:1587508068827271209>", colour=0xB5651D,
+    title="<a:AlterPisarz:1587508068827271209> Skryba myli rz z ż! <a:AlterPisarz:1587508068827271209>",
     descr=("Młody skryba przepisuje kronikę Wordianu, ale w pośpiechu pomylił herbatę z atramentem... "
            "a teraz myli mu się też pisownia!\n\n"
            "Pomóż mu: pokaże Ci **jedno słowo** w kilku wersjach - kliknij poprawną pisownię. "
            "Masz tylko **{seconds} s**, więc nie ma czasu na zaglądanie do słownika. "
            "Liczy się pierwsze kliknięcie.\n\n"
            "Pomóc może jedna osoba - kto pierwszy kliknie. Za dobrą odpowiedź jest nagroda."),
-    ask="✍️ {mention}, **jak to się pisze?** (⏱️ {seconds} s)",
+    ask="<a:AlterPisarz:1587508068827271209> {mention}, **jak to się pisze?** (⏱️ {seconds} s)",
 )
 MEANINGS = Kind(
     name="meanings", file="meanings.json", pictures="meanings", seconds=7.0, emoji="📖", colour=0x6B4F2A,
-    title="📖 Skryba nie rozumie starej księgi! 📖",
+    title="<a:AlterPisarz:1587508068827271209> Skryba nie rozumie starej księgi! 📖",
     descr=("W starej księdze skryba trafił na słowa, których od dawna nikt nie używa, i drapie się po głowie.\n\n"
            "Pomóż mu: pokaże Ci **jedno słowo** - kliknij, co ono znaczy. "
            "Masz tylko **{seconds} s**. Liczy się pierwsze kliknięcie.\n\n"

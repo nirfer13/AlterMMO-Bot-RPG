@@ -181,7 +181,7 @@ FRESH_ROLE_SECONDS = 120.0
 LOG_CHUNK = 1800
 
 MSG_SUPPORTERS_ONLY = ("Osiągnięcia kolekcjonerskie są dla wspierających ({groups}) "
-                       "<:PepoG:790963160528977980>\nWesprzyj AlterMMO: {links}")
+                       "<a:AlterProsze:1587501455219363922>\nWesprzyj AlterMMO: {links}")
 MSG_SUMMARY_TITLE = "🏅 Osiągnięcia"
 MSG_SUMMARY = "<@{player_id}>, masz **{earned} z {total}** osiągnięć."
 MSG_SUMMARY_NONE = "Jeszcze żadnego - ruszaj na łowy!"

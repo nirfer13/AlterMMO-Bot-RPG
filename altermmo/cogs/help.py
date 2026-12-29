@@ -14,7 +14,7 @@ from discord.ext import commands
 from ..core import io
 from ..features import patrons
 
-HELP_TITLE = "<:PepoG:790963160528977980> Komendy gry Wordian <:PepoG:790963160528977980>"
+HELP_TITLE = "<a:AlterPisarz:1587508068827271209> Komendy gry Wordian"
 HELP_COLOUR = 0x42F34C
 
 #: (An f-string only for the shared wording of the supporter groups - see ``features/patrons.py``.)

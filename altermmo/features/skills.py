@@ -147,7 +147,7 @@ REST_IMAGES = 5  # assets/events/rest/0.png .. 4.png
 REST_COLOR = 0xFC0303
 REST_EMOJI = "<:Bedge:970576892874854400>"
 REST_EMOJI_ID = 970576892874854400
-FESTIVAL_EMOJI = "<:prayge:1063891597760139304>"
+FESTIVAL_EMOJI = "<a:AlterProsze:1587501455219363922>"
 #: The festival prays at the shrine this many times.
 FESTIVAL_PRAYERS = 5
 #: Seconds to tag the traveller whose pet becomes shiny.
@@ -163,13 +163,13 @@ MSG_NO_SKILL = ("Niestety nie posiadasz umiejętności <@{player_id}> <:Sadge:93
 MSG_NO_SUCH_GEM = "Taki klejnot umiejętności nie istnieje!"
 # ``{when}``: Discord's live countdown to the reset that ends the regeneration
 # (:func:`daily_cd_text` / :func:`weekly_cd_text` / :func:`one_gem_text` fill it in).
-MSG_DAILY_CD = "Twój klejnot umiejętności regeneruje się! Będzie gotowy {when} <:Bedge:970576892874854400>"
+MSG_DAILY_CD = "Twój klejnot umiejętności regeneruje się! Będzie gotowy {when} <a:AlterKolejka:1587501634261487709>"
 MSG_WEEKLY_CD = ("Twój klejnot umiejętności regeneruje się aż do nowego tygodnia! Będzie gotowy {when} "
-                 "<:Bedge:970576892874854400>")
+                 "<a:AlterKolejka:1587501634261487709>")
 MSG_ONE_GEM_A_DAY = ("Dziś użyłeś już klejnotu umiejętności, <@{player_id}>! Jednego dnia działa tylko jeden "
-                     "klejnot - spróbuj ponownie {when} <:Bedge:970576892874854400>")
+                     "klejnot - spróbuj ponownie {when} <a:AlterKolejka:1587501634261487709>")
 MSG_REST_DONE = ("Wszyscy podróżnicy, którzy skorzystali z zaproszenia, mogą ponownie ruszyć na polowanie! "
-                 "<:Up:912798893304086558>")
+                 "<a:AlterHealer:1587501787198390437>")
 # The rest's sign-up panel.
 REST_BUTTON = "Odpocznij"
 REST_ROSTER = "Odpoczywają ({count})"
@@ -198,7 +198,7 @@ MSG_TRAVELLER_WITHOUT_PET = ("Niestety podany podróżnik nie posiada aktualnie 
 MSG_TRAVELLER_PET_AWAY = ("Towarzysz <@{player_id}> jest teraz na zleceniu (wróci {when}), więc moc klejnotu go "
                           "nie dosięgła <:Hmm:984767035617730620>")
 MSG_FESTIVAL_DONE = ("Wygląda na to, że bossowie i potwory odczuwają efekty Twojego kamienia umiejętności "
-                     "<:MonkaChrist:783992337075929098>")
+                     "<a:AlterMag:1587501826482372608>")
 MSG_SLOW_DONE = "Klejnot sprawia, że przeciwnicy lepią się od błota i poruszają się znacznie wolniej."
 MSG_LOOT_DONE = "Klejnot sprawia, że przeciwnicy oferują teraz lepsze nagrody."
 MSG_NO_SUCH_NUMBER = ("Nie masz klejnotu o takim numerze, <@{player_id}>. Wpisz **!klejnoty**, żeby zobaczyć "
@@ -211,15 +211,15 @@ POUCH_FOOTER = ("Działa tylko aktywny klejnot, jeden dziennie. Zmiana: menu pod
                 "numer. Użycie: !skill.")
 # New in v2 (the legacy bot had no such situations, see the module docstring).
 MSG_EVENT_IN_THE_WAY = ("Trwa teraz inne wydarzenie, <@{player_id}>! Klejnot przywołania nie został użyty - "
-                        "spróbuj ponownie, gdy się zakończy <:Bedge:970576892874854400>")
+                        "spróbuj ponownie, gdy się zakończy <a:AlterKolejka:1587501634261487709>")
 MSG_BOSS_IN_THE_WAY = ("Boss już jest na kanale albo właśnie nadciąga, <@{player_id}>! Klejnot przywołania "
-                       "nie został użyty - spróbuj ponownie później <:Bedge:970576892874854400>")
+                       "nie został użyty - spróbuj ponownie później <a:AlterKolejka:1587501634261487709>")
 #: Beside an open passive event (owner, 2026-11-26: a summoned boss no longer closes it; the gem waits).
 MSG_MERCHANT_IN_THE_WAY = ("Wędrowny kupiec jeszcze nie zwinął kramu, <@{player_id}> - przywołany boss rozniósłby "
                            "mu wóz w drzazgi. Klejnot przywołania nie został użyty.")
 MSG_MINE_IN_THE_WAY = ("Kopalnia Ostatniej Lampy jest jeszcze otwarta, <@{player_id}> - ryk przywołanego bossa "
                        "zawaliłby sztolnię. Klejnot przywołania nie został użyty.")
-MSG_INTERRUPTED = ("Problemy z połączeniem przerwały użycie klejnotu <:Sadge:936907659142111273> "
+MSG_INTERRUPTED = ("Problemy z połączeniem przerwały użycie klejnotu <:AlterOMG:1587134856951767160> "
                    "Moc Twojego kamienia umiejętności nie została wyczerpana - spróbuj ponownie za chwilę.")
 
 #: A mention as Discord writes it into a message: ``<@id>`` (``<@!id>`` in older clients).
@@ -917,7 +917,7 @@ async def skill_rest(scene: "Scene") -> bool:
         await scene.send(one_gem_text(author.id))
         return False
 
-    e_title = f"<:peepofat:1062666941405331507> {author.name} zaprasza na odpoczynek! <:peepofat:1062666941405331507>"
+    e_title = f"<:AlterPotka:1587135269084078220> {author.name} zaprasza na odpoczynek! <:AlterPotka:1587135269084078220>"
 
     e_descr = ('Wspaniały dzień! Wszyscy bohaterowie zostali zaproszeni na ucztę!\n\n'
                f'**Kliknij „{REST_BUTTON}”, żeby wypocząć i móc ponownie wyruszyć na polowanie. '
@@ -1009,7 +1009,7 @@ async def skill_make_shiny(scene: "Scene") -> bool:
 
     log.info("Skill gem of %s made the pet of player %s shiny.", author.id, user_id)
     await _announce(scene, f"Twój Towarzysz <@{user_id}> wygląda na bardzo wdzięcznego i dostrzegasz" +
-                           f", że wygląda jakoś inaczej <:Susge:973591024322633858> To sprawka <@{author.id}>.")
+                           f", że wygląda jakoś inaczej <a:AlterMag:1587501826482372608> To sprawka <@{author.id}>.")
     return True
 
 

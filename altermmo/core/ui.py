@@ -72,11 +72,11 @@ FLOW_PREFIX = PREFIX + "flow:"
 MSG_STALE = "Ten przycisk już nie działa - to wydarzenie dobiegło końca."
 MSG_NOT_YOURS = "Ten przycisk nie jest dla Ciebie."
 MSG_NOT_YOURS_NAMED = "Ten przycisk jest dla <@{player_id}>."
-MSG_CANNOT_PLAY = ("Nie możesz teraz brać udziału w zabawie na tym kanale <:RIP:912797982917816341> "
+MSG_CANNOT_PLAY = ("Nie możesz teraz brać udziału w zabawie na tym kanale <:AlterRIP:1587509896394576004> "
                    "(polegli łowcy odpoczywają aż do zabicia następnego bossa).")
 MSG_WRONG_CHANNEL = "To działa tylko na kanale <#{channel_id}>."
-MSG_BUSY = "Trwa teraz inne wydarzenie – spróbuj ponownie za chwilę <:Bedge:970576892874854400>"
-MSG_FAILED = "Coś poszło nie tak. Spróbuj ponownie za chwilę <:Sadge:936907659142111273>"
+MSG_BUSY = "Trwa teraz inne wydarzenie – spróbuj ponownie za chwilę <a:AlterKolejka:1587501634261487709>"
+MSG_FAILED = "Coś poszło nie tak. Spróbuj ponownie za chwilę <:AlterOMG:1587134856951767160>"
 
 #: Return this from an ``allow`` callback that has answered the click itself.
 DROP = ""
